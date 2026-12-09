@@ -46,6 +46,9 @@ Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui`. `core` n
 - Pas d'allocation ni de log `info` dans les chemins chauds (boucle d'événements souris).
 - Branches `stage/NN-slug`. Commits Conventional Commits en anglais (`feat(core): ...`).
 
+## Workspace
+Versions, licence et lints communs dans `[workspace.package]` / `[workspace.lints]` ; chaque crate hérite (`version.workspace = true`, `[lints] workspace = true`). Crates internes déclarées dans `[workspace.dependencies]` (`addr-core = { workspace = true }`). Toolchain : rustup stable (`~/.cargo/bin`).
+
 ## Profil release
 `lto = "fat"`, `codegen-units = 1`, `opt-level = 3`, `strip = true`, `panic = "abort"`.
 
