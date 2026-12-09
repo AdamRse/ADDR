@@ -1,0 +1,46 @@
+# Roadmap
+
+Statut : `[ ]` à faire, `[~]` en cours (voir `progress.md`), `[x]` fait (branche).
+Ordre imposé : chaque étape dépend des précédentes. Priorité fonctionnelle : remap des boutons.
+
+## [ ] 0 — Fondations
+Dépôt déjà initialisé (`master`). `.gitignore` (`target/`, `.tmp/`), LICENSE GPL-3.0-or-later, workspace Cargo avec les 6 crates vides, profil release, `rustfmt.toml`, `clippy` sans warning. README : prérequis (rustup, paquets système : `libudev-dev`, `libxkbcommon-dev`, `pkg-config`…). Demander l'URL du remote.
+Livrable : `cargo build/test/clippy` OK, premier push.
+
+## [ ] 1 — Protocole et détection
+Étudier les sources de référence, identifier les interfaces hidraw, lire firmware et état. Règle udev (uaccess) et installation dans `scripts/install.sh`. `addr probe` : détecte la souris (VID:PID via sysfs, pas d'énumération lente), affiche les infos. Déterminer les capacités de la mémoire interne et le mapping des 16 boutons (codes evdev émis). Remplir `protocol.md` et mettre D3 à jour si besoin.
+Livrable : `addr probe` fonctionne sur la vraie souris, sans sudo.
+
+## [ ] 2 — Modèle Loadout (`addr-core`)
+Types Loadout/Binding/Action (cf. specs), sérialisation TOML versionnée, validation (clics G/D interdits), stockage XDG, import/export, CRUD. CLI `addr loadout list|new|show|export|import|rm`.
+Livrable : tests unitaires complets.
+
+## [ ] 3 — Layouts clavier (`addr-input`)
+xkbcommon : keycode ↔ libellé selon le layout, caractère → keycode + modificateurs. Détection du layout (KDE, puis fallbacks) et suivi à chaud. CLI `addr layout`.
+Livrable : tests AZERTY fr / QWERTY us / QWERTZ de.
+
+## [ ] 4 — Démon `addrd`
+Service systemd utilisateur, tokio current_thread, moniteur udev (branchement/débranchement → application du Loadout actif), API D-Bus (get/set Loadout actif, reload), arrêt propre. Mesurer RSS et CPU au repos.
+Livrable : démon < 5 Mo, 0 % CPU au repos, réagit au branchement.
+
+## [ ] 5 — Remap des boutons
+Interception (grab de l'interface des boutons latéraux, ou mode logiciel via HID), périphérique virtuel uinput, exécution des Actions : Key, MouseButton, Sequence (tous les modes), Dpi*, Loadout*. Ce que la mémoire interne sait faire passe par elle. CLI `addr bind <bouton> <action> --label`.
+Livrable : remaps testés à la main par l'humain (procédure dans le README), latence non perceptible.
+
+## [ ] 6 — DPI et polling rate
+Commandes HID, paliers, sniper, couleur de l'indicateur, intégration au Loadout. CLI.
+
+## [ ] 7 — Détection de fenêtre
+Script KWin (`packaging/kwin/`) → D-Bus `addrd`, règles `window_class`, retour au Loadout Défaut. Trait `WindowWatcher` pour les futurs backends. CLI `addr window current`.
+
+## [ ] 8 — Socle GUI
+`addr-gui` : Slint, registre de pages, navigation, `global Theme` chargé depuis la config, i18n, client D-Bus avec fallback direct. Fichier `.desktop`.
+
+## [ ] 9 — Pages Loadouts et Boutons
+Cf. `ui.md` : gestion des Loadouts (import/export, règles de fenêtre), éditeur de bindings (capture de touche, clavier visuel selon le layout, séquences).
+
+## [ ] 10 — RGB
+Protocole des zones/effets, modèle, CLI, page RGB.
+
+## [ ] 11 — Packaging
+`install.sh`/`uninstall.sh` finaux, paquet `.deb`, README complet, vérification d'installation propre.

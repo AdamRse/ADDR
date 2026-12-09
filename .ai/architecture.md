@@ -1,0 +1,54 @@
+# Architecture
+
+## Principe
+- **Pas de module noyau.** Le pilote noyau générique (`hid-generic`) garde la souris fonctionnelle. ADDR communique avec elle via `/dev/hidraw*` (commandes de configuration) et `evdev`/`uinput` (remappage logiciel).
+- **Matériel d'abord** : tout ce que la souris sait stocker (DPI, RGB, remaps simples) est écrit dans sa mémoire interne.
+- **Démon dormant `addrd`** (service systemd utilisateur), seulement pour ce que la souris ne sait pas faire : changer de Loadout selon la fenêtre active, macros, actions inconnues du firmware. Il est bloqué sur des événements (udev, D-Bus, evdev) : 0 % CPU au repos. Budget : < 5 Mo de RSS, 1 thread principal.
+- Si une étape démontre qu'un besoin peut se passer du démon, on le retire de ce chemin.
+
+## Stack
+| Rôle | Crate |
+|---|---|
+| HID | `hidapi` (feature `linux-native`, sans libusb) |
+| Entrées/injection | `evdev` (lecture, grab, uinput) |
+| Layout clavier | `xkbcommon` |
+| Sérialisation | `serde` + `toml` |
+| CLI | `clap` (derive) |
+| IPC | `zbus` (D-Bus de session) |
+| Async (démon) | `tokio`, runtime `current_thread`, features minimales |
+| Hotplug | `udev` (moniteur netlink) |
+| GUI | `slint` |
+| Erreurs | `thiserror` (libs), `anyhow` (bins) |
+| Logs | `log` + `env_logger` |
+| Chemins | `directories` (XDG) |
+
+Ajouter une dépendance : vérifier son poids et la justifier dans `decisions.md`.
+
+## Structure
+```
+Cargo.toml              # workspace + profil release
+crates/
+  addr-core/          # modèle (Loadout, Binding, Action), validation, stockage, import/export. Aucune I/O matérielle.
+  addr-device/        # trait Device + impl Scimitar Elite (protocole HID). Extensible à d'autres souris.
+  addr-input/         # evdev, uinput, layouts clavier (xkbcommon)
+  addr-daemon/        # bin `addrd` : hotplug, D-Bus, moteur de remap, détection de fenêtre
+  addr-cli/           # bin `addr`
+  addr-gui/           # bin `addr-gui` (Slint)
+packaging/              # règles udev, unit systemd, script KWin, .desktop, futur .deb
+scripts/                # install.sh, uninstall.sh
+```
+Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui`. `core` ne dépend de rien de spécifique au système. La GUI et la CLI parlent au démon par D-Bus quand il tourne, sinon elles utilisent directement `core` et `device`.
+
+## Conventions
+- Modules courts, une responsabilité chacun. API publiques documentées (`///` en français).
+- Enums `#[non_exhaustive]` pour `Action` et les commandes, `#[serde(tag = "type")]` pour les données sérialisées.
+- Fichiers de données versionnés (`schema_version`) avec migration explicite.
+- Pas d'allocation ni de log `info` dans les chemins chauds (boucle d'événements souris).
+- Branches `stage/NN-slug`. Commits Conventional Commits en anglais (`feat(core): ...`).
+
+## Profil release
+`lto = "fat"`, `codegen-units = 1`, `opt-level = 3`, `strip = true`, `panic = "abort"`.
+
+## Fichiers utilisateur (XDG)
+- `~/.config/addr/config.toml` : réglages globaux et thème.
+- `~/.config/addr/loadouts/<id>.toml` : un fichier par Loadout (export = copie du fichier).
