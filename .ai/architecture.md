@@ -9,7 +9,7 @@
 ## Stack
 | Rôle | Crate |
 |---|---|
-| HID | `hidapi` (feature `linux-native`, sans libusb) |
+| HID | `hidapi` (feature `linux-native`, sans libusb, ouvert par chemin sans énumération — D16) |
 | Entrées/injection | `evdev` (lecture, grab, uinput) |
 | Layout clavier | `xkbcommon` |
 | Sérialisation | `serde` + `toml` |
