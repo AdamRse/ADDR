@@ -24,6 +24,19 @@ pub mod field {
     pub const IDENT: u8 = 0x01;
     /// Sous-commandes souris (DPI, couleurs stockées…).
     pub const MOUSE: u8 = 0x13;
+    /// Identifiant (GUID) du profil stocké.
+    pub const PROFILE_ID: u8 = 0x15;
+    /// Nom du profil stocké (UTF-16LE).
+    pub const PROFILE_NAME: u8 = 0x16;
+}
+
+/// Entrée du profil stocké lue par `PROFILE_NAME` (octet 3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileEntry {
+    /// Le profil.
+    Profile = 0,
+    /// Le mode (sous-profil) du profil.
+    Mode = 1,
 }
 
 /// Sous-commandes de `field::MOUSE`.
@@ -260,6 +273,25 @@ pub fn read_hw_colors<T: Transport + ?Sized>(t: &mut T) -> Result<Vec<Rgb>, Erro
         .collect()
 }
 
+/// Lit le nom du profil ou du mode stocké dans la souris.
+pub fn read_profile_name<T: Transport + ?Sized>(
+    t: &mut T,
+    entry: ProfileEntry,
+) -> Result<String, Error> {
+    let p = query(t, &get_request(field::PROFILE_NAME, 0x01, entry as u8))?;
+    Ok(decode_utf16_name(&p[4..]))
+}
+
+/// Décode un nom UTF-16LE terminé par un zéro.
+pub fn decode_utf16_name(bytes: &[u8]) -> String {
+    let units: Vec<u16> = bytes
+        .chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .take_while(|u| *u != 0)
+        .collect();
+    String::from_utf16_lossy(&units)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -337,6 +369,15 @@ mod tests {
         let p = query(&mut m, &req).unwrap();
         assert_eq!(p[4], 0x02);
         assert_eq!(m.sent, vec![req]);
+    }
+
+    #[test]
+    fn decodes_profile_name() {
+        let p = packet(&[
+            0x0E, 0x16, 0x01, 0x01, b'D', 0, b'e', 0, b'f', 0, 0, 0, b'x', 0,
+        ]);
+        assert_eq!(decode_utf16_name(&p[4..]), "Def");
+        assert_eq!(decode_utf16_name(&[0, 0]), "");
     }
 
     #[test]

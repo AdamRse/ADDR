@@ -67,9 +67,9 @@ fn print_sysfs(model: &Model, dev: &DetectedDevice) {
     let cmd = dev.command_node().map(|n| n.name.as_str());
     for n in &dev.hidraw {
         let role = if Some(n.name.as_str()) == cmd {
-            "commandes"
+            "envoi des commandes"
         } else {
-            "entrées"
+            "entrées + réponses"
         };
         let iface = n.interface.map_or("?".to_owned(), |i| i.to_string());
         println!(
@@ -96,11 +96,11 @@ fn print_sysfs(model: &Model, dev: &DetectedDevice) {
 }
 
 fn print_hid(dev: &DetectedDevice) {
-    let Some(node) = dev.command_node() else {
-        println!("  (interface de commande introuvable)");
+    let (Some(cmd), Some(resp)) = (dev.command_node(), dev.response_node(nxp::CMD_GET)) else {
+        println!("  (interfaces de commande/réponse introuvables)");
         return;
     };
-    let mut t = match addr_device::hid::HidrawTransport::open(&node.dev_path) {
+    let mut t = match addr_device::hid::HidrawTransport::open(&cmd.dev_path, &resp.dev_path) {
         Ok(t) => t,
         Err(e) => {
             println!("  HID : {e}");
@@ -125,12 +125,17 @@ fn print_hid(dev: &DetectedDevice) {
             return;
         }
     }
+    let name = |t: &mut _, e| nxp::read_profile_name(t, e).unwrap_or_else(|e| e.to_string());
+    let profile = name(&mut t, nxp::ProfileEntry::Profile);
+    let mode = name(&mut t, nxp::ProfileEntry::Mode);
+    println!("  Profil stocké : « {profile} » · mode « {mode} »");
     for (label, storage) in [("actifs", Storage::Current), ("mémoire", Storage::Stored)] {
         match nxp::read_dpi(&mut t, storage) {
             Ok(d) => {
                 println!(
-                    "  DPI ({label}) : palier courant {} · lift {} · angle snap {}",
+                    "  DPI ({label}) : palier courant {} · paliers actifs 0b{:06b} · lift {} · angle snap {}",
                     d.current,
+                    d.enabled_mask,
                     d.lift,
                     if d.snap { "oui" } else { "non" }
                 );

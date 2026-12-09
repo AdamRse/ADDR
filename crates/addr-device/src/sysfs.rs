@@ -123,6 +123,16 @@ impl DetectedDevice {
         })
     }
 
+    /// Interface qui reçoit les réponses : rapport d'entrée propriétaire d'identifiant
+    /// `report_id` (0x0E = `CMD_GET` sur le protocole NXP, sur l'interface 0).
+    pub fn response_node(&self, report_id: u8) -> Option<&HidrawNode> {
+        self.hidraw.iter().find(|n| {
+            n.reports.iter().any(|r| {
+                r.kind == descriptor::ReportKind::Input && r.is_vendor() && r.id == Some(report_id)
+            })
+        })
+    }
+
     /// Tous les nœuds evdev de la souris.
     pub fn event_nodes(&self) -> impl Iterator<Item = &EventNode> {
         self.hidraw.iter().flat_map(|n| n.event_nodes.iter())
@@ -333,6 +343,8 @@ mod tests {
         assert_eq!(d.hidraw[0].interface, Some(0));
         let cmd = d.command_node().unwrap();
         assert_eq!(cmd.dev_path, PathBuf::from("/dev/hidraw1"));
+        let resp = d.response_node(0x0E).unwrap();
+        assert_eq!(resp.dev_path, PathBuf::from("/dev/hidraw0"));
         let events: Vec<_> = d.event_nodes().map(|e| e.dev_path.clone()).collect();
         assert_eq!(
             events,
