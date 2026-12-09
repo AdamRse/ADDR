@@ -11,10 +11,8 @@ repository = "https://github.com/AdamRse/ADDR"
 authors = ["AdamRse"]
 
 [workspace.dependencies]
-# Crates internes : référencées par chemin pour garder une seule source de vérité.
-addr-core = { path = "crates/addr-core" }
-addr-device = { path = "crates/addr-device" }
-addr-input = { path = "crates/addr-input" }
+# Chaque dépendance (interne ou externe) est déclarée ici au moment où une crate s'en sert
+# (Cargo signale les dépendances inutilisées). Crate interne : `addr-core = { path = "crates/addr-core" }`.
 
 [workspace.lints.rust]
 unsafe_code = "deny"

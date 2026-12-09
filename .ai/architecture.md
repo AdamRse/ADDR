@@ -47,7 +47,7 @@ Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui`. `core` n
 - Branches `stage/NN-slug`. Commits Conventional Commits en anglais (`feat(core): ...`).
 
 ## Workspace
-Versions, licence et lints communs dans `[workspace.package]` / `[workspace.lints]` ; chaque crate hérite (`version.workspace = true`, `[lints] workspace = true`). Crates internes déclarées dans `[workspace.dependencies]` (`addr-core = { workspace = true }`). Toolchain : rustup stable (`~/.cargo/bin`).
+Versions, licence et lints communs dans `[workspace.package]` / `[workspace.lints]` ; chaque crate hérite (`version.workspace = true`, `[lints] workspace = true`). Toute dépendance (interne ou externe) est déclarée dans `[workspace.dependencies]` puis référencée par `nom.workspace = true`, **seulement quand le code l'utilise** (Cargo signale les dépendances inutilisées). Toolchain : rustup stable (`~/.cargo/bin`).
 
 ## Profil release
 `lto = "fat"`, `codegen-units = 1`, `opt-level = 3`, `strip = true`, `panic = "abort"`.
