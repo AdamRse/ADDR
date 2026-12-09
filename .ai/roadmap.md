@@ -7,7 +7,7 @@ Ordre imposé : chaque étape dépend des précédentes. Priorité fonctionnelle
 Dépôt déjà initialisé (`master`). `.gitignore` (`target/`, `.tmp/`), LICENSE GPL-3.0-or-later, workspace Cargo avec les 6 crates vides, profil release, `rustfmt.toml`, `clippy` sans warning. README : prérequis (rustup, paquets système : `libudev-dev`, `libxkbcommon-dev`, `pkg-config`…). Demander l'URL du remote.
 Livrable : `cargo build/test/clippy` OK, premier push.
 
-## [ ] 1 — Protocole et détection
+## [x] 1 — Protocole et détection (`stage/01-protocol-detection`)
 Étudier les sources de référence, identifier les interfaces hidraw, lire firmware et état. Règle udev (uaccess) et installation dans `scripts/install.sh`. `addr probe` : détecte la souris (VID:PID via sysfs, pas d'énumération lente), affiche les infos. Déterminer les capacités de la mémoire interne et le mapping des 16 boutons (codes evdev émis). Remplir `protocol.md` et mettre D3 à jour si besoin.
 Livrable : `addr probe` fonctionne sur la vraie souris, sans sudo.
 

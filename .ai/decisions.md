@@ -4,7 +4,7 @@ Format : `D<n> — choix — raison`. Ajouter les nouvelles en bas, ne jamais su
 
 - D1 — Rust stable — performances, sûreté, erreurs du compilateur utiles pour le codage par IA.
 - D2 — Espace utilisateur (hidraw/evdev/uinput), pas de module noyau — sûr, aucune recompilation lors des mises à jour du noyau.
-- D3 — Mémoire interne d'abord, démon dormant `addrd` seulement pour fenêtres/macros — exigence « transparent, 0 ressource ».
+- D3 — Mémoire interne d'abord, démon dormant `addrd` seulement pour fenêtres/macros — exigence « transparent, 0 ressource ». Précisée par D15.
 - D4 — CLI d'abord, GUI Slint ensuite — tests rapides ; Slint est léger et son DSL est proche du HTML/CSS.
 - D5 — Terme « Loadout » pour les profils de jeu — vocabulaire gaming, évite la confusion avec les slots matériels de la souris.
 - D6 — Touches stockées en position physique (keycode), affichées via xkbcommon — fiabilité AZERTY/QWERTY/QWERTZ.
@@ -17,6 +17,11 @@ Format : `D<n> — choix — raison`. Ajouter les nouvelles en bas, ne jamais su
 - D12 — Remote `origin` = `git@github.com:AdamRse/ADDR.git` — configuré par l'humain.
 - D13 — Édition Rust 2024, MSRV 1.85, `Cargo.lock` versionné — projet de binaires, builds reproductibles.
 - D14 — Lints workspace : `unsafe_code = "deny"` (dérogation locale `#[allow]` justifiée en commentaire si un ioctl l'exige), `clippy::unwrap_used`/`expect_used` en warn (bloquants via `-D warnings` ; autorisés dans les tests via `clippy.toml`, `#[allow]` explicite dans `main`), `missing_docs` en warn — applique les règles de code d'AGENTS.md automatiquement.
+- D15 — Mémoire interne pour DPI, lift, angle snap et couleurs ; remaps de boutons, macros et séquences via `addrd` (grab du nœud evdev « Keyboard » + uinput) — aucune commande publique ne stocke de remap dans la souris, pas de Windows/iCUE pour en capturer (réponse de l'humain, étape 1). Le pointeur reste sur un nœud distinct et n'est jamais grab.
+- D16 — `hidapi` (backend `linux-native`) ouvert par chemin, découverte désactivée (`disable_device_discovery`) ; les nœuds sont trouvés en lisant sysfs — détection instantanée, sans droits, sans énumération.
+- D17 — La règle udev donne aussi `uaccess` sur les nœuds evdev de la souris — nécessaire pour lire/grab les boutons sans root. Limité à cette souris et à l'utilisateur de la session active.
+- D18 — Toute lecture du protocole passe par `nxp::query` (CMD_GET uniquement) ; chaque écriture sera ajoutée individuellement après vérification dans `protocol.md` — garde-fou contre l'écriture de commandes inconnues.
+- D19 — ckb-next doit être arrêté pendant l'usage d'ADDR (il met la souris en mode logiciel et lit les mêmes interfaces) — `sudo systemctl stop ckb-next-daemon` ; désactivation définitive laissée à l'humain une fois le remap d'ADDR disponible.
 
 ## À confirmer avec l'humain (le premier agent concerné pose la question)
-- Accès à Windows + iCUE pour des captures USB (étape 1, seulement si les sources ne suffisent pas).
+- (aucune)

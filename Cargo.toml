@@ -13,6 +13,13 @@ authors = ["AdamRse"]
 [workspace.dependencies]
 # Chaque dépendance (interne ou externe) est déclarée ici au moment où une crate s'en sert
 # (Cargo signale les dépendances inutilisées). Crate interne : `addr-core = { path = "crates/addr-core" }`.
+addr-device = { path = "crates/addr-device" }
+addr-input = { path = "crates/addr-input" }
+anyhow = "1.0"
+clap = { version = "4.6", features = ["derive"] }
+evdev = { version = "0.13", default-features = false }
+hidapi = { version = "2.6", default-features = false, features = ["linux-native"] }
+thiserror = "2.0"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

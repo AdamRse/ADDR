@@ -6,10 +6,9 @@
 - **Action** : ce qui se passe quand on appuie sur le bouton.
 
 ## Matériel
-- 16 boutons. Clic gauche et clic droit **jamais remappables**. Tous les autres le sont : 12 boutons latéraux, molette haut/bas/clic, DPI+/DPI-, bouton de profil.
+- 19 entrées physiques : clic gauche, clic droit (**jamais remappables**), et 17 remappables : 12 boutons latéraux, molette haut/bas/clic, DPI+/DPI−. Pas de bouton de profil (vérifié étape 1).
 - Key Slider : bloc latéral déplaçable mécaniquement, aucun impact logiciel.
-- 2 interfaces hidraw détectées (hidraw0/1). Leur rôle est à documenter dans `protocol.md`.
-- Hypothèse à vérifier : les boutons latéraux envoient par défaut des touches clavier (1 à 0, -, =) via une interface clavier distincte du pointeur. Si c'est le cas, on peut grab cette interface sans bloquer le pointeur.
+- Interfaces et codes émis : voir `protocol.md`. Les boutons latéraux émettent `KEY_1`…`KEY_EQUAL` sur un nœud evdev « Keyboard » distinct du pointeur : on peut le grab sans bloquer le pointeur. DPI± n'émettent rien (gérés par le firmware ; les remapper demandera le mode logiciel, étape 5).
 
 ## Binding
 - `label` : texte libre (ex. « Grenade »), affiché dans l'UI.

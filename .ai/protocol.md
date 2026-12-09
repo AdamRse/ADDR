@@ -1,20 +1,62 @@
 # Protocole HID — Scimitar RGB Elite
 
-À remplir à l'étape 1. N'écrire ici que ce qui a été vérifié sur la souris (marquer `[hypothèse]` sinon).
-
-## Identité
-- USB `1b1c:1b8b`. 2 nœuds hidraw. Interfaces, usage pages et taille des rapports : TODO.
+Vérifié sur la souris de l'humain : USB `1b1c:1b8b`, firmware 3.20, bootloader 3.06, USB full speed (12 Mb/s).
+Ce qui n'est pas vérifié est marqué `[hypothèse]`. Code : `crates/addr-device/src/{sysfs,descriptor,nxp,hid}.rs`.
 
 ## Sources de référence (lire, ne pas copier le code)
-- ckb-next : `src/daemon/` (Scimitar Elite pris en charge, protocole « NXP » des périphériques Corsair).
-- OpenRGB : contrôleurs des périphériques Corsair.
-- Noyau Linux `drivers/hid/hid-corsair.c` (correctif de descripteur pour la Scimitar PRO).
-- Secours : capture USB sous Windows + iCUE (USBPcap/Wireshark). Demander à l'humain s'il a accès à Windows.
-- Observation sous Linux : `usbmon` + Wireshark.
+- ckb-next `src/daemon/` : `nxp_proto.h` (constantes), `dpi.c`, `led_mouse.c`, `profile_mouse.c`, `device_mouse.c`, `firmware.c`. Le 1b8b utilise le protocole **NXP** (le 1be3, révision plus récente, utilise Bragi : à ne pas confondre).
+- OpenRGB `Controllers/CorsairPeripheralController/` (ouvre l'interface 1, page 0xFFC2).
+- Secours : `usbmon` + Wireshark. Pas de Windows/iCUE disponible (cf. D15).
 
-## Commandes
-| But | Rapport (hex) | Réponse | Vérifié |
+## Interfaces (`hid-generic`, aucune modification noyau)
+| Interface | Nœud | Rapports (id : direction, taille, page/usage) | Rôle |
 |---|---|---|---|
+| 0 | hidraw0 | `0x01` entrée 9 o (souris : 32 boutons, X/Y 16 bits, molette) · `0x02` entrée 4 o (Consumer) · `0x03` entrée 63 o (0xFFC1) · `0x0E` entrée 63 o (0xFFC2) · `0x10` entrée 20 o (clavier NKRO) | Entrées + **réponses aux commandes** |
+| 1 | hidraw1 | sans id : feature/entrée/sortie 64 o (0xFFC2 usage 4) | **Envoi des commandes** |
+
+Nœuds evdev créés par le noyau (interface 0) : pointeur (« … Gaming Mouse »), « Consumer Control », 2 nœuds sans touches, « Keyboard ». Leur numéro `eventN` change à chaque branchement : toujours les retrouver via sysfs (`<hid>/input/inputM/eventN`).
+
+## Transport
+- Requête : écrire 65 octets sur **hidraw1** = `00` (pas d'id de rapport) + paquet de 64 octets.
+- Réponse : arrive sur **hidraw0** comme rapport d'entrée `0x0E` (64 octets id compris), mêlée aux rapports souris. Rien n'arrive sur hidraw1.
+- Correspondance : la réponse répète les 4 premiers octets de la requête (`IDENT` : seulement les 2 premiers). Délai observé < 10 ms, timeout ADDR 1 s.
+- Purger les paquets en attente sur hidraw0 avant une série de requêtes.
+
+## Commandes (octet 0 = `0x0E` lecture, `0x07` écriture)
+Octet 3 des sous-commandes `0x13` : `00` = valeur active, `01` = mémoire interne.
+
+| But | Requête (hex) | Réponse | Vérifié |
+|---|---|---|---|
+| Identification | `0e 01` | [8..10] firmware BCD LE (`20 03` = 3.20), [10..12] bootloader, [12..14] VID LE, [14..16] PID LE, [16] intervalle de polling en ms, [20] type (`c1`) | oui |
+| Masque des paliers DPI | `0e 13 05 MM` | [4] bit n = palier n actif (`3f`) | oui |
+| Palier DPI courant | `0e 13 02 MM` | [4] 0–5 | oui |
+| Lift-off | `0e 13 03 MM` | [4] valeur brute (actif 5, mémoire 3) | oui (sens des valeurs : `[hypothèse]` 1 bas → 5 haut) |
+| Angle snap | `0e 13 04 MM` | [4] 0/1 | oui |
+| Palier DPI n (0 = sniper) | `0e 13 dN MM` | [5..7] X LE, [7..9] Y LE, [9..12] couleur RGB de l'indicateur | oui en actif. En mémoire, paliers 1–5 : X=0, Y=0xBCBC (non interprété, valeurs non initialisées ?) ; couleurs cohérentes |
+| Couleur stockée zone n | `0e 13 1N 01` (N = 0–3 : avant, logo, molette, côté `[hypothèse]` ordre ckb-next) | [4..7] RGB | lecture oui |
+| GUID du profil stocké | `0e 15 01 0E` (E = 0 profil, 1 mode) | [4..20] | lecture oui (vide ici) |
+| Nom du profil stocké | `0e 16 01 0E` | [4..64] UTF-16LE terminé par 0 (« Adam » / « Default ») | oui |
+
+Écritures connues par ckb-next, **non encore utilisées ni testées** par ADDR (à vérifier avant usage, étapes 5–6–10) :
+- `07 04 MM` mode des boutons spéciaux (01 matériel, 02 logiciel) ; `07 40 ...` routage HID/Corsair par bouton (`0x80` HID, `0x40` Corsair).
+- `07 13 dN SS 00 XL XH YL YH R G B` palier DPI (SS : 00 actif, 01 mémoire) ; `07 13 05 SS mask` ; `07 13 02 SS n` ; `07 13 03 SS lift` ; `07 13 04 SS snap 05`.
+- `07 22 NN 01 [zone R G B]…` couleurs en direct ; `07 13 1N 01 R G B` couleurs en mémoire.
+- `07 0a 00 00 ms` polling (la souris se reconnecte).
+- **Interdits** : `07 02` (reset), `07 0c`/`07 0d` (firmware).
+
+## Boutons (mode matériel, par défaut)
+Vérifié par `addr probe --events`, sans ckb-next.
+
+| Bouton | Nœud evdev | Code |
+|---|---|---|
+| Clic gauche / droit / molette | pointeur | `BTN_LEFT` / `BTN_RIGHT` / `BTN_MIDDLE` |
+| Molette haut / bas | pointeur | `REL_WHEEL` +1 / −1 |
+| Latéraux 1 à 12 | « Keyboard » (séparé du pointeur) | `KEY_1`…`KEY_0`, `KEY_MINUS`, `KEY_EQUAL` |
+| DPI + / DPI − | aucun | traité par le firmware |
+
+En mode logiciel (`07 04 02`, ckb-next), les boutons non-HID arrivent dans le rapport `0x03` (bitmap) au lieu des touches `[hypothèse]` (source ckb-next).
 
 ## Capacités de la mémoire interne
-TODO : remaps, macros, nombre de slots, DPI, RGB. Ce qui manque passe par le démon.
+- 1 profil (nom + GUID) avec 1 mode. Contenu : 6 paliers DPI (X/Y + couleur de l'indicateur), masque, palier courant, lift, angle snap, couleur de 4 zones.
+- **Aucune commande publique pour stocker des remaps de boutons ou des macros.** Les remaps passent donc par `addrd` (D15).
+- Sauvegarde de l'état lu (avant toute future écriture) : `.tmp/backup/scimitar-state-*.txt`.

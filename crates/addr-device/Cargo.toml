@@ -9,6 +9,8 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+hidapi.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true
