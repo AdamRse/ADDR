@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/AdamRse/ADDR"
+authors = ["AdamRse"]
+
+[workspace.dependencies]
+# Crates internes : référencées par chemin pour garder une seule source de vérité.
+addr-core = { path = "crates/addr-core" }
+addr-device = { path = "crates/addr-device" }
+addr-input = { path = "crates/addr-input" }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = 3
+strip = true
+panic = "abort"
