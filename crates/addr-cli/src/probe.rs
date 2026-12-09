@@ -178,13 +178,14 @@ fn listen(nodes: &[PathBuf], timeout: Duration) -> anyhow::Result<()> {
         timeout.as_secs()
     );
     addr_input::watch::watch_buttons(nodes, timeout, |ev| {
+        let is_wheel = ev.code.starts_with("REL_");
         let state = match ev.value {
+            _ if is_wheel => "cran",
             0 => "relâché",
             1 => "appuyé",
-            2 => "répété",
-            _ => "cran",
+            _ => "répété",
         };
-        if ev.value != 2 {
+        if is_wheel || ev.value != 2 {
             println!(
                 "  {:<20} {:<18} (code {:>3}) {state}",
                 ev.node.display(),
