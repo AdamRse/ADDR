@@ -1,0 +1,18 @@
+[package]
+name = "addr-daemon"
+description = "Démon ADDR : hotplug, D-Bus, moteur de remap et détection de fenêtre."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "addrd"
+path = "src/main.rs"
+
+[dependencies]
+
+[lints]
+workspace = true

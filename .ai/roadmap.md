@@ -3,7 +3,7 @@
 Statut : `[ ]` à faire, `[~]` en cours (voir `progress.md`), `[x]` fait (branche).
 Ordre imposé : chaque étape dépend des précédentes. Priorité fonctionnelle : remap des boutons.
 
-## [ ] 0 — Fondations
+## [x] 0 — Fondations (`stage/00-foundations`)
 Dépôt déjà initialisé (`master`). `.gitignore` (`target/`, `.tmp/`), LICENSE GPL-3.0-or-later, workspace Cargo avec les 6 crates vides, profil release, `rustfmt.toml`, `clippy` sans warning. README : prérequis (rustup, paquets système : `libudev-dev`, `libxkbcommon-dev`, `pkg-config`…). Demander l'URL du remote.
 Livrable : `cargo build/test/clippy` OK, premier push.
 
