@@ -99,10 +99,11 @@ pub fn run(cmd: Command) -> anyhow::Result<()> {
         Command::Rename { id, name } => {
             store.rename(&id, &name)?;
             println!("{id} s'appelle maintenant « {name} »");
+            crate::bus::notify_reload();
             Ok(())
         }
         Command::Use { id } => {
-            store.set_active(&id)?;
+            use_loadout(&store, &id)?;
             println!("Loadout actif : {id}");
             Ok(())
         }
@@ -122,14 +123,30 @@ pub fn run(cmd: Command) -> anyhow::Result<()> {
             if imported.renamed {
                 println!("(renommé : un Loadout portait déjà ce nom ; --replace pour l'écraser)");
             }
+            crate::bus::notify_reload();
             Ok(())
         }
         Command::Rm { id } => {
             store.remove(&id)?;
             println!("Loadout {id} supprimé");
+            crate::bus::notify_reload();
             Ok(())
         }
     }
+}
+
+/// Choisit le Loadout actif : via le démon s'il tourne (il l'enregistre et l'applique
+/// aussitôt), sinon directement dans `config.toml`.
+fn use_loadout(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
+    crate::bus::runtime()?.block_on(async {
+        match crate::bus::daemon().await {
+            Some((_, proxy)) => proxy
+                .set_active_loadout(id.as_str())
+                .await
+                .map_err(|e| anyhow::anyhow!(crate::bus::message(&e))),
+            None => Ok(store.set_active(id)?),
+        }
+    })
 }
 
 fn list(store: &Store) -> anyhow::Result<()> {

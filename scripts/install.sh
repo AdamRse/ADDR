@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installe les fichiers système d'ADDR. À lancer avec sudo depuis la racine du dépôt.
-# Étape actuelle : règle udev uniquement (les binaires et le service arrivent plus tard).
+# Règle udev uniquement. Binaires et service utilisateur : scripts/install-user.sh (sans sudo).
 set -eu
 
 if [ "$(id -u)" -ne 0 ]; then

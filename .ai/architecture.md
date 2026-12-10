@@ -14,9 +14,9 @@
 | Layout clavier | `xkbcommon` |
 | Sérialisation | `serde` + `toml` |
 | CLI | `clap` (derive) |
-| IPC | `zbus` 6, backend tokio (D-Bus de session et système) |
+| IPC | `zbus` 6, backend tokio (D-Bus de session et système) ; contrat dans `addr-ipc` |
 | Async (démon) | `tokio`, runtime `current_thread`, features minimales |
-| Hotplug | `udev` (moniteur netlink) |
+| Hotplug | `udev` (moniteur netlink dans un `AsyncFd` tokio ; déjà tiré par `hidapi`) |
 | GUI | `slint` |
 | Erreurs | `thiserror` (libs), `anyhow` (bins) |
 | Logs | `log` + `env_logger` |
@@ -31,13 +31,23 @@ crates/
   addr-core/          # modèle (Loadout, Binding, Action), validation, stockage, import/export. Aucune I/O matérielle.
   addr-device/        # trait Device + impl Scimitar Elite (protocole HID). Extensible à d'autres souris.
   addr-input/         # evdev, uinput ; layout/ : keymap (xkbcommon), labels, detect (D-Bus KDE…)
+  addr-ipc/           # contrat D-Bus de `addrd` (noms, proxy client) partagé par cli/gui
   addr-daemon/        # bin `addrd` : hotplug, D-Bus, moteur de remap, détection de fenêtre
   addr-cli/           # bin `addr`
   addr-gui/           # bin `addr-gui` (Slint)
-packaging/              # règles udev, unit systemd, script KWin, .desktop, futur .deb
-scripts/                # install.sh, uninstall.sh
+packaging/              # udev/, systemd/ (unit utilisateur, `@BINDIR@`), script KWin, .desktop, futur .deb
+scripts/                # install.sh (sudo : udev), install-user.sh / uninstall-user.sh (binaires + service)
 ```
-Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui`. `core` ne dépend de rien de spécifique au système. La GUI et la CLI parlent au démon par D-Bus quand il tourne, sinon elles utilisent directement `core` et `device`.
+Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` ← `daemon`, `cli`, `gui`. `core` ne dépend de rien de spécifique au système. La GUI et la CLI parlent au démon par D-Bus quand il tourne, sinon elles utilisent directement `core` et `device`.
+
+## Démon `addrd`
+- Un thread : `main` attend avec `select!` la socket udev, les signaux (SIGHUP = reload, SIGTERM/SIGINT = arrêt) ; zbus traite D-Bus sur le même runtime.
+- `hotplug` : chaque événement hidraw/`eventN` relit sysfs ; souris **prête** = nœuds commande, réponse et « Keyboard » présents **et** initialisés par udev (droits posés). `presence` ne retient que les transitions (clé = bus:numéro USB + série).
+- `daemon::Daemon` : Loadout actif, attache/applique/libère ; `dbus::Service` le possède et l'expose ; la boucle d'événements y accède via `InterfaceRef::get_mut`.
+- `apply::Applier` : `attach` → `apply` (n fois) → `detach` (doit tout libérer, appelé au débranchement et à l'arrêt). Étape 4 : lecture firmware + journal. Étapes 5, 6, 10 l'implémentent.
+- API D-Bus (session) : service `io.github.adamrse.Addr`, objet `/io/github/adamrse/Addr`, interface `io.github.adamrse.Addr1` : `SetActiveLoadout(s)`, `Reload()`, propriétés `ActiveLoadout`, `MouseConnected`, `Version` (`PropertiesChanged`). Nouvelle méthode = ajout dans `addr-ipc` et `dbus.rs`.
+- Clients : `addr loadout use` passe par `SetActiveLoadout` si le démon tourne ; les autres modifications de fichiers appellent `Reload` (sans effet s'il est absent).
+- Logs : `journalctl --user -u addrd` ; `RUST_LOG=debug` pour le détail.
 
 ## Conventions
 - Modules courts, une responsabilité chacun. API publiques documentées (`///` en français).

@@ -1,0 +1,23 @@
+# ADDR — service utilisateur du démon addrd (bus de session, aucune donnée root).
+# @BINDIR@ est remplacé à l'installation (scripts/install-user.sh : ~/.local/bin).
+[Unit]
+Description=ADDR — démon de la souris Corsair Scimitar RGB Elite
+Documentation=https://github.com/AdamRse/ADDR
+
+[Service]
+# Prêt quand le nom D-Bus est pris (dépendance à dbus.socket ajoutée par systemd).
+Type=dbus
+BusName=io.github.adamrse.Addr
+ExecStart=@BINDIR@/addrd
+ExecReload=kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2
+# Durcissement compatible avec un service utilisateur.
+NoNewPrivileges=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=default.target
