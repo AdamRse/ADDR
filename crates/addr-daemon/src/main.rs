@@ -7,6 +7,7 @@
 mod apply;
 mod daemon;
 mod dbus;
+mod dpi;
 mod hotplug;
 mod presence;
 mod remap;

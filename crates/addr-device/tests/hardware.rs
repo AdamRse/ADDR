@@ -32,3 +32,58 @@ fn reads_dpi_and_colors() {
     assert!(dpi.current < nxp::DPI_STAGES);
     assert_eq!(nxp::read_hw_colors(&mut t).unwrap().len(), 4);
 }
+
+/// Laisse à la souris le temps d'appliquer une écriture (aucune réponse n'est envoyée).
+fn settle() {
+    std::thread::sleep(std::time::Duration::from_millis(50));
+}
+
+#[test]
+#[ignore = "nécessite la souris et la règle udev (écrit puis restaure le palier DPI actif)"]
+fn changes_active_dpi_stage_and_restores_it() {
+    use nxp::{Storage, mouse};
+    let mut t = open();
+    let stored = nxp::read_dpi(&mut t, Storage::Stored).unwrap();
+    let before = nxp::read_mouse_byte(&mut t, mouse::DPI_CURRENT, Storage::Current).unwrap();
+    let mask = nxp::read_mouse_byte(&mut t, mouse::DPI_MASK, Storage::Current).unwrap();
+    let target = (1..nxp::DPI_STAGES)
+        .find(|s| mask & (1 << s) != 0 && *s != before)
+        .expect("au moins deux paliers actifs");
+    nxp::set_current_dpi_stage(&mut t, target).unwrap();
+    settle();
+    let now = nxp::read_mouse_byte(&mut t, mouse::DPI_CURRENT, Storage::Current).unwrap();
+    nxp::set_current_dpi_stage(&mut t, before).unwrap();
+    settle();
+    assert_eq!(now, target);
+    assert_eq!(
+        nxp::read_mouse_byte(&mut t, mouse::DPI_CURRENT, Storage::Current).unwrap(),
+        before
+    );
+    // La mémoire interne n'a pas bougé.
+    assert_eq!(nxp::read_dpi(&mut t, Storage::Stored).unwrap(), stored);
+}
+
+#[test]
+#[ignore = "nécessite la souris et la règle udev (écrit puis restaure la valeur sniper active)"]
+fn changes_active_sniper_value_and_restores_it() {
+    use nxp::Storage;
+    let mut t = open();
+    let stored = nxp::read_dpi(&mut t, Storage::Stored).unwrap();
+    let before = nxp::read_dpi_stage(&mut t, 0, Storage::Current).unwrap();
+    let wanted = nxp::DpiStage {
+        x: if before.x == 450 { 500 } else { 450 },
+        y: if before.x == 450 { 500 } else { 450 },
+        color: before.color,
+    };
+    nxp::set_current_dpi_stage_value(&mut t, 0, &wanted).unwrap();
+    settle();
+    let now = nxp::read_dpi_stage(&mut t, 0, Storage::Current).unwrap();
+    nxp::set_current_dpi_stage_value(&mut t, 0, &before).unwrap();
+    settle();
+    assert_eq!(now, wanted);
+    assert_eq!(
+        nxp::read_dpi_stage(&mut t, 0, Storage::Current).unwrap(),
+        before
+    );
+    assert_eq!(nxp::read_dpi(&mut t, Storage::Stored).unwrap(), stored);
+}

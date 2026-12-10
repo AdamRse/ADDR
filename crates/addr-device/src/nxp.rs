@@ -4,8 +4,9 @@
 //! La réponse à une lecture reprend les 4 premiers octets de la requête.
 //! Voir `.ai/protocol.md`.
 //!
-//! **Ce module n'expose que des lectures** (`CMD_GET`). Les écritures seront ajoutées
-//! une par une, après documentation dans `protocol.md`.
+//! Lectures : [`query`] (`CMD_GET`). Écritures (`CMD_SET`) : **uniquement** les fonctions
+//! `set_*` de ce module, chacune vérifiée sur la souris et documentée dans `protocol.md` (D18).
+//! Aucune n'écrit dans la mémoire interne pour l'instant.
 
 use std::time::Duration;
 
@@ -17,6 +18,9 @@ pub type Packet = [u8; PACKET_LEN];
 
 /// Commande « lire un champ ».
 pub const CMD_GET: u8 = 0x0E;
+
+/// Commande « écrire un champ » (jamais exposée telle quelle : voir les fonctions `set_*`).
+const CMD_SET: u8 = 0x07;
 
 /// Champs lisibles connus.
 pub mod field {
@@ -90,6 +94,9 @@ pub enum Error {
     /// Pas de réponse dans le délai.
     #[error("pas de réponse de la souris à la requête {0:02x?}")]
     Timeout([u8; 4]),
+    /// Valeur refusée avant tout envoi.
+    #[error("valeur invalide : {0}")]
+    Invalid(String),
 }
 
 /// Construit une requête de lecture.
@@ -260,6 +267,85 @@ pub fn read_dpi<T: Transport + ?Sized>(t: &mut T, storage: Storage) -> Result<Dp
     })
 }
 
+/// Lit un octet de réglage souris (`mouse::DPI_CURRENT`, `DPI_MASK`, `LIFT`, `SNAP`).
+pub fn read_mouse_byte<T: Transport + ?Sized>(
+    t: &mut T,
+    sub: u8,
+    storage: Storage,
+) -> Result<u8, Error> {
+    Ok(query(t, &get_request(field::MOUSE, sub, storage as u8))?[4])
+}
+
+/// Lit un palier DPI (0 = sniper).
+pub fn read_dpi_stage<T: Transport + ?Sized>(
+    t: &mut T,
+    stage: u8,
+    storage: Storage,
+) -> Result<DpiStage, Error> {
+    check_stage(stage)?;
+    let p = query(
+        t,
+        &get_request(field::MOUSE, mouse::DPI_STAGE + stage, storage as u8),
+    )?;
+    Ok(DpiStage::parse(&p))
+}
+
+/// Change le palier DPI courant (**valeur active** : la mémoire interne n'est pas modifiée,
+/// la souris revient à son palier enregistré au rebranchement).
+/// Paquet : `07 13 02 00 n`. Aucune réponse attendue.
+pub fn set_current_dpi_stage<T: Transport + ?Sized>(t: &mut T, stage: u8) -> Result<(), Error> {
+    check_stage(stage)?;
+    t.send(&set_request(
+        field::MOUSE,
+        mouse::DPI_CURRENT,
+        Storage::Current,
+        &[stage],
+    ))
+}
+
+/// Change la valeur **active** d'un palier DPI (même remarque : rien n'est enregistré).
+/// Paquet : `07 13 dN 00 F XL XH YL YH R G B`, F = 1 si X ≠ Y. Aucune réponse attendue.
+pub fn set_current_dpi_stage_value<T: Transport + ?Sized>(
+    t: &mut T,
+    stage: u8,
+    value: &DpiStage,
+) -> Result<(), Error> {
+    check_stage(stage)?;
+    if !(100..=18_000).contains(&value.x) || !(100..=18_000).contains(&value.y) {
+        return Err(Error::Invalid(format!("DPI {}×{}", value.x, value.y)));
+    }
+    let [xl, xh] = value.x.to_le_bytes();
+    let [yl, yh] = value.y.to_le_bytes();
+    let Rgb(r, g, b) = value.color;
+    let independent = u8::from(value.x != value.y);
+    t.send(&set_request(
+        field::MOUSE,
+        mouse::DPI_STAGE + stage,
+        Storage::Current,
+        &[independent, xl, xh, yl, yh, r, g, b],
+    ))
+}
+
+fn check_stage(stage: u8) -> Result<(), Error> {
+    if stage < DPI_STAGES {
+        Ok(())
+    } else {
+        Err(Error::Invalid(format!("palier DPI {stage}")))
+    }
+}
+
+/// Paquet d'écriture `07 field sub storage data…` (privé : seules les fonctions `set_*`
+/// vérifiées l'utilisent).
+fn set_request(field: u8, sub: u8, storage: Storage, data: &[u8]) -> Packet {
+    let mut p = [0u8; PACKET_LEN];
+    p[0] = CMD_SET;
+    p[1] = field;
+    p[2] = sub;
+    p[3] = storage as u8;
+    p[4..4 + data.len()].copy_from_slice(data);
+    p
+}
+
 /// Lit les couleurs stockées des zones (hors indicateur DPI).
 pub fn read_hw_colors<T: Transport + ?Sized>(t: &mut T) -> Result<Vec<Rgb>, Error> {
     (0..HW_COLOR_ZONES)
@@ -319,6 +405,33 @@ mod tests {
         let mut p = [0u8; PACKET_LEN];
         p[..bytes.len()].copy_from_slice(bytes);
         p
+    }
+
+    #[test]
+    fn dpi_writes_target_the_active_value_only() {
+        let mut m = Mock {
+            sent: Vec::new(),
+            replies: VecDeque::new(),
+        };
+        set_current_dpi_stage(&mut m, 3).unwrap();
+        let v = DpiStage {
+            x: 800,
+            y: 1600,
+            color: Rgb(1, 2, 3),
+        };
+        set_current_dpi_stage_value(&mut m, 0, &v).unwrap();
+        assert_eq!(&m.sent[0][..6], &[0x07, 0x13, 0x02, 0x00, 0x03, 0x00]);
+        assert_eq!(
+            &m.sent[1][..13],
+            &[
+                0x07, 0x13, 0xD0, 0x00, 0x01, 0x20, 0x03, 0x40, 0x06, 1, 2, 3, 0
+            ]
+        );
+        // Refus sans rien envoyer.
+        assert!(set_current_dpi_stage(&mut m, 6).is_err());
+        let bad = DpiStage { x: 50, ..v };
+        assert!(set_current_dpi_stage_value(&mut m, 1, &bad).is_err());
+        assert_eq!(m.sent.len(), 2);
     }
 
     #[test]

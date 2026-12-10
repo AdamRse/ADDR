@@ -14,6 +14,7 @@ use anyhow::Context;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::AbortHandle;
 
+use crate::dpi::{Direction, Dpi};
 use crate::remap::native::{is_side, side_button};
 use crate::remap::{Engine, Request};
 
@@ -51,6 +52,7 @@ pub struct RemapApplier {
     engine: Option<SharedEngine>,
     /// Tâche qui lit le nœud capturé ; l'annuler relâche le grab.
     side_reader: Option<AbortHandle>,
+    dpi: Dpi,
 }
 
 impl RemapApplier {
@@ -61,7 +63,14 @@ impl RemapApplier {
             device: None,
             engine: None,
             side_reader: None,
+            dpi: Dpi::default(),
         }
+    }
+
+    /// Ouvre le canal de commande de la souris attachée (< 1 ms, aucune énumération).
+    fn transport(&self) -> anyhow::Result<HidrawTransport> {
+        let device = self.device.as_ref().context("souris non attachée")?;
+        open_transport(device)
     }
 
     fn engine(&mut self) -> anyhow::Result<SharedEngine> {
@@ -150,8 +159,30 @@ impl Applier for RemapApplier {
         Ok(())
     }
 
+    fn request(&mut self, request: &Request) -> anyhow::Result<()> {
+        let mut t = self.transport()?;
+        let r = match request {
+            Request::DpiUp => self.dpi.step(&mut t, Direction::Up),
+            Request::DpiDown => self.dpi.step(&mut t, Direction::Down),
+            Request::DpiCycle => self.dpi.step(&mut t, Direction::Cycle),
+            Request::DpiShift(dpi) => self.dpi.shift_start(&mut t, *dpi),
+            Request::DpiShiftEnd => self.dpi.shift_end(&mut t),
+            _ => Ok(()),
+        };
+        Ok(r?)
+    }
+
     fn detach(&mut self) {
         self.release_side();
+        // Arrêt du démon pendant un sniper : on remet le palier d'avant (la souris peut
+        // déjà être débranchée, l'échec est alors sans conséquence).
+        if self.dpi.shifting()
+            && let Ok(mut t) = self.transport()
+            && let Err(e) = self.dpi.shift_end(&mut t)
+        {
+            log::debug!("restauration du DPI : {e}");
+        }
+        self.dpi = Dpi::default();
         if let Some(engine) = self.engine.take()
             && let Ok(mut e) = engine.lock()
         {
@@ -186,10 +217,14 @@ async fn read_side(mut keys: GrabbedKeys, engine: SharedEngine) {
 /// Lit la version du firmware (commande de lecture seule). Bloquant : < 10 ms d'ordinaire,
 /// ~0,5 s juste après un branchement (la souris démarre), 1 s au plus (timeout).
 fn read_firmware(device: &DetectedDevice) -> anyhow::Result<String> {
+    let mut t = open_transport(device)?;
+    Ok(nxp::read_firmware(&mut t)?.firmware_string())
+}
+
+fn open_transport(device: &DetectedDevice) -> anyhow::Result<HidrawTransport> {
     let (Some(cmd), Some(resp)) = (device.command_node(), device.response_node(nxp::CMD_GET))
     else {
         anyhow::bail!("interfaces de commande introuvables");
     };
-    let mut t = HidrawTransport::open(&cmd.dev_path, &resp.dev_path)?;
-    Ok(nxp::read_firmware(&mut t)?.firmware_string())
+    Ok(HidrawTransport::open(&cmd.dev_path, &resp.dev_path)?)
 }
