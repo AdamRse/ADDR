@@ -16,6 +16,7 @@ path = "src/main.rs"
 addr-core.workspace = true
 addr-device.workspace = true
 addr-input.workspace = true
+addr-ipc.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 tokio = { workspace = true, features = ["time"] }

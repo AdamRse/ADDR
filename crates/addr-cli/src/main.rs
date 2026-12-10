@@ -1,5 +1,7 @@
 //! Interface en ligne de commande ADDR.
 
+mod bus;
+mod daemon;
 mod layout;
 mod loadout;
 mod probe;
@@ -26,6 +28,9 @@ enum Command {
         #[command(subcommand)]
         command: Option<layout::Command>,
     },
+    /// Démon addrd : status, reload.
+    #[command(subcommand)]
+    Daemon(daemon::Command),
 }
 
 fn main() -> anyhow::Result<()> {
@@ -34,5 +39,6 @@ fn main() -> anyhow::Result<()> {
         Command::Probe(args) => probe::run(&args),
         Command::Loadout(cmd) => loadout::run(cmd),
         Command::Layout { command } => layout::run(command),
+        Command::Daemon(cmd) => daemon::run(cmd),
     }
 }

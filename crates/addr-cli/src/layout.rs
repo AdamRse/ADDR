@@ -79,17 +79,10 @@ pub fn run(cmd: Option<Command>) -> anyhow::Result<()> {
     }
 }
 
-fn runtime() -> anyhow::Result<tokio::runtime::Runtime> {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .context("démarrage du runtime async")
-}
-
 /// Layout à utiliser : réglage manuel, sinon détection.
 pub fn detect(store: &Store) -> anyhow::Result<Detected> {
     let manual = store.read_config()?.keyboard_layout;
-    Ok(runtime()?.block_on(layout::detect(manual.as_ref())))
+    Ok(crate::bus::runtime()?.block_on(layout::detect(manual.as_ref())))
 }
 
 fn keymap(store: &Store, arg: LayoutArg) -> anyhow::Result<Keymap> {
@@ -178,9 +171,9 @@ fn watch(store: &Store, timeout: Option<Duration>) -> anyhow::Result<()> {
         println!("Réglage manuel actif : les changements de KDE sont ignorés.");
         return Ok(());
     }
-    let rt = runtime()?;
+    let rt = crate::bus::runtime()?;
     rt.block_on(async {
-        let conn = zbus_session().await?;
+        let conn = crate::bus::session().await?;
         let mut watcher = LayoutWatcher::new(&conn)
             .await
             .context("suivi à chaud indisponible (KDE Plasma requis)")?;
@@ -201,12 +194,6 @@ fn watch(store: &Store, timeout: Option<Duration>) -> anyhow::Result<()> {
         }
         anyhow::Ok(())
     })
-}
-
-async fn zbus_session() -> anyhow::Result<zbus::Connection> {
-    zbus::Connection::session()
-        .await
-        .context("bus D-Bus de session injoignable")
 }
 
 /// Complément d'affichage d'une action : libellés des touches dans le layout (`[A]`).

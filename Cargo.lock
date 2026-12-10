@@ -9,6 +9,7 @@ dependencies = [
  "addr-core",
  "addr-device",
  "addr-input",
+ "addr-ipc",
  "anyhow",
  "clap",
  "tokio",
