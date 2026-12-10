@@ -15,7 +15,7 @@ Livrable : `addr probe` fonctionne sur la vraie souris, sans sudo.
 Types Loadout/Binding/Action (cf. specs), sérialisation TOML versionnée, validation (clics G/D interdits), stockage XDG, import/export, CRUD. CLI `addr loadout list|new|show|rename|use|export|import|rm`.
 Livrable : tests unitaires complets.
 
-## [ ] 3 — Layouts clavier (`addr-input`)
+## [x] 3 — Layouts clavier (`stage/03-keyboard-layouts`)
 xkbcommon : keycode ↔ libellé selon le layout, caractère → keycode + modificateurs. Détection du layout (KDE, puis fallbacks) et suivi à chaud. CLI `addr layout`.
 Livrable : tests AZERTY fr / QWERTY us / QWERTZ de.
 

@@ -15,7 +15,7 @@ Format : `D<n> — choix — raison`. Ajouter les nouvelles en bas, ne jamais su
 - D11 — Branche principale `master` (créée par l'humain).
 
 - D12 — Remote `origin` = `git@github.com:AdamRse/ADDR.git` — configuré par l'humain.
-- D13 — Édition Rust 2024, MSRV 1.85, `Cargo.lock` versionné — projet de binaires, builds reproductibles.
+- D13 — Édition Rust 2024, MSRV 1.85 (MSRV remplacée par D25), `Cargo.lock` versionné — projet de binaires, builds reproductibles.
 - D14 — Lints workspace : `unsafe_code = "deny"` (dérogation locale `#[allow]` justifiée en commentaire si un ioctl l'exige), `clippy::unwrap_used`/`expect_used` en warn (bloquants via `-D warnings` ; autorisés dans les tests via `clippy.toml`, `#[allow]` explicite dans `main`), `missing_docs` en warn — applique les règles de code d'AGENTS.md automatiquement.
 - D15 — Mémoire interne pour DPI, lift, angle snap et couleurs ; remaps de boutons, macros et séquences via `addrd` (grab du nœud evdev « Keyboard » + uinput) — aucune commande publique ne stocke de remap dans la souris, pas de Windows/iCUE pour en capturer (réponse de l'humain, étape 1). Le pointeur reste sur un nœud distinct et n'est jamais grab.
 - D16 — `hidapi` (backend `linux-native`) ouvert par chemin, découverte désactivée (`disable_device_discovery`) ; les nœuds sont trouvés en lisant sysfs — détection instantanée, sans droits, sans énumération.
@@ -27,6 +27,10 @@ Format : `D<n> — choix — raison`. Ajouter les nouvelles en bas, ne jamais su
 - D22 — Noms de Loadout uniques (insensible à la casse). Import en conflit : renommé « Nom (2) », `--replace` écrase en gardant l'identifiant existant (choix de l'humain).
 - D23 — `serde` + `toml` + `directories` dans `addr-core` ; table des keycodes générée depuis `linux/input-event-codes.h` et versionnée (`keycode_table.rs`) plutôt que dépendre d'`evdev` — `core` reste sans dépendance système.
 - D24 — Validation stricte : `deny_unknown_fields` partout (limite serde : champ en trop ignoré sur les actions sans paramètre), séquences équilibrées (tout `press` a son `release`), fichiers ≤ 1 Mio, écritures atomiques (temporaire + renommage). Un fichier plus récent que le binaire est refusé.
+- D25 — `zbus` 6 (features `tokio` + `proxy`, sans runtime interne) dès l'étape 3, `tokio` (`rt`) pour les appels D-Bus de la CLI ; MSRV relevée à 1.89 (exigée par zbus 6) — zbus 6 n'a plus d'API bloquante ; même pile que le futur démon, aucun thread supplémentaire. `futures_core` vient de `zbus::export` (pas de dépendance en plus).
+- D26 — Détection du layout : réglage manuel (`keyboard_layout` dans `config.toml`) **prioritaire** (choix de l'humain), puis KDE D-Bus, `kxkbrc`, `XKB_DEFAULT_*`, `locale1`, `us`. KDE ne donne pas la variante : elle est reprise d'une autre source qui liste le même layout à la même position. Suivi à chaud : signaux KDE `layoutChanged`/`layoutListChanged`.
+- D27 — Texte → touches : frappe directe d'abord (bloc principal avant pavé, puis moins de modificateurs), sinon touche morte + touche via la table Compose de la locale (choix de l'humain : « ê » = `^` puis `e`). Verr. Maj et NumLock jamais utilisés comme modificateurs.
+- D28 — `Keymap` précalcule libellés et table des caractères à la compilation (xkbcommon, contexte sans `XKB_DEFAULT_*`, modèle `pc105`) : consultation sans FFI, type `Send + Sync`. Libellés en français pour les touches spéciales, nom evdev pour les touches sans caractère.
 
 ## À confirmer avec l'humain (le premier agent concerné pose la question)
 - (aucune)

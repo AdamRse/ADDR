@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use crate::config::{CONFIG_SCHEMA_VERSION, Config};
 use crate::format::{self, FormatError, MAX_FILE_SIZE};
 use crate::id::{InvalidId, LoadoutId};
+use crate::keyboard_layout::KeyboardLayout;
 use crate::loadout::Loadout;
 use crate::validate::{Limits, ValidationErrors};
 
@@ -183,10 +184,10 @@ impl Store {
     /// Enregistre un Loadout existant ou nouveau sous `id` (validation + nom unique).
     pub fn save(&self, id: &LoadoutId, loadout: &Loadout) -> Result<()> {
         loadout.validate().map_err(ValidationErrors)?;
-        if let Some(other) = self.find_by_name(&loadout.name)? {
-            if &other != id {
-                return Err(StoreError::NameTaken(loadout.name.clone()));
-            }
+        if let Some(other) = self.find_by_name(&loadout.name)?
+            && &other != id
+        {
+            return Err(StoreError::NameTaken(loadout.name.clone()));
         }
         self.write(id, loadout)
     }
@@ -307,8 +308,19 @@ impl Store {
             return Err(StoreError::NotFound(id.clone()));
         }
         let mut config = self.read_config()?;
-        config.schema_version = CONFIG_SCHEMA_VERSION;
         config.active_loadout = Some(id.clone());
+        self.write_config(config)
+    }
+
+    /// Fixe le layout clavier à la main, ou revient à la détection automatique (`None`).
+    pub fn set_keyboard_layout(&self, layout: Option<KeyboardLayout>) -> Result<()> {
+        let mut config = self.read_config()?;
+        config.keyboard_layout = layout;
+        self.write_config(config)
+    }
+
+    fn write_config(&self, mut config: Config) -> Result<()> {
+        config.schema_version = CONFIG_SCHEMA_VERSION;
         let text = toml::to_string(&config).map_err(|e| StoreError::Format {
             origin: "config.toml".to_owned(),
             error: FormatError::Toml(e.to_string()),
@@ -333,10 +345,10 @@ impl Store {
     pub fn find_by_name(&self, name: &str) -> Result<Option<LoadoutId>> {
         let wanted = name.trim().to_lowercase();
         for entry in self.list()? {
-            if let (Ok(l), Ok(id)) = (&entry.loadout, entry.id.parse::<LoadoutId>()) {
-                if l.name.to_lowercase() == wanted {
-                    return Ok(Some(id));
-                }
+            if let (Ok(l), Ok(id)) = (&entry.loadout, entry.id.parse::<LoadoutId>())
+                && l.name.to_lowercase() == wanted
+            {
+                return Ok(Some(id));
             }
         }
         Ok(None)
@@ -388,10 +400,10 @@ impl Store {
             let path = entry.map_err(io_err)?.path();
             let is_toml = path.extension().is_some_and(|e| e == "toml");
             let stem = path.file_stem().and_then(|s| s.to_str());
-            if let (true, Some(stem)) = (is_toml && path.is_file(), stem) {
-                if !stem.starts_with('.') {
-                    stems.push(stem.to_owned());
-                }
+            if let (true, Some(stem)) = (is_toml && path.is_file(), stem)
+                && !stem.starts_with('.')
+            {
+                stems.push(stem.to_owned());
             }
         }
         Ok(stems)
@@ -652,6 +664,27 @@ mod tests {
         s.remove(&cs).unwrap();
         assert_eq!(s.active().unwrap(), def);
         assert_eq!(s.read_config().unwrap().active_loadout, Some(def));
+    }
+
+    #[test]
+    fn keyboard_layout_setting_keeps_other_fields() {
+        let (tmp, s) = store();
+        let cs = s.create("CS2").unwrap();
+        s.set_active(&cs).unwrap();
+        let de: KeyboardLayout = "de(nodeadkeys)".parse().unwrap();
+        s.set_keyboard_layout(Some(de.clone())).unwrap();
+        let text = fs::read_to_string(tmp.0.join("config.toml")).unwrap();
+        assert!(
+            text.contains("keyboard_layout = \"de(nodeadkeys)\""),
+            "{text}"
+        );
+        let config = s.read_config().unwrap();
+        assert_eq!(config.keyboard_layout, Some(de));
+        assert_eq!(config.active_loadout, Some(cs));
+        s.set_keyboard_layout(None).unwrap();
+        assert_eq!(s.read_config().unwrap().keyboard_layout, None);
+        fs::write(tmp.0.join("config.toml"), "keyboard_layout = \"f r\"\n").unwrap();
+        assert!(s.read_config().is_err());
     }
 
     #[test]

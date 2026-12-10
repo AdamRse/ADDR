@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use addr_core::store::ImportOptions;
 use addr_core::{LoadoutId, Store};
+use addr_input::layout::Keymap;
 use anyhow::{Context, bail};
 
 /// Sous-commandes de `addr loadout`.
@@ -183,7 +184,14 @@ fn show(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
         println!("Aucun binding : tous les boutons gardent leur comportement d'origine.");
         return Ok(());
     }
-    println!("Bindings :");
+    // Libellés selon le layout courant ; en cas d'échec, les noms evdev suffisent.
+    let km = crate::layout::detect(store)
+        .ok()
+        .and_then(|d| Keymap::compile(&d.layout).ok());
+    match &km {
+        Some(km) => println!("Bindings (touches affichées en {}) :", km.layout()),
+        None => println!("Bindings :"),
+    }
     let label_width = l
         .bindings
         .values()
@@ -191,8 +199,12 @@ fn show(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
         .max()
         .unwrap_or(0);
     for (button, binding) in &l.bindings {
+        let hint = km
+            .as_ref()
+            .map(|km| crate::layout::action_hint(km, &binding.action))
+            .unwrap_or_default();
         println!(
-            "  {:<11}  {:<label_width$}  {}",
+            "  {:<11}  {:<label_width$}  {}{hint}",
             button.id(),
             binding.label,
             binding.action
