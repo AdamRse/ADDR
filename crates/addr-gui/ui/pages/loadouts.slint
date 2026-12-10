@@ -1,0 +1,404 @@
+// Page Loadouts : liste, Loadout actif, créer/dupliquer/renommer/supprimer, règles de
+// fenêtre (avec capture de la prochaine fenêtre), import/export.
+
+import { Theme } from "../theme.slint";
+import { Button, CheckBox, Hint, Icon, IconButton, Modal, SectionTitle, TextField } from "../widgets.slint";
+import { Loadouts, LoadoutRow, RuleRow, Status } from "../state.slint";
+
+// Icônes (tracés SVG 24×24).
+export global Icons {
+    out property <string> trash: "M4 7 H20 M9 7 V4 H15 V7 M6 7 L7 20 H17 L18 7";
+    out property <string> plus: "M12 5 V19 M5 12 H19";
+    out property <string> target: "M12 3 V7 M12 17 V21 M3 12 H7 M17 12 H21 M12 8 A4 4 0 1 0 12.01 8";
+}
+
+enum DialogMode { none, create, rename, duplicate, remove }
+
+component LoadoutCard inherits Rectangle {
+    in property <LoadoutRow> item;
+    in property <bool> selected;
+    in property <bool> active;
+    callback clicked();
+
+    height: layout.preferred-height;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: root.selected ? Theme.accent : Theme.border;
+    background: root.selected ? Theme.surface-alt : area.has-hover ? Theme.surface-alt.transparentize(50%) : Theme.surface;
+    accessible-role: list-item;
+    accessible-label: root.item.name;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { area.clicked(); }
+
+    layout := VerticalLayout {
+        padding: Theme.spacing;
+        padding-left: Theme.spacing * 1.5;
+        spacing: Theme.spacing * 0.25;
+
+        HorizontalLayout {
+            spacing: Theme.spacing;
+
+            Text {
+                text: root.item.name;
+                color: root.item.error != "" ? Theme.danger : Theme.text;
+                font-size: Theme.font-size;
+                font-weight: 600;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+
+            if root.active: Rectangle {
+                border-radius: self.height / 2;
+                background: Theme.success.transparentize(75%);
+                width: badge.preferred-width + Theme.spacing * 1.5;
+
+                badge := Text {
+                    text: @tr("actif");
+                    color: Theme.success;
+                    font-size: Theme.font-size-small;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        Text {
+            text: root.item.error != "" ? @tr("Fichier invalide")
+                : @tr("{} bouton(s) · {} règle(s)", root.item.bindings, root.item.rules);
+            color: Theme.text-muted;
+            font-size: Theme.font-size-small;
+            overflow: elide;
+        }
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Règle de fenêtre modifiable.
+component RuleEditor inherits HorizontalLayout {
+    in property <RuleRow> rule;
+    callback changed(rule: RuleRow);
+    callback removed();
+    spacing: Theme.spacing * 1.5;
+
+    field := TextField {
+        text: root.rule.class;
+        horizontal-stretch: 1;
+        accepted(text) => {
+            root.changed({ class: text, contains: root.rule.contains, case-sensitive: root.rule.case-sensitive });
+        }
+    }
+
+    CheckBox {
+        text: @tr("Contient");
+        checked: root.rule.contains;
+        toggled(on) => {
+            root.changed({ class: root.rule.class, contains: on, case-sensitive: root.rule.case-sensitive });
+        }
+    }
+
+    CheckBox {
+        text: @tr("Respecter la casse");
+        checked: root.rule.case-sensitive;
+        toggled(on) => {
+            root.changed({ class: root.rule.class, contains: root.rule.contains, case-sensitive: on });
+        }
+    }
+
+    IconButton {
+        icon: Icons.trash;
+        label: @tr("Supprimer la règle");
+        tone: Theme.danger;
+        y: (parent.height - self.height) / 2;
+        clicked => { root.removed(); }
+    }
+}
+
+export component LoadoutsPage inherits Rectangle {
+    property <DialogMode> dialog;
+    property <string> dialog-text;
+    property <bool> is-default: Loadouts.selected-id == "default";
+    property <bool> is-active: Loadouts.selected-id == Status.active-loadout-id;
+    property <bool> readable: Loadouts.selected-error == "";
+    property <bool> can-capture: Status.daemon-running && Status.window-backend != "";
+
+    function open(mode: DialogMode, text: string) {
+        root.dialog-text = text;
+        root.dialog = mode;
+    }
+
+    function confirm() {
+        if root.dialog == DialogMode.create {
+            Loadouts.create(root.dialog-text);
+        } else if root.dialog == DialogMode.rename {
+            Loadouts.rename(Loadouts.selected-id, root.dialog-text);
+        } else if root.dialog == DialogMode.duplicate {
+            Loadouts.duplicate(Loadouts.selected-id, root.dialog-text);
+        } else if root.dialog == DialogMode.remove {
+            Loadouts.remove(Loadouts.selected-id);
+        }
+        root.dialog = DialogMode.none;
+    }
+
+    HorizontalLayout {
+        padding: Theme.spacing * 2;
+        spacing: Theme.spacing * 2.5;
+
+        // Liste des Loadouts.
+        VerticalLayout {
+            width: Theme.font-size * 17;
+            spacing: Theme.spacing;
+
+            Text {
+                text: @tr("Loadouts");
+                color: Theme.text;
+                font-size: Theme.font-size-title;
+                font-weight: 600;
+            }
+
+            list-flick := Flickable {
+                vertical-stretch: 1;
+                content-height: list.preferred-height;
+
+                list := VerticalLayout {
+                    width: list-flick.width;
+                    alignment: start;
+                    spacing: Theme.spacing * 0.5;
+
+                    for row in Loadouts.rows: LoadoutCard {
+                        item: row;
+                        selected: row.id == Loadouts.selected-id;
+                        active: row.id == Status.active-loadout-id;
+                        clicked => { Loadouts.select(row.id); }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: Theme.spacing;
+
+                Button {
+                    text: @tr("Nouveau");
+                    primary: true;
+                    horizontal-stretch: 1;
+                    clicked => { root.open(DialogMode.create, ""); }
+                }
+
+                Button {
+                    text: @tr("Importer…");
+                    horizontal-stretch: 1;
+                    enabled: Status.bus-available;
+                    clicked => { Loadouts.import(@tr("Importer un Loadout")); }
+                }
+            }
+        }
+
+        // Détail du Loadout ouvert.
+        detail-flick := Flickable {
+            horizontal-stretch: 1;
+            content-height: detail.preferred-height;
+
+            detail := VerticalLayout {
+                width: detail-flick.width;
+                alignment: start;
+                spacing: Theme.spacing * 1.5;
+
+                HorizontalLayout {
+                    spacing: Theme.spacing * 1.5;
+
+                    Text {
+                        text: Loadouts.selected-name;
+                        color: Theme.text;
+                        font-size: Theme.font-size-title;
+                        font-weight: 600;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+
+                    Button {
+                        text: root.is-active ? @tr("Loadout actif") : @tr("Rendre actif");
+                        primary: !root.is-active;
+                        enabled: !root.is-active && root.readable;
+                        clicked => { Status.select-loadout(Loadouts.selected-id); }
+                    }
+                }
+
+                Hint {
+                    text: @tr("Identifiant : {} (nom du fichier, ne change pas au renommage)", Loadouts.selected-id);
+                }
+
+                if !root.readable: Text {
+                    text: @tr("Ce fichier est invalide et ne peut pas être utilisé : {}", Loadouts.selected-error);
+                    color: Theme.danger;
+                    font-size: Theme.font-size;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.spacing;
+                    alignment: start;
+
+                    Button {
+                        text: @tr("Renommer");
+                        enabled: root.readable;
+                        clicked => { root.open(DialogMode.rename, Loadouts.selected-name); }
+                    }
+
+                    Button {
+                        text: @tr("Dupliquer");
+                        enabled: root.readable;
+                        clicked => { root.open(DialogMode.duplicate, @tr("{} (copie)", Loadouts.selected-name)); }
+                    }
+
+                    Button {
+                        text: @tr("Exporter…");
+                        enabled: root.readable && Status.bus-available;
+                        clicked => { Loadouts.export(Loadouts.selected-id, @tr("Exporter « {} »", Loadouts.selected-name)); }
+                    }
+
+                    Button {
+                        text: @tr("Supprimer");
+                        enabled: !root.is-default;
+                        clicked => { root.open(DialogMode.remove, ""); }
+                    }
+                }
+
+                if root.is-default: Hint {
+                    text: @tr("« Défaut » est le Loadout de repli : il ne peut pas être supprimé.");
+                }
+
+                Rectangle { height: Theme.spacing; }
+
+                SectionTitle {
+                    text: @tr("Règles de fenêtre");
+                }
+
+                Hint {
+                    text: @tr("Quand la fenêtre active correspond à une règle, ce Loadout s'applique tout seul ; en la quittant, le Loadout choisi à la main revient. Une règle compare son texte à la classe de la fenêtre.");
+                }
+
+                if root.readable && Loadouts.rules.length == 0: Text {
+                    text: @tr("Aucune règle : ce Loadout ne s'active qu'à la main.");
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size;
+                }
+
+                for rule[index] in Loadouts.rules: RuleEditor {
+                    rule: rule;
+                    changed(r) => { Loadouts.set-rule(Loadouts.selected-id, index, r); }
+                    removed => { Loadouts.remove-rule(Loadouts.selected-id, index); }
+                }
+
+                if root.readable: HorizontalLayout {
+                    spacing: Theme.spacing;
+
+                    new-rule := TextField {
+                        placeholder: @tr("Classe de fenêtre (ex. steam_app_730)");
+                        horizontal-stretch: 1;
+                        accepted(text) => {
+                            if text != "" {
+                                Loadouts.add-rule(Loadouts.selected-id, { class: text });
+                                self.text = "";
+                            }
+                        }
+                    }
+
+                    Button {
+                        text: @tr("Ajouter");
+                        enabled: new-rule.text != "";
+                        clicked => {
+                            Loadouts.add-rule(Loadouts.selected-id, { class: new-rule.text });
+                            new-rule.text = "";
+                        }
+                    }
+                }
+
+                if root.readable && !Loadouts.capturing: HorizontalLayout {
+                    spacing: Theme.spacing * 1.5;
+                    alignment: start;
+
+                    Button {
+                        text: @tr("Capturer la prochaine fenêtre");
+                        enabled: root.can-capture;
+                        clicked => { Loadouts.capture(Loadouts.selected-id); }
+                    }
+
+                    Hint {
+                        text: root.can-capture ? @tr("Cliquez ensuite sur la fenêtre du jeu : sa classe est ajoutée comme règle.")
+                            : @tr("Nécessite le démon et la détection de fenêtre (KDE Plasma).");
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                }
+
+                if Loadouts.capturing: Rectangle {
+                    height: capture-layout.preferred-height;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.accent;
+                    background: Theme.accent.transparentize(85%);
+
+                    capture-layout := HorizontalLayout {
+                        padding: Theme.spacing;
+                        padding-left: Theme.spacing * 1.5;
+                        spacing: Theme.spacing * 1.5;
+
+                        Text {
+                            text: @tr("En attente : cliquez sur la fenêtre du jeu…");
+                            color: Theme.text;
+                            font-size: Theme.font-size;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+
+                        Button {
+                            text: @tr("Annuler");
+                            clicked => { Loadouts.cancel-capture(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.dialog != DialogMode.none: Modal {
+        width: root.width;
+        height: root.height;
+        title: root.dialog == DialogMode.create ? @tr("Nouveau Loadout")
+            : root.dialog == DialogMode.rename ? @tr("Renommer « {} »", Loadouts.selected-name)
+            : root.dialog == DialogMode.duplicate ? @tr("Dupliquer « {} »", Loadouts.selected-name)
+            : @tr("Supprimer « {} » ?", Loadouts.selected-name);
+        dismissed => { root.dialog = DialogMode.none; }
+
+        if root.dialog == DialogMode.remove: Hint {
+            text: @tr("Le fichier du Loadout est supprimé définitivement. Exportez-le d'abord pour le garder.");
+        }
+
+        if root.dialog != DialogMode.remove: name := TextField {
+            text <=> root.dialog-text;
+            placeholder: @tr("Nom (ex. Counter-Strike 2)");
+            init => { self.grab-focus(); }
+            accepted => { root.confirm(); }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.spacing;
+            alignment: end;
+
+            Button {
+                text: @tr("Annuler");
+                clicked => { root.dialog = DialogMode.none; }
+            }
+
+            Button {
+                text: root.dialog == DialogMode.remove ? @tr("Supprimer") : @tr("Valider");
+                primary: true;
+                enabled: root.dialog == DialogMode.remove || root.dialog-text != "";
+                clicked => { root.confirm(); }
+            }
+        }
+    }
+}

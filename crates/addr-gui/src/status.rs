@@ -1,13 +1,15 @@
-//! Relie le client du démon ([`crate::client`]) au `global Status` Slint : les mises à jour
-//! arrivent du thread du client et sont appliquées dans la boucle d'événements de Slint ; les
-//! callbacks de l'interface deviennent des [`Command`].
+//! Relie le client du démon ([`crate::client`]) à l'interface : les mises à jour arrivent du
+//! thread du client et sont appliquées dans la boucle d'événements de Slint (`global Status`,
+//! puis les pages via [`crate::pages`]) ; les callbacks deviennent des [`Command`].
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use addr_core::Store;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use crate::client::{self, Command, ErrorKind, Snapshot, Update};
+use crate::client::{self, Command, ErrorKind, Notice, Snapshot, Update};
+use crate::pages::{self, Pages, Shared};
 use crate::ui;
 
 /// Démarre le client et branche l'état et les actions sur la fenêtre.
@@ -15,25 +17,43 @@ pub fn connect(window: &ui::AppWindow, store: Store) -> std::io::Result<()> {
     let weak = window.as_weak();
     let tx = client::spawn(store, move |update| {
         // Fenêtre fermée : la mise à jour est simplement perdue.
-        let _ = weak.upgrade_in_event_loop(move |w| apply(&w, update));
+        let _ = weak.upgrade_in_event_loop(move |w| {
+            if let Some(pages) = STATE.with(|s| s.borrow().clone()) {
+                apply(&w, &pages, update);
+            }
+        });
     })?;
 
-    let status = window.global::<ui::Status>();
-    let send = Rc::new(move |cmd: Command| {
+    let send = move |cmd: Command| {
         if tx.send(cmd).is_err() {
             log::error!("client du démon arrêté");
         }
-    });
-    let s = Rc::clone(&send);
-    status.on_start_daemon(move || s(Command::StartDaemon));
-    status.on_select_loadout(move |id| send(Command::SelectLoadout(id.into())));
+    };
+    let pages: Shared = Rc::new(RefCell::new(Pages::new(send)));
+    STATE.with(|s| s.replace(Some(Rc::clone(&pages))));
+    pages::connect(window, &pages);
+
+    let status = window.global::<ui::Status>();
+    let p = Rc::clone(&pages);
+    status.on_start_daemon(move || p.borrow().send(Command::StartDaemon));
+    let p = Rc::clone(&pages);
+    status.on_select_loadout(move |id| p.borrow().send(Command::SelectLoadout(id.into())));
     Ok(())
 }
 
-fn apply(window: &ui::AppWindow, update: Update) {
+thread_local! {
+    /// État des pages, retrouvé par les mises à jour du client (thread de Slint : l'état
+    /// n'est pas `Send`, il ne peut pas voyager avec la mise à jour).
+    static STATE: RefCell<Option<Shared>> = const { RefCell::new(None) };
+}
+
+fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
     let status = window.global::<ui::Status>();
     match update {
-        Update::State(snap) => apply_snapshot(&status, snap),
+        Update::State(snap) => {
+            apply_snapshot(&status, &snap);
+            pages::on_snapshot(window, pages, snap);
+        }
         Update::Starting(on) => status.set_daemon_starting(on),
         Update::Error(kind, detail) => {
             status.set_error_detail(detail.into());
@@ -41,26 +61,55 @@ fn apply(window: &ui::AppWindow, update: Update) {
                 ErrorKind::StartDaemon => ui::ErrorKind::StartDaemon,
                 ErrorKind::SelectLoadout => ui::ErrorKind::SelectLoadout,
                 ErrorKind::ReadLoadouts => ui::ErrorKind::ReadLoadouts,
+                ErrorKind::Edit => ui::ErrorKind::Edit,
+                ErrorKind::Import => ui::ErrorKind::Import,
+                ErrorKind::Export => ui::ErrorKind::Export,
+                ErrorKind::FileDialog => ui::ErrorKind::FileDialog,
             });
         }
+        Update::Notice(notice) => {
+            let (kind, detail) = match notice {
+                Notice::Imported {
+                    name,
+                    renamed: false,
+                } => (ui::NoticeKind::Imported, name),
+                Notice::Imported {
+                    name,
+                    renamed: true,
+                } => (ui::NoticeKind::ImportedRenamed, name),
+                Notice::Exported(path) => (ui::NoticeKind::Exported, path),
+                Notice::Captured(class) => (ui::NoticeKind::Captured, class),
+            };
+            status.set_notice_detail(detail.into());
+            status.set_notice(kind);
+        }
+        Update::Created(id) => pages::on_created(window, pages, id),
+        Update::Capturing(on) => window.global::<ui::Loadouts>().set_capturing(on),
+        Update::Layout(layout) => pages::on_layout(window, pages, layout),
     }
 }
 
-fn apply_snapshot(status: &ui::Status<'_>, snap: Snapshot) {
+fn apply_snapshot(status: &ui::Status<'_>, snap: &Snapshot) {
     status.set_bus_available(snap.bus_available);
     status.set_daemon_running(snap.daemon_running);
     status.set_mouse_connected(snap.mouse_connected);
-    status.set_active_loadout_id(snap.active.id.into());
-    status.set_active_loadout_name(snap.active.name.into());
-    status.set_window_class(snap.window_class.into());
-    status.set_window_backend(snap.window_backend.into());
-    status.set_version(snap.version.into());
+    let active_name = snap
+        .loadouts
+        .iter()
+        .find(|l| l.id == snap.active)
+        .map_or(snap.active.as_str(), |l| l.name());
+    status.set_active_loadout_name(active_name.into());
+    status.set_active_loadout_id(snap.active.as_str().into());
+    status.set_window_class(snap.window_class.as_str().into());
+    status.set_window_backend(snap.window_backend.as_str().into());
+    status.set_version(snap.version.as_str().into());
     let items: Vec<ui::SelectItem> = snap
         .loadouts
-        .into_iter()
+        .iter()
+        .filter(|l| l.loadout.is_ok())
         .map(|l| ui::SelectItem {
-            id: SharedString::from(l.id),
-            text: SharedString::from(l.name),
+            id: SharedString::from(l.id.as_str()),
+            text: SharedString::from(l.name()),
         })
         .collect();
     status.set_loadouts(ModelRc::new(VecModel::from(items)));

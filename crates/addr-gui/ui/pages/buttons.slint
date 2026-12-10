@@ -1,0 +1,155 @@
+// Page Boutons : schéma de la souris, liste des bindings du Loadout ouvert, éditeur.
+
+import { Theme } from "../theme.slint";
+import { Hint, Select } from "../widgets.slint";
+import { Buttons, ButtonRow, Editor, Loadouts, Status } from "../state.slint";
+import { Names } from "names.slint";
+import { MouseSchema } from "mouse.slint";
+import { BindingEditor } from "editor.slint";
+
+// Ligne de la liste des bindings.
+component BindingLine inherits Rectangle {
+    in property <ButtonRow> item;
+    in property <bool> selected;
+    callback clicked();
+
+    height: layout.preferred-height;
+    border-radius: Theme.radius;
+    background: root.selected ? Theme.surface-alt : area.has-hover && root.item.editable ? Theme.surface-alt.transparentize(50%) : transparent;
+    opacity: root.item.editable ? 1 : 0.5;
+    accessible-role: list-item;
+    accessible-label: Names.button(root.item);
+    accessible-description: Names.summary(root.item.kind, root.item.detail);
+    accessible-action-default => { area.clicked(); }
+
+    layout := HorizontalLayout {
+        padding: Theme.spacing * 0.75;
+        padding-left: Theme.spacing;
+        spacing: Theme.spacing * 1.5;
+
+        Text {
+            text: Names.button(root.item);
+            color: Theme.text;
+            font-size: Theme.font-size;
+            min-width: Theme.font-size * 7;
+            overflow: elide;
+        }
+
+        Text {
+            text: root.item.label;
+            color: Theme.accent;
+            font-size: Theme.font-size;
+            min-width: Theme.font-size * 5;
+            overflow: elide;
+        }
+
+        Text {
+            text: root.item.editable ? Names.summary(root.item.kind, root.item.detail) : @tr("Non remappable");
+            color: root.item.kind == "default" ? Theme.text-muted : Theme.text;
+            font-size: Theme.font-size;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+
+    area := TouchArea {
+        enabled: root.item.editable;
+        mouse-cursor: root.item.editable ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ButtonsPage inherits Rectangle {
+    // Ouvre l'éditeur d'un bouton (le formulaire est rempli par Rust).
+    function open(id: string) {
+        Editor.open(id);
+    }
+
+    VerticalLayout {
+        padding: Theme.spacing * 2;
+        spacing: Theme.spacing * 1.5;
+
+        HorizontalLayout {
+            spacing: Theme.spacing * 1.5;
+
+            Text {
+                text: @tr("Boutons");
+                color: Theme.text;
+                font-size: Theme.font-size-title;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            Text {
+                text: @tr("Loadout modifié");
+                color: Theme.text-muted;
+                font-size: Theme.font-size-small;
+                vertical-alignment: center;
+            }
+
+            Select {
+                items: Status.loadouts;
+                current-id: Loadouts.selected-id;
+                display-text: Loadouts.selected-name;
+                // Changer de Loadout abandonne l'édition en cours.
+                selected(id) => {
+                    Editor.cancel();
+                    Loadouts.select(id);
+                }
+            }
+        }
+
+        if Loadouts.selected-error != "": Text {
+            text: @tr("Ce Loadout est invalide : {}", Loadouts.selected-error);
+            color: Theme.danger;
+            font-size: Theme.font-size;
+            wrap: word-wrap;
+        }
+
+        if Loadouts.selected-error == "" && Editor.button == "": HorizontalLayout {
+            spacing: Theme.spacing * 2;
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                alignment: start;
+
+                MouseSchema {
+                    rows: Buttons.rows;
+                    selected: Editor.button;
+                    clicked(id) => { root.open(id); }
+                }
+            }
+
+            list-flick := Flickable {
+                horizontal-stretch: 1;
+                content-height: list.preferred-height;
+
+                list := VerticalLayout {
+                    width: list-flick.width;
+                    spacing: 2px;
+                    alignment: start;
+
+                    Hint {
+                        text: @tr("Un bouton sans binding garde son comportement d'origine. Les remaps sont appliqués par le démon addrd.");
+                    }
+
+                    Rectangle { height: Theme.spacing; }
+
+                    for row in Buttons.rows: BindingLine {
+                        item: row;
+                        selected: false;
+                        clicked => { root.open(row.id); }
+                    }
+                }
+            }
+        }
+
+        // L'éditeur prend toute la largeur (séquences, clavier visuel).
+        if Loadouts.selected-error == "" && Editor.button != "": BindingEditor {
+            vertical-stretch: 1;
+            title: Names.button(Buttons.rows[Editor.row-index]);
+        }
+    }
+}

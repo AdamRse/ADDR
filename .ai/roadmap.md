@@ -41,8 +41,9 @@ Fait : règles inspirées de KWin (exact/contient, casse) en format v2 (D49), sc
 `addr-gui` : Slint, registre de pages, navigation, `global Theme` chargé depuis la config, i18n, client D-Bus avec fallback direct. Fichier `.desktop`.
 Fait : barre latérale (registre `ui/pages/registry.slint`), pages vides, barre d'état en direct (souris, démon, fenêtre, sélecteur de Loadout actif), bandeau « démon arrêté » avec démarrage par systemd (D57), thèmes sombre/clair + `[theme]` tolérant (D56), français + anglais selon le système ou `language` (D55), `.desktop` + icône installés par `install-user.sh`. Release, rendu logiciel (D54) : fenêtre prête en ~20 ms, RSS 21 Mo, 0 % CPU au repos.
 
-## [ ] 9 — Pages Loadouts et Boutons
+## [x] 9 — Pages Loadouts et Boutons (`stage/09-loadouts-buttons-pages`)
 Cf. `ui.md` : gestion des Loadouts (import/export, règles de fenêtre), éditeur de bindings (capture de touche, clavier visuel selon le layout, séquences).
+Fait : page Loadouts (CRUD, actif, règles + capture de la prochaine fenêtre, import/export par le portail XDG, D58), page Boutons (schéma dessus + grille latérale, éditeur pleine largeur avec Enregistrer/Annuler, D59), capture de touche par le texte Slint + xkbcommon (D60), clavier visuel ISO selon le layout, suivi du layout KDE, surveillance inotify des fichiers (D58). Release : fenêtre prête en ~20 ms, RSS 22,8 Mo, 0 % CPU et 0 réveil au repos. Orientation de la grille latérale à confirmer par l'humain (README, test 6).
 
 ## [ ] 10 — RGB
 Protocole des zones/effets, modèle, CLI, page RGB.

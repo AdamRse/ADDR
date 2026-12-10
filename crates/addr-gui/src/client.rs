@@ -1,27 +1,43 @@
 //! Client du démon `addrd`, avec repli direct sur les fichiers.
 //!
 //! Un thread dédié fait tourner un runtime tokio (un seul thread) : il écoute le bus de
-//! session (apparition/disparition du démon, `PropertiesChanged`) et exécute les
-//! [`Command`] de l'interface. Il renvoie un [`Snapshot`] à chaque changement. Tout est piloté
-//! par événements : aucun polling, 0 % CPU au repos.
+//! session (apparition/disparition du démon, `PropertiesChanged`), les fichiers de
+//! configuration (inotify) et le layout clavier de KDE, et exécute les [`Command`] de
+//! l'interface. Il renvoie un [`Snapshot`] à chaque changement. Tout est piloté par
+//! événements : aucun polling, 0 % CPU au repos.
 //!
-//! - Démon présent : les commandes passent par D-Bus (`SetActiveLoadout`…).
-//! - Démon absent ou bus introuvable : elles modifient directement les fichiers
-//!   (`addr_core::Store`), comme la CLI.
+//! - Démon présent : le choix du Loadout passe par D-Bus (`SetActiveLoadout`) ; les
+//!   modifications de fichiers sont suivies d'un `Reload`.
+//! - Démon absent ou bus introuvable : tout passe par les fichiers (`addr_core::Store`),
+//!   comme la CLI.
 
+use std::future::Future;
+use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::time::Duration;
 
-use addr_core::{LoadoutId, Store};
+use addr_core::{Loadout, LoadoutId, Store, WindowRule};
+use addr_input::layout::{Keymap, LayoutWatcher};
 use addr_ipc::{AddrProxy, BUS_NAME, OBJECT_PATH};
 use tokio::sync::mpsc;
 use zbus::export::futures_core::Stream;
 
+use crate::edit::{self, Done, Edit};
+use crate::portal::{self, Dialog, PortalError};
+use crate::watch;
+
 /// Délai au-delà duquel un démarrage du démon sans réponse est considéré comme raté.
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Regroupe les rafales d'événements de fichiers (écriture + renommage…) en une relecture.
+const FILES_SETTLE: Duration = Duration::from_millis(80);
+
 /// Unité systemd utilisateur du démon.
 const DAEMON_UNIT: &str = "addrd.service";
+
+/// Classe de fenêtre de l'interface elle-même (Wayland `app_id`), ignorée par la capture.
+const SELF_CLASS: &str = crate::APP_ID;
 
 /// Demande de l'interface au client.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,10 +47,29 @@ pub enum Command {
     StartDaemon,
     /// Rend un Loadout actif (identifiant).
     SelectLoadout(String),
+    /// Modifie les fichiers des Loadouts.
+    Edit(Edit),
+    /// Importe un fichier choisi dans le dialogue natif.
+    Import {
+        /// Titre du dialogue (traduit).
+        title: String,
+    },
+    /// Exporte un Loadout vers un fichier choisi dans le dialogue natif.
+    Export {
+        /// Loadout exporté.
+        id: String,
+        /// Titre du dialogue (traduit).
+        title: String,
+    },
+    /// Ajoute à ce Loadout une règle pour la prochaine fenêtre activée (hors ADDR).
+    CaptureWindow(String),
+    /// Abandonne la capture en cours.
+    CancelCapture,
 }
 
 /// Erreur à afficher (le texte est rédigé et traduit côté Slint).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ErrorKind {
     /// Démarrage du démon raté.
     StartDaemon,
@@ -42,15 +77,50 @@ pub enum ErrorKind {
     SelectLoadout,
     /// Lecture des Loadouts ratée.
     ReadLoadouts,
+    /// Modification refusée ou ratée.
+    Edit,
+    /// Import raté.
+    Import,
+    /// Export raté.
+    Export,
+    /// Dialogue de fichier indisponible.
+    FileDialog,
 }
 
-/// Entrée de la liste des Loadouts.
+/// Information à afficher (succès).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LoadoutItem {
+#[non_exhaustive]
+pub enum Notice {
+    /// Loadout importé (nom final, renommé pour éviter un doublon).
+    Imported {
+        /// Nom final.
+        name: String,
+        /// Vrai si le nom a été changé (« Nom (2) »).
+        renamed: bool,
+    },
+    /// Export écrit (chemin).
+    Exported(String),
+    /// Règle ajoutée par la capture (classe).
+    Captured(String),
+}
+
+/// Un Loadout du dossier, lisible ou non.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoadoutEntry {
     /// Identifiant (nom du fichier).
     pub id: String,
-    /// Nom affiché.
-    pub name: String,
+    /// Contenu, ou le message d'erreur qui empêche de le lire.
+    pub loadout: Result<Loadout, String>,
+}
+
+impl LoadoutEntry {
+    /// Nom affiché (l'identifiant si le fichier est illisible).
+    pub fn name(&self) -> &str {
+        match &self.loadout {
+            Ok(l) => &l.name,
+            Err(_) => &self.id,
+        }
+    }
 }
 
 /// État complet à afficher.
@@ -62,10 +132,10 @@ pub struct Snapshot {
     pub daemon_running: bool,
     /// Souris branchée (connu seulement avec le démon).
     pub mouse_connected: bool,
-    /// Loadout actif.
-    pub active: LoadoutItem,
-    /// Loadouts lisibles, triés par identifiant.
-    pub loadouts: Vec<LoadoutItem>,
+    /// Identifiant du Loadout actif.
+    pub active: String,
+    /// Tous les Loadouts du dossier, triés par identifiant.
+    pub loadouts: Vec<LoadoutEntry>,
     /// Classe de la fenêtre active (vide = inconnue ou bureau).
     pub window_class: String,
     /// Backend de détection de fenêtre (vide = aucun).
@@ -74,18 +144,18 @@ pub struct Snapshot {
     pub version: String,
 }
 
-impl Default for LoadoutItem {
-    fn default() -> Self {
-        let id = LoadoutId::default_id().to_string();
-        Self {
-            name: id.clone(),
-            id,
-        }
-    }
+/// Layout clavier actif, compilé.
+#[derive(Debug, Clone)]
+pub struct LayoutInfo {
+    /// Traductions keycode ↔ libellé ↔ caractère.
+    pub keymap: Arc<Keymap>,
+    /// Origine (« KDE Plasma », « réglage manuel »…).
+    pub source: String,
 }
 
 /// Message du client vers l'interface.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum Update {
     /// Nouvel état.
     State(Snapshot),
@@ -93,6 +163,14 @@ pub enum Update {
     Starting(bool),
     /// Erreur et son détail technique.
     Error(ErrorKind, String),
+    /// Succès à signaler.
+    Notice(Notice),
+    /// Nouveau Loadout créé (à sélectionner dans la page).
+    Created(String),
+    /// Capture de fenêtre en cours (vrai) ou terminée (faux).
+    Capturing(bool),
+    /// Layout clavier (au démarrage et à chaque changement).
+    Layout(LayoutInfo),
 }
 
 /// Lance le client dans son thread. `notify` reçoit chaque [`Update`] (depuis ce thread).
@@ -120,6 +198,58 @@ pub fn spawn(
     Ok(tx)
 }
 
+/// Connexion au bus et abonnements.
+struct Bus {
+    conn: zbus::Connection,
+    proxy: AddrProxy<'static>,
+    owners: zbus::fdo::NameOwnerChangedStream,
+    changes: zbus::fdo::PropertiesChangedStream,
+}
+
+impl Bus {
+    async fn connect() -> zbus::Result<Self> {
+        let conn = zbus::Connection::session().await?;
+        let dbus = zbus::fdo::DBusProxy::new(&conn).await?;
+        let owners = dbus
+            .receive_name_owner_changed_with_args(&[(0, BUS_NAME)])
+            .await?;
+        // Sans cache : chaque lecture interroge le démon (pas de valeur périmée après un
+        // redémarrage). Les changements arrivent par `PropertiesChanged`.
+        let proxy = AddrProxy::builder(&conn)
+            .cache_properties(zbus::proxy::CacheProperties::No)
+            .build()
+            .await?;
+        let props = zbus::fdo::PropertiesProxy::builder(&conn)
+            .destination(BUS_NAME)
+            .path(OBJECT_PATH)
+            .build()
+            .await?;
+        let changes = props.receive_properties_changed().await?;
+        Ok(Self {
+            conn,
+            proxy,
+            owners,
+            changes,
+        })
+    }
+}
+
+/// Fichier choisi dans le dialogue : pour quoi faire.
+enum Purpose {
+    Import,
+    Export(String),
+}
+
+type DialogFuture = Pin<Box<dyn Future<Output = (Purpose, Result<Option<PathBuf>, PortalError>)>>>;
+
+/// Capture de fenêtre en cours.
+struct Capture {
+    /// Loadout qui recevra la règle.
+    loadout: String,
+    /// Fenêtre active au moment de la demande (ignorée).
+    initial: String,
+}
+
 struct Client<F> {
     store: Store,
     notify: F,
@@ -127,103 +257,220 @@ struct Client<F> {
 
 impl<F: Fn(Update)> Client<F> {
     async fn run(self, mut rx: mpsc::UnboundedReceiver<Command>) {
-        match zbus::Connection::session().await {
-            Ok(conn) => {
-                if let Err(e) = self.run_bus(&conn, &mut rx).await {
-                    log::warn!("D-Bus : {e} ; repli sur les fichiers");
-                    self.run_direct(&mut rx).await;
-                }
-            }
+        let mut bus = match Bus::connect().await {
+            Ok(bus) => Some(bus),
             Err(e) => {
-                log::warn!("bus de session introuvable : {e}");
-                self.run_direct(&mut rx).await;
+                log::warn!("bus de session : {e} ; repli sur les fichiers");
+                None
             }
-        }
-    }
+        };
+        let mut files = watch::watch(self.store.root(), &self.store.loadouts_dir())
+            .map_err(|e| log::warn!("surveillance des fichiers indisponible : {e}"))
+            .ok();
+        let mut layouts = match &bus {
+            // Hors KDE : pas de suivi, le layout est détecté au démarrage et à chaque
+            // modification de config.toml.
+            Some(b) => LayoutWatcher::new(&b.conn)
+                .await
+                .map_err(|e| log::debug!("suivi du layout : {e}"))
+                .ok(),
+            None => None,
+        };
+        self.send_layout().await;
 
-    /// Sans bus : uniquement les fichiers.
-    async fn run_direct(&self, rx: &mut mpsc::UnboundedReceiver<Command>) {
-        self.publish(None).await;
-        while let Some(cmd) = rx.recv().await {
-            match cmd {
-                Command::SelectLoadout(id) => self.select_direct(&id),
-                // Inaccessible sans bus (le bouton n'est pas affiché).
-                Command::StartDaemon => {}
-            }
-            self.publish(None).await;
-        }
-    }
-
-    async fn run_bus(
-        &self,
-        conn: &zbus::Connection,
-        rx: &mut mpsc::UnboundedReceiver<Command>,
-    ) -> zbus::Result<()> {
-        let dbus = zbus::fdo::DBusProxy::new(conn).await?;
-        let mut owners = dbus
-            .receive_name_owner_changed_with_args(&[(0, BUS_NAME)])
-            .await?;
-        // Sans cache : chaque lecture interroge le démon (pas de valeur périmée après un
-        // redémarrage). Les changements arrivent par `PropertiesChanged`.
-        let proxy = AddrProxy::builder(conn)
-            .cache_properties(zbus::proxy::CacheProperties::No)
-            .build()
-            .await?;
-        let props = zbus::fdo::PropertiesProxy::builder(conn)
-            .destination(BUS_NAME)
-            .path(OBJECT_PATH)
-            .build()
-            .await?;
-        let mut changes = props.receive_properties_changed().await?;
         let mut start_deadline: Option<Pin<Box<tokio::time::Sleep>>> = None;
+        let mut files_deadline: Option<Pin<Box<tokio::time::Sleep>>> = None;
+        let mut dialog: Option<DialogFuture> = None;
+        let mut capture: Option<Capture> = None;
+        let mut config_changed = false;
 
-        let mut running = self.publish(Some((conn, &proxy))).await;
+        let mut snap = self.publish(bus.as_ref()).await;
         loop {
             tokio::select! {
                 cmd = rx.recv() => {
-                    let Some(cmd) = cmd else { return Ok(()) };
+                    let Some(cmd) = cmd else { return };
                     match cmd {
-                        Command::StartDaemon if !running => {
+                        Command::StartDaemon => {
+                            let Some(b) = bus.as_ref().filter(|_| !snap.daemon_running) else { continue };
                             (self.notify)(Update::Starting(true));
-                            match start_daemon(conn).await {
-                                Ok(()) => {
-                                    start_deadline = Some(Box::pin(tokio::time::sleep(START_TIMEOUT)));
-                                }
+                            match start_daemon(&b.conn).await {
+                                Ok(()) => start_deadline = Some(Box::pin(tokio::time::sleep(START_TIMEOUT))),
                                 Err(e) => {
                                     (self.notify)(Update::Starting(false));
-                                    (self.notify)(Update::Error(
-                                        ErrorKind::StartDaemon,
-                                        addr_ipc::error_message(&e),
-                                    ));
+                                    self.error(ErrorKind::StartDaemon, addr_ipc::error_message(&e));
                                 }
                             }
                             continue;
                         }
-                        Command::StartDaemon => continue,
-                        Command::SelectLoadout(id) if running => {
-                            if let Err(e) = proxy.set_active_loadout(&id).await {
-                                (self.notify)(Update::Error(
-                                    ErrorKind::SelectLoadout,
-                                    addr_ipc::error_message(&e),
-                                ));
+                        Command::SelectLoadout(id) => match bus.as_ref().filter(|_| snap.daemon_running) {
+                            Some(b) => {
+                                if let Err(e) = b.proxy.set_active_loadout(&id).await {
+                                    self.error(ErrorKind::SelectLoadout, addr_ipc::error_message(&e));
+                                }
                             }
+                            None => self.select_direct(&id),
+                        },
+                        Command::Edit(e) => {
+                            self.edit(e, bus.as_ref(), snap.daemon_running).await;
                         }
-                        Command::SelectLoadout(id) => self.select_direct(&id),
+                        Command::Import { title } | Command::Export { title, .. } if dialog.is_some() => {
+                            log::debug!("dialogue déjà ouvert ({title})");
+                            continue;
+                        }
+                        Command::Import { title } => {
+                            dialog = self.open_dialog(bus.as_ref(), Purpose::Import, Dialog::Open { title });
+                            continue;
+                        }
+                        Command::Export { id, title } => {
+                            let name = format!("{id}.toml");
+                            dialog = self.open_dialog(bus.as_ref(), Purpose::Export(id), Dialog::Save { title, name });
+                            continue;
+                        }
+                        Command::CaptureWindow(loadout) => {
+                            capture = Some(Capture { loadout, initial: snap.window_class.clone() });
+                            (self.notify)(Update::Capturing(true));
+                            continue;
+                        }
+                        Command::CancelCapture => {
+                            if capture.take().is_some() {
+                                (self.notify)(Update::Capturing(false));
+                            }
+                            continue;
+                        }
                     }
                 }
-                Some(_) = next(&mut owners) => {}
-                Some(_) = next(&mut changes) => {}
+                () = bus_event(&mut bus) => {}
+                event = next_opt(files.as_mut()) => match event {
+                    Some(Ok(event)) => {
+                        if watch::is_relevant(event.name.as_deref()) {
+                            config_changed |= event.name.as_deref().is_some_and(|n| n == "config.toml");
+                            if files_deadline.is_none() {
+                                files_deadline = Some(Box::pin(tokio::time::sleep(FILES_SETTLE)));
+                            }
+                        }
+                        continue;
+                    }
+                    other => {
+                        log::warn!("surveillance des fichiers arrêtée : {other:?}");
+                        files = None;
+                        continue;
+                    }
+                },
+                () = wait(&mut files_deadline) => {
+                    files_deadline = None;
+                    if std::mem::take(&mut config_changed) {
+                        // Réglage manuel du layout peut-être modifié (`addr layout set`).
+                        self.send_layout().await;
+                    }
+                }
+                changed = next_layout(&mut layouts) => {
+                    if changed {
+                        self.send_layout().await;
+                    } else {
+                        layouts = None;
+                    }
+                    continue;
+                }
                 () = wait(&mut start_deadline) => {
                     start_deadline = None;
                     (self.notify)(Update::Starting(false));
-                    (self.notify)(Update::Error(ErrorKind::StartDaemon, "délai dépassé".into()));
+                    self.error(ErrorKind::StartDaemon, "délai dépassé".into());
                     continue;
                 }
+                (purpose, chosen) = wait_dialog(&mut dialog) => {
+                    dialog = None;
+                    self.file_chosen(purpose, chosen, bus.as_ref(), snap.daemon_running).await;
+                }
             }
-            running = self.publish(Some((conn, &proxy))).await;
-            if running && start_deadline.take().is_some() {
+            snap = self.publish(bus.as_ref()).await;
+            if snap.daemon_running && start_deadline.take().is_some() {
                 (self.notify)(Update::Starting(false));
             }
+            if let Some(c) = &capture
+                && is_capturable(&snap.window_class, &c.initial)
+            {
+                let loadout = c.loadout.clone();
+                capture = None;
+                (self.notify)(Update::Capturing(false));
+                let class = snap.window_class.clone();
+                let rule = WindowRule::exact(class.clone());
+                if self
+                    .edit(
+                        Edit::AddRule { id: loadout, rule },
+                        bus.as_ref(),
+                        snap.daemon_running,
+                    )
+                    .await
+                {
+                    (self.notify)(Update::Notice(Notice::Captured(class)));
+                }
+                snap = self.publish(bus.as_ref()).await;
+            }
+        }
+    }
+
+    fn error(&self, kind: ErrorKind, detail: String) {
+        (self.notify)(Update::Error(kind, detail));
+    }
+
+    /// Applique une modification puis prévient le démon. Renvoie vrai si elle a réussi.
+    async fn edit(&self, edit: Edit, bus: Option<&Bus>, running: bool) -> bool {
+        match edit::apply(&self.store, edit) {
+            Ok(done) => {
+                if let Done::Created(id) = done {
+                    (self.notify)(Update::Created(id.to_string()));
+                }
+                reload(bus, running).await;
+                true
+            }
+            Err(e) => {
+                self.error(ErrorKind::Edit, e.to_string());
+                false
+            }
+        }
+    }
+
+    fn open_dialog(&self, bus: Option<&Bus>, purpose: Purpose, d: Dialog) -> Option<DialogFuture> {
+        let Some(b) = bus else {
+            self.error(ErrorKind::FileDialog, "bus de session introuvable".into());
+            return None;
+        };
+        let conn = b.conn.clone();
+        Some(Box::pin(async move {
+            (purpose, portal::choose(&conn, d).await)
+        }))
+    }
+
+    async fn file_chosen(
+        &self,
+        purpose: Purpose,
+        chosen: Result<Option<PathBuf>, PortalError>,
+        bus: Option<&Bus>,
+        running: bool,
+    ) {
+        let path = match chosen {
+            Ok(Some(path)) => path,
+            Ok(None) => return,
+            Err(e) => return self.error(ErrorKind::FileDialog, e.to_string()),
+        };
+        match purpose {
+            Purpose::Import => match edit::import(&self.store, &path) {
+                Ok(imported) => {
+                    (self.notify)(Update::Created(imported.id.to_string()));
+                    (self.notify)(Update::Notice(Notice::Imported {
+                        name: imported.name,
+                        renamed: imported.renamed,
+                    }));
+                    reload(bus, running).await;
+                }
+                Err(e) => self.error(ErrorKind::Import, e.to_string()),
+            },
+            Purpose::Export(id) => match edit::export(&self.store, &id, &path) {
+                Ok(()) => {
+                    (self.notify)(Update::Notice(Notice::Exported(path.display().to_string())))
+                }
+                Err(e) => self.error(ErrorKind::Export, e.to_string()),
+            },
         }
     }
 
@@ -233,23 +480,46 @@ impl<F: Fn(Update)> Client<F> {
             .map_err(|e| e.to_string())
             .and_then(|id| self.store.set_active(&id).map_err(|e| e.to_string()));
         if let Err(e) = result {
-            (self.notify)(Update::Error(ErrorKind::SelectLoadout, e));
+            self.error(ErrorKind::SelectLoadout, e);
         }
     }
 
-    /// Relit l'état (démon s'il est présent, sinon fichiers) et le publie. Renvoie vrai si
-    /// le démon tourne.
-    async fn publish(&self, bus: Option<(&zbus::Connection, &AddrProxy<'_>)>) -> bool {
+    /// Détecte le layout (réglage manuel, KDE, puis repli), le compile et l'envoie.
+    async fn send_layout(&self) {
+        let manual = self
+            .store
+            .read_config()
+            .ok()
+            .and_then(|c| c.keyboard_layout);
+        let detected = addr_input::layout::detect(manual.as_ref()).await;
+        let keymap = match Keymap::compile(&detected.layout) {
+            Ok(k) => k,
+            Err(e) => {
+                log::warn!("{e} ; layout us utilisé");
+                match Keymap::compile(&addr_core::KeyboardLayout::us()) {
+                    Ok(k) => k,
+                    Err(e) => return log::error!("layout us : {e}"),
+                }
+            }
+        };
+        (self.notify)(Update::Layout(LayoutInfo {
+            keymap: Arc::new(keymap),
+            source: detected.source.to_string(),
+        }));
+    }
+
+    /// Relit l'état (démon s'il est présent, sinon fichiers) et le publie.
+    async fn publish(&self, bus: Option<&Bus>) -> Snapshot {
         let mut snap = Snapshot {
             bus_available: bus.is_some(),
             ..Snapshot::default()
         };
-        let mut active_id = None;
-        if let Some((conn, proxy)) = bus {
-            snap.daemon_running = matches!(addr_ipc::daemon_running(conn).await, Ok(true));
+        let mut active = None;
+        if let Some(b) = bus {
+            snap.daemon_running = matches!(addr_ipc::daemon_running(&b.conn).await, Ok(true));
             if snap.daemon_running {
-                match read_daemon(proxy, &mut snap).await {
-                    Ok(id) => active_id = Some(id),
+                match read_daemon(&b.proxy, &mut snap).await {
+                    Ok(id) => active = Some(id),
                     // Démon en train de s'arrêter : on le traite comme absent.
                     Err(e) => {
                         log::debug!("lecture du démon : {e}");
@@ -262,28 +532,36 @@ impl<F: Fn(Update)> Client<F> {
             Ok(entries) => {
                 snap.loadouts = entries
                     .into_iter()
-                    .filter_map(|e| {
-                        e.loadout.ok().map(|l| LoadoutItem {
-                            id: e.id,
-                            name: l.name,
-                        })
+                    .map(|e| LoadoutEntry {
+                        id: e.id,
+                        loadout: e.loadout.map_err(|e| e.to_string()),
                     })
                     .collect();
             }
-            Err(e) => (self.notify)(Update::Error(ErrorKind::ReadLoadouts, e.to_string())),
+            Err(e) => self.error(ErrorKind::ReadLoadouts, e.to_string()),
         }
-        let active_id = match active_id {
-            Some(id) => id,
-            None => self
-                .store
+        snap.active = active.unwrap_or_else(|| {
+            self.store
                 .active()
                 .unwrap_or_else(|_| LoadoutId::default_id())
-                .to_string(),
-        };
-        snap.active = resolve_active(&snap.loadouts, active_id);
-        let running = snap.daemon_running;
-        (self.notify)(Update::State(snap));
-        running
+                .to_string()
+        });
+        (self.notify)(Update::State(snap.clone()));
+        snap
+    }
+}
+
+/// Fenêtre bonne à capturer : une vraie fenêtre, autre qu'ADDR et que celle du départ.
+fn is_capturable(class: &str, initial: &str) -> bool {
+    !class.is_empty() && class != initial && !class.eq_ignore_ascii_case(SELF_CLASS)
+}
+
+/// Demande au démon de relire les fichiers (sans effet s'il est absent).
+async fn reload(bus: Option<&Bus>, running: bool) {
+    if let Some(b) = bus.filter(|_| running)
+        && let Err(e) = b.proxy.reload().await
+    {
+        log::warn!("Reload : {}", addr_ipc::error_message(&e));
     }
 }
 
@@ -310,20 +588,42 @@ async fn start_daemon(conn: &zbus::Connection) -> zbus::Result<()> {
     Ok(())
 }
 
-/// Entrée du Loadout actif : son nom s'il est dans la liste, sinon l'identifiant brut.
-pub fn resolve_active(loadouts: &[LoadoutItem], id: String) -> LoadoutItem {
-    match loadouts.iter().find(|l| l.id == id) {
-        Some(l) => l.clone(),
-        None => LoadoutItem {
-            name: id.clone(),
-            id,
-        },
+/// Prochain élément d'un flux.
+pub async fn next<S: Stream + Unpin>(stream: &mut S) -> Option<S::Item> {
+    std::future::poll_fn(|cx| Pin::new(&mut *stream).poll_next(cx)).await
+}
+
+/// Prochain élément d'un flux facultatif ; jamais s'il est absent.
+async fn next_opt<S: Stream + Unpin>(stream: Option<&mut S>) -> Option<S::Item> {
+    match stream {
+        Some(s) => next(s).await,
+        None => std::future::pending().await,
     }
 }
 
-/// Prochain élément d'un flux D-Bus.
-async fn next<S: Stream + Unpin>(stream: &mut S) -> Option<S::Item> {
-    std::future::poll_fn(|cx| Pin::new(&mut *stream).poll_next(cx)).await
+/// Attend un événement du démon (apparition, disparition, propriété) ; jamais sans bus.
+async fn bus_event(bus: &mut Option<Bus>) {
+    let Some(b) = bus else {
+        return std::future::pending().await;
+    };
+    std::future::poll_fn(|cx| {
+        use std::task::Poll;
+        let owners = Pin::new(&mut b.owners).poll_next(cx);
+        let changes = Pin::new(&mut b.changes).poll_next(cx);
+        match (owners, changes) {
+            (Poll::Pending, Poll::Pending) => Poll::Pending,
+            _ => Poll::Ready(()),
+        }
+    })
+    .await;
+}
+
+/// Attend un changement de layout KDE (vrai) ou la disparition de KDE (faux).
+async fn next_layout(watcher: &mut Option<LayoutWatcher>) -> bool {
+    match watcher {
+        Some(w) => w.next().await.is_some(),
+        None => std::future::pending().await,
+    }
 }
 
 /// Attend l'échéance si elle existe, sinon jamais.
@@ -334,22 +634,39 @@ async fn wait(deadline: &mut Option<Pin<Box<tokio::time::Sleep>>>) {
     }
 }
 
+/// Attend la fermeture du dialogue ouvert, sinon jamais.
+async fn wait_dialog(
+    dialog: &mut Option<DialogFuture>,
+) -> (Purpose, Result<Option<PathBuf>, PortalError>) {
+    match dialog {
+        Some(d) => d.as_mut().await,
+        None => std::future::pending().await,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn item(id: &str, name: &str) -> LoadoutItem {
-        LoadoutItem {
-            id: id.into(),
-            name: name.into(),
-        }
+    #[test]
+    fn capture_skips_addr_and_the_starting_window() {
+        assert!(is_capturable("cs2", "io.github.adamrse.Addr"));
+        assert!(!is_capturable("io.github.adamrse.Addr", "org.kde.konsole"));
+        assert!(!is_capturable("", "io.github.adamrse.Addr"));
+        assert!(!is_capturable("org.kde.konsole", "org.kde.konsole"));
     }
 
     #[test]
-    fn active_is_resolved_by_id() {
-        let list = [item("default", "Défaut"), item("cs2", "Counter-Strike 2")];
-        assert_eq!(resolve_active(&list, "cs2".into()), list[1]);
-        // Loadout inconnu (fichier illisible) : l'identifiant sert de nom.
-        assert_eq!(resolve_active(&list, "gone".into()), item("gone", "gone"));
+    fn unreadable_entry_is_named_by_its_id() {
+        let ok = LoadoutEntry {
+            id: "cs2".into(),
+            loadout: Ok(Loadout::new("Counter-Strike 2")),
+        };
+        let broken = LoadoutEntry {
+            id: "broken".into(),
+            loadout: Err("illisible".into()),
+        };
+        assert_eq!(ok.name(), "Counter-Strike 2");
+        assert_eq!(broken.name(), "broken");
     }
 }

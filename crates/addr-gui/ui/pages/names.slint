@@ -1,0 +1,136 @@
+// Textes traduisibles partagés par la page Boutons et l'éditeur : noms des boutons,
+// résumés d'actions, éléments des listes déroulantes.
+
+import { SelectItem } from "../widgets.slint";
+import { ButtonRow } from "../state.slint";
+
+export global Names {
+    // Nom d'un bouton physique.
+    public pure function button(row: ButtonRow) -> string {
+        return row.number > 0 ? @tr("Latéral {}", row.number)
+            : row.id == "left" ? @tr("Clic gauche")
+            : row.id == "right" ? @tr("Clic droit")
+            : row.id == "wheel_click" ? @tr("Clic molette")
+            : row.id == "wheel_up" ? @tr("Molette haut")
+            : row.id == "wheel_down" ? @tr("Molette bas")
+            : row.id == "dpi_up" ? @tr("DPI avant")
+            : row.id == "dpi_down" ? @tr("DPI arrière")
+            : row.id;
+    }
+
+    // Résumé d'une action.
+    public pure function summary(kind: string, detail: string) -> string {
+        return kind == "default" ? @tr("Comportement d'origine")
+            : kind == "disabled" ? @tr("Désactivé")
+            : kind == "key" ? @tr("Touche {}", detail)
+            : kind == "mouse" ? @tr("Souris : {}", self.mouse(detail))
+            : kind == "sequence" ? @tr("Séquence de {} pas", detail)
+            : kind == "dpi_up" ? @tr("DPI +")
+            : kind == "dpi_down" ? @tr("DPI −")
+            : kind == "dpi_cycle" ? @tr("DPI en boucle")
+            : kind == "dpi_shift" ? (detail == "" ? @tr("Sniper") : @tr("Sniper {} DPI", detail))
+            : kind == "loadout_next" ? @tr("Loadout suivant")
+            : kind == "loadout_prev" ? @tr("Loadout précédent")
+            : kind == "loadout_set" ? @tr("Loadout « {} »", detail)
+            : kind;
+    }
+
+    // Nom d'un bouton souris émis par une action.
+    public pure function mouse(id: string) -> string {
+        return id == "left" ? @tr("clic gauche")
+            : id == "right" ? @tr("clic droit")
+            : id == "middle" ? @tr("clic milieu")
+            : id == "back" ? @tr("précédent")
+            : id == "forward" ? @tr("suivant")
+            : id == "wheel_up" ? @tr("molette haut")
+            : id == "wheel_down" ? @tr("molette bas")
+            : id == "wheel_left" ? @tr("molette gauche")
+            : id == "wheel_right" ? @tr("molette droite")
+            : id;
+    }
+
+    // Nom d'un type d'action (liste déroulante).
+    public pure function kind(id: string) -> string {
+        return id == "default" ? @tr("Comportement d'origine")
+            : id == "disabled" ? @tr("Désactivé")
+            : id == "key" ? @tr("Touche clavier")
+            : id == "mouse" ? @tr("Bouton souris")
+            : id == "sequence" ? @tr("Séquence (macro)")
+            : id == "dpi_up" ? @tr("DPI : palier suivant")
+            : id == "dpi_down" ? @tr("DPI : palier précédent")
+            : id == "dpi_cycle" ? @tr("DPI : paliers en boucle")
+            : id == "dpi_shift" ? @tr("DPI : sniper (tant que maintenu)")
+            : id == "loadout_next" ? @tr("Loadout suivant")
+            : id == "loadout_prev" ? @tr("Loadout précédent")
+            : id == "loadout_set" ? @tr("Activer un Loadout")
+            : id;
+    }
+
+    // Nom d'un mode de séquence.
+    public pure function mode(id: string) -> string {
+        return id == "once" ? @tr("Une fois par appui")
+            : id == "while_held" ? @tr("En boucle tant que maintenu")
+            : id == "toggle" ? @tr("Bascule (un appui démarre, le suivant arrête)")
+            : id == "times" ? @tr("N fois par appui")
+            : id;
+    }
+
+    // Nom d'un type de pas (0 = appuyer, 1 = relâcher, 2 = taper).
+    public pure function step(kind: int) -> string {
+        return kind == 0 ? @tr("Appuyer") : kind == 1 ? @tr("Relâcher") : @tr("Taper");
+    }
+
+    out property <[SelectItem]> kinds: [
+        { id: "default", text: self.kind("default") },
+        { id: "disabled", text: self.kind("disabled") },
+        { id: "key", text: self.kind("key") },
+        { id: "mouse", text: self.kind("mouse") },
+        { id: "sequence", text: self.kind("sequence") },
+        { id: "dpi_up", text: self.kind("dpi_up") },
+        { id: "dpi_down", text: self.kind("dpi_down") },
+        { id: "dpi_cycle", text: self.kind("dpi_cycle") },
+        { id: "dpi_shift", text: self.kind("dpi_shift") },
+        { id: "loadout_next", text: self.kind("loadout_next") },
+        { id: "loadout_prev", text: self.kind("loadout_prev") },
+        { id: "loadout_set", text: self.kind("loadout_set") },
+    ];
+
+    out property <[SelectItem]> mouse-buttons: [
+        { id: "left", text: self.mouse("left") },
+        { id: "right", text: self.mouse("right") },
+        { id: "middle", text: self.mouse("middle") },
+        { id: "back", text: self.mouse("back") },
+        { id: "forward", text: self.mouse("forward") },
+        { id: "wheel_up", text: self.mouse("wheel_up") },
+        { id: "wheel_down", text: self.mouse("wheel_down") },
+        { id: "wheel_left", text: self.mouse("wheel_left") },
+        { id: "wheel_right", text: self.mouse("wheel_right") },
+    ];
+
+    // Entrée d'un pas : une touche, ou un bouton souris.
+    out property <[SelectItem]> step-inputs: [
+        { id: "key", text: @tr("Touche") },
+        { id: "left", text: self.mouse("left") },
+        { id: "right", text: self.mouse("right") },
+        { id: "middle", text: self.mouse("middle") },
+        { id: "back", text: self.mouse("back") },
+        { id: "forward", text: self.mouse("forward") },
+        { id: "wheel_up", text: self.mouse("wheel_up") },
+        { id: "wheel_down", text: self.mouse("wheel_down") },
+        { id: "wheel_left", text: self.mouse("wheel_left") },
+        { id: "wheel_right", text: self.mouse("wheel_right") },
+    ];
+
+    out property <[SelectItem]> modes: [
+        { id: "once", text: self.mode("once") },
+        { id: "while_held", text: self.mode("while_held") },
+        { id: "toggle", text: self.mode("toggle") },
+        { id: "times", text: self.mode("times") },
+    ];
+
+    out property <[SelectItem]> step-kinds: [
+        { id: "0", text: self.step(0) },
+        { id: "1", text: self.step(1) },
+        { id: "2", text: self.step(2) },
+    ];
+}

@@ -1,0 +1,463 @@
+// Éditeur de binding : label, type d'action et ses réglages (touche par capture ou clavier
+// visuel, bouton souris, séquence, DPI, Loadout). Rien n'est écrit avant « Enregistrer ».
+
+import { Theme } from "../theme.slint";
+import { Button, CheckBox, Hint, Icon, IconButton, Select, SectionTitle, TextField } from "../widgets.slint";
+import { Buttons, Editor, EditorError, Status, StepRow } from "../state.slint";
+import { Names } from "names.slint";
+import { VisualKeyboard } from "keyboard.slint";
+import { Icons } from "loadouts.slint";
+
+// Libellé d'un champ.
+component FieldLabel inherits Text {
+    color: Theme.text-muted;
+    font-size: Theme.font-size-small;
+}
+
+// Bouton qui affiche une touche et lance la capture.
+component KeyField inherits Rectangle {
+    in property <string> text;
+    in property <bool> waiting;
+    callback clicked();
+
+    min-width: Theme.font-size * 8;
+    min-height: Theme.font-size + 2 * Theme.spacing;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: root.waiting ? Theme.accent : area.has-hover ? Theme.accent : Theme.border;
+    background: root.waiting ? Theme.accent.transparentize(80%) : Theme.surface-alt;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { area.clicked(); }
+
+    Text {
+        x: Theme.spacing;
+        width: parent.width - 2 * Theme.spacing;
+        text: root.waiting ? @tr("Appuyez sur une touche…") : root.text;
+        color: root.waiting ? Theme.accent : Theme.text;
+        font-size: Theme.font-size;
+        font-weight: root.waiting ? 400 : 600;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Pas de séquence.
+component StepEditor inherits HorizontalLayout {
+    in property <StepRow> step;
+    in property <int> index;
+    in property <int> count;
+    in property <bool> targeted;
+    callback capture();
+    spacing: Theme.spacing;
+
+    Text {
+        text: root.index + 1;
+        color: Theme.text-muted;
+        font-size: Theme.font-size-small;
+        vertical-alignment: center;
+        min-width: Theme.font-size * 1.5;
+    }
+
+    Select {
+        min-width: Theme.font-size * 7;
+        items: Names.step-kinds;
+        current-id: "\{root.step.kind}";
+        display-text: Names.step(root.step.kind);
+        selected(id) => {
+            Editor.set-step(root.index, { kind: id.to-float(), input: root.step.input, key-code: root.step.key-code, key-label: root.step.key-label, delay: root.step.delay });
+        }
+    }
+
+    Select {
+        min-width: Theme.font-size * 8;
+        items: Names.step-inputs;
+        current-id: root.step.input;
+        display-text: root.step.input == "key" ? @tr("Touche") : Names.mouse(root.step.input);
+        selected(id) => {
+            Editor.set-step(root.index, { kind: root.step.kind, input: id, key-code: root.step.key-code, key-label: root.step.key-label, delay: root.step.delay });
+        }
+    }
+
+    if root.step.input == "key": KeyField {
+        horizontal-stretch: 1;
+        text: root.step.key-code == 0 ? @tr("Choisir…") : root.step.key-label;
+        waiting: root.targeted && Editor.capturing;
+        clicked => { root.capture(); }
+    }
+
+    if root.step.input != "key": Rectangle {
+        horizontal-stretch: 1;
+    }
+
+    TextField {
+        width: Theme.font-size * 5;
+        text: root.step.delay;
+        input-type: InputType.number;
+        edited(text) => {
+            Editor.set-step(root.index, { kind: root.step.kind, input: root.step.input, key-code: root.step.key-code, key-label: root.step.key-label, delay: text });
+        }
+    }
+
+    Text {
+        text: @tr("ms");
+        color: Theme.text-muted;
+        font-size: Theme.font-size-small;
+        vertical-alignment: center;
+    }
+
+    IconButton {
+        icon: "M12 19 V5 M6 11 L12 5 L18 11";
+        label: @tr("Monter");
+        enabled: root.index > 0;
+        y: (parent.height - self.height) / 2;
+        clicked => { Editor.move-step(root.index, -1); }
+    }
+
+    IconButton {
+        icon: "M12 5 V19 M6 13 L12 19 L18 13";
+        label: @tr("Descendre");
+        enabled: root.index < root.count - 1;
+        y: (parent.height - self.height) / 2;
+        clicked => { Editor.move-step(root.index, 1); }
+    }
+
+    IconButton {
+        icon: Icons.trash;
+        label: @tr("Supprimer le pas");
+        tone: Theme.danger;
+        y: (parent.height - self.height) / 2;
+        clicked => { Editor.remove-step(root.index); }
+    }
+}
+
+export component BindingEditor inherits Rectangle {
+    in property <string> title;
+    // Clavier visuel affiché.
+    property <bool> show-keyboard;
+    // Touche mise en évidence au clavier visuel.
+    property <int> current-key: Editor.key-target < 0 ? Editor.key-code
+        : Editor.key-target < Editor.steps.length ? Editor.steps[Editor.key-target].key-code : 0;
+
+    function start-capture(target: int) {
+        Editor.key-target = target;
+        Editor.capturing = true;
+        keys.focus();
+    }
+
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    // Reçoit les touches pendant la capture.
+    keys := FocusScope {
+        key-pressed(event) => {
+            if !Editor.capturing {
+                return reject;
+            }
+            if Editor.key-event(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, event.modifiers.meta, true) {
+                Editor.capturing = false;
+            }
+            accept
+        }
+        key-released(event) => {
+            if !Editor.capturing {
+                return reject;
+            }
+            if Editor.key-event(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, event.modifiers.meta, false) {
+                Editor.capturing = false;
+            }
+            accept
+        }
+
+        flick := Flickable {
+            content-height: form.preferred-height;
+
+            form := VerticalLayout {
+                width: flick.width;
+                padding: Theme.spacing * 2;
+                spacing: Theme.spacing * 1.5;
+                alignment: start;
+
+                HorizontalLayout {
+                    spacing: Theme.spacing;
+
+                    Text {
+                        text: root.title;
+                        color: Theme.text;
+                        font-size: Theme.font-size-title;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+
+                    IconButton {
+                        icon: "M6 6 L18 18 M18 6 L6 18";
+                        label: @tr("Fermer");
+                        y: (parent.height - self.height) / 2;
+                        clicked => { Editor.cancel(); }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: Theme.spacing * 0.5;
+
+                    FieldLabel {
+                        text: @tr("Label (affiché sur le schéma)");
+                    }
+
+                    TextField {
+                        text <=> Editor.label;
+                        placeholder: @tr("ex. Grenade");
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: Theme.spacing * 0.5;
+
+                    FieldLabel {
+                        text: @tr("Action");
+                    }
+
+                    Select {
+                        items: Names.kinds;
+                        current-id: Editor.kind;
+                        display-text: Names.kind(Editor.kind);
+                        selected(id) => {
+                            Editor.kind = id;
+                            Editor.capturing = false;
+                            Editor.error = EditorError.none;
+                        }
+                    }
+                }
+
+                // Touche clavier.
+                if Editor.kind == "key": VerticalLayout {
+                    spacing: Theme.spacing;
+
+                    HorizontalLayout {
+                        spacing: Theme.spacing;
+
+                        KeyField {
+                            horizontal-stretch: 1;
+                            text: Editor.key-code == 0 ? @tr("Aucune touche") : Editor.key-label;
+                            waiting: Editor.capturing && Editor.key-target < 0;
+                            clicked => { root.start-capture(-1); }
+                        }
+
+                        if Editor.capturing: Button {
+                            text: @tr("Annuler");
+                            clicked => { Editor.capturing = false; }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: Theme.spacing * 2;
+                        alignment: start;
+
+                        CheckBox { text: "Ctrl"; checked <=> Editor.mod-ctrl; }
+                        CheckBox { text: "Shift"; checked <=> Editor.mod-shift; }
+                        CheckBox { text: "Alt"; checked <=> Editor.mod-alt; }
+                        CheckBox { text: "AltGr"; checked <=> Editor.mod-altgr; }
+                        CheckBox { text: "Super"; checked <=> Editor.mod-super; }
+                    }
+                }
+
+                // Bouton souris.
+                if Editor.kind == "mouse": Select {
+                    items: Names.mouse-buttons;
+                    current-id: Editor.mouse-button;
+                    display-text: Names.mouse(Editor.mouse-button);
+                    selected(id) => { Editor.mouse-button = id; }
+                }
+
+                // Sniper.
+                if Editor.kind == "dpi_shift": VerticalLayout {
+                    spacing: Theme.spacing;
+
+                    HorizontalLayout {
+                        spacing: Theme.spacing * 1.5;
+                        alignment: start;
+
+                        CheckBox {
+                            text: @tr("DPI précis");
+                            checked <=> Editor.dpi-custom;
+                        }
+
+                        if Editor.dpi-custom: TextField {
+                            width: Theme.font-size * 6;
+                            text <=> Editor.dpi;
+                            input-type: InputType.number;
+                        }
+                    }
+
+                    Hint {
+                        text: Editor.dpi-custom ? @tr("100 à 18000, par pas de 50.")
+                            : @tr("Sans valeur : le sniper du Loadout (page DPI à venir, ou « addr dpi sniper »), sinon le palier sniper de la souris.");
+                    }
+                }
+
+                // Loadout précis.
+                if Editor.kind == "loadout_set": Select {
+                    items: Status.loadouts;
+                    current-id: Editor.target-loadout;
+                    display-text: Editor.target-loadout == "" ? @tr("Choisir un Loadout…") : Editor.target-loadout;
+                    selected(id) => { Editor.target-loadout = id; }
+                }
+
+                if Editor.kind == "loadout_next" || Editor.kind == "loadout_prev": Hint {
+                    text: @tr("Ordre alphabétique des identifiants, en boucle.");
+                }
+
+                // Séquence.
+                if Editor.kind == "sequence": VerticalLayout {
+                    spacing: Theme.spacing;
+
+                    HorizontalLayout {
+                        spacing: Theme.spacing;
+
+                        Select {
+                            horizontal-stretch: 1;
+                            items: Names.modes;
+                            current-id: Editor.mode;
+                            display-text: Names.mode(Editor.mode);
+                            selected(id) => { Editor.mode = id; }
+                        }
+
+                        if Editor.mode == "times": TextField {
+                            width: Theme.font-size * 5;
+                            text <=> Editor.times;
+                            input-type: InputType.number;
+                        }
+                    }
+
+                    SectionTitle {
+                        text: @tr("Pas");
+                    }
+
+                    if Editor.steps.length == 0: Hint {
+                        text: @tr("Aucun pas. Ajoutez-en un, ou tapez un texte ci-dessous.");
+                    }
+
+                    for step[i] in Editor.steps: StepEditor {
+                        step: step;
+                        index: i;
+                        count: Editor.steps.length;
+                        targeted: Editor.key-target == i;
+                        capture => { root.start-capture(i); }
+                    }
+
+                    HorizontalLayout {
+                        spacing: Theme.spacing;
+                        alignment: start;
+
+                        Button {
+                            text: @tr("Ajouter un pas");
+                            clicked => { Editor.add-step(); }
+                        }
+
+                        if Editor.capturing: Button {
+                            text: @tr("Annuler la capture");
+                            clicked => { Editor.capturing = false; }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: Theme.spacing;
+
+                        text-field := TextField {
+                            horizontal-stretch: 1;
+                            placeholder: @tr("Texte à taper (ex. gg)");
+                        }
+
+                        delay-field := TextField {
+                            width: Theme.font-size * 5;
+                            text: "20";
+                            input-type: InputType.number;
+                        }
+
+                        Text {
+                            text: @tr("ms");
+                            color: Theme.text-muted;
+                            font-size: Theme.font-size-small;
+                            vertical-alignment: center;
+                        }
+
+                        Button {
+                            text: @tr("Ajouter le texte");
+                            enabled: text-field.text != "";
+                            clicked => {
+                                Editor.add-text(text-field.text, delay-field.text);
+                                text-field.text = "";
+                            }
+                        }
+                    }
+
+                    Hint {
+                        text: @tr("Le texte est converti en touches selon votre layout ; « Appuyer » doit toujours être suivi de « Relâcher » de la même entrée.");
+                    }
+                }
+
+                // Clavier visuel (touche de l'action, ou du pas visé).
+                if Editor.kind == "key" || Editor.kind == "sequence": VerticalLayout {
+                    spacing: Theme.spacing;
+
+                    HorizontalLayout {
+                        spacing: Theme.spacing * 1.5;
+
+                        Button {
+                            text: root.show-keyboard ? @tr("Masquer le clavier") : @tr("Clavier visuel");
+                            clicked => { root.show-keyboard = !root.show-keyboard; }
+                        }
+
+                        Hint {
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                            text: Editor.kind == "sequence" && Editor.key-target < 0
+                                ? @tr("Layout {} : cliquez d'abord sur la touche d'un pas.", Buttons.layout)
+                                : @tr("Layout {} ({}) : les touches sont enregistrées par position.", Buttons.layout, Buttons.layout-source);
+                        }
+                    }
+
+                    if root.show-keyboard: VisualKeyboard {
+                        current: root.current-key;
+                    }
+                }
+
+                if Editor.error != EditorError.none: Text {
+                    text: Editor.error == EditorError.missing-key ? @tr("Choisissez une touche.")
+                        : Editor.error == EditorError.missing-step-input ? @tr("Le pas {} n'a pas de touche.", Editor.error-detail)
+                        : Editor.error == EditorError.bad-number ? @tr("Nombre invalide : « {} ».", Editor.error-detail)
+                        : Editor.error == EditorError.missing-loadout ? @tr("Choisissez un Loadout.")
+                        : Editor.error == EditorError.untypable ? @tr("Texte impossible à taper : {}", Editor.error-detail)
+                        : @tr("Binding refusé : {}", Editor.error-detail);
+                    color: Theme.danger;
+                    font-size: Theme.font-size;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.spacing;
+                    alignment: end;
+
+                    Button {
+                        text: @tr("Annuler");
+                        clicked => { Editor.cancel(); }
+                    }
+
+                    Button {
+                        text: @tr("Enregistrer");
+                        primary: true;
+                        clicked => { Editor.save(); }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,218 @@
+// État partagé avec Rust : globals remplis par `src/status.rs` (et `src/pages.rs`), lus par
+// les pages. Les textes affichés sont rédigés ici ou dans les pages (traductions, D55) ; Rust
+// ne fournit que des données et des détails techniques.
+
+import { SelectItem } from "widgets.slint";
+
+// Nature d'une erreur signalée par Rust.
+export enum ErrorKind {
+    none,
+    // Le démarrage du service addrd a échoué (détail : message de systemd).
+    start-daemon,
+    // Le choix du Loadout actif a échoué (détail : message du démon ou du fichier).
+    select-loadout,
+    // Les Loadouts n'ont pas pu être lus (détail : chemin et erreur).
+    read-loadouts,
+    // Modification refusée (détail : validation, nom pris…).
+    edit,
+    // Import refusé (détail : fichier invalide…).
+    import,
+    // Export raté (détail : erreur d'écriture).
+    export,
+    // Dialogue de fichiers indisponible (détail : erreur du portail).
+    file-dialog,
+}
+
+// Information de succès.
+export enum NoticeKind {
+    none,
+    // Loadout importé (détail : nom).
+    imported,
+    // Loadout importé sous un autre nom pour éviter un doublon (détail : nom final).
+    imported-renamed,
+    // Loadout exporté (détail : chemin).
+    exported,
+    // Règle de fenêtre ajoutée par la capture (détail : classe).
+    captured,
+}
+
+export global Status {
+    // Faux sans bus D-Bus de session (console SSH…) : aucun démon joignable.
+    in property <bool> bus-available: true;
+    in property <bool> daemon-running;
+    // Démarrage du démon demandé, en attente.
+    in property <bool> daemon-starting;
+    // État de la souris ; connu seulement par le démon.
+    in property <bool> mouse-connected;
+    in property <string> active-loadout-id;
+    in property <string> active-loadout-name;
+    // Loadouts lisibles (sélecteurs).
+    in property <[SelectItem]> loadouts;
+    // Fenêtre active (classe) et backend de détection, vides si inconnus.
+    in property <string> window-class;
+    in property <string> window-backend;
+    in property <string> version;
+    // Dernière erreur à afficher (`none` = aucune) et son détail technique.
+    in-out property <ErrorKind> error;
+    in property <string> error-detail;
+    // Dernière information à afficher et son détail.
+    in-out property <NoticeKind> notice;
+    in property <string> notice-detail;
+
+    callback start-daemon();
+    callback select-loadout(id: string);
+}
+
+// Ligne de la liste des Loadouts.
+export struct LoadoutRow {
+    id: string,
+    name: string,
+    // Fichier illisible : message d'erreur (vide sinon).
+    error: string,
+    bindings: int,
+    rules: int,
+}
+
+// Règle de fenêtre (cf. D49).
+export struct RuleRow {
+    class: string,
+    contains: bool,
+    case-sensitive: bool,
+}
+
+export global Loadouts {
+    in property <[LoadoutRow]> rows;
+    // Loadout ouvert dans les pages Loadouts et Boutons (partagé entre elles).
+    in-out property <string> selected-id;
+    in property <string> selected-name;
+    in property <string> selected-error;
+    in property <[RuleRow]> rules;
+    // Capture de la prochaine fenêtre en cours.
+    in property <bool> capturing;
+
+    callback select(id: string);
+    callback create(name: string);
+    callback duplicate(id: string, name: string);
+    callback rename(id: string, name: string);
+    callback remove(id: string);
+    callback add-rule(id: string, rule: RuleRow);
+    callback set-rule(id: string, index: int, rule: RuleRow);
+    callback remove-rule(id: string, index: int);
+    callback capture(id: string);
+    callback cancel-capture();
+    // Titre du dialogue de fichiers (traduit côté Slint).
+    callback import(title: string);
+    callback export(id: string, title: string);
+}
+
+// Bouton physique et son binding dans le Loadout ouvert.
+export struct ButtonRow {
+    // Identifiant (`side_1`, `wheel_click`…).
+    id: string,
+    // Numéro du bouton latéral (1 à 12), 0 pour les autres.
+    number: int,
+    label: string,
+    // Type d'action : default, disabled, key, mouse, sequence, dpi_up, dpi_down, dpi_cycle,
+    // dpi_shift, loadout_next, loadout_prev, loadout_set.
+    kind: string,
+    // Détail de l'action : touche (« Ctrl+A »), DPI, nom de Loadout, nombre de pas.
+    detail: string,
+    // Faux pour les clics gauche/droit et la molette haut/bas (D38).
+    editable: bool,
+}
+
+export global Buttons {
+    in property <[ButtonRow]> rows;
+    // Layout clavier actif (« fr », « de(nodeadkeys) ») et son origine.
+    in property <string> layout;
+    in property <string> layout-source;
+}
+
+// Pas de séquence en cours d'édition.
+export struct StepRow {
+    // 0 = appuyer, 1 = relâcher, 2 = taper.
+    kind: int,
+    // "key" ou l'identifiant d'un bouton souris (`left`…).
+    input: string,
+    // Touche choisie (0 = aucune) et son libellé.
+    key-code: int,
+    key-label: string,
+    // Délai après le pas, en millisecondes (texte saisi).
+    delay: string,
+}
+
+// Problème du formulaire à l'enregistrement.
+export enum EditorError {
+    none,
+    missing-key,
+    // Détail : numéro du pas.
+    missing-step-input,
+    // Détail : texte saisi.
+    bad-number,
+    missing-loadout,
+    // Refusé par la validation (détail en français, venant du modèle).
+    invalid,
+    // Texte impossible à taper avec ce layout (détail : message).
+    untypable,
+}
+
+export global Editor {
+    // Bouton édité (vide = éditeur fermé) et sa position dans `Buttons.rows`.
+    in property <string> button;
+    in property <int> row-index;
+    in-out property <string> label;
+    // Type d'action (mêmes identifiants que `ButtonRow.kind`).
+    in-out property <string> kind: "default";
+    // Touche de l'action `key` (0 = aucune) et son libellé.
+    in property <int> key-code;
+    in property <string> key-label;
+    in-out property <bool> mod-ctrl;
+    in-out property <bool> mod-shift;
+    in-out property <bool> mod-alt;
+    in-out property <bool> mod-altgr;
+    in-out property <bool> mod-super;
+    in-out property <string> mouse-button: "middle";
+    in-out property <bool> dpi-custom;
+    in-out property <string> dpi: "400";
+    in-out property <string> target-loadout;
+    // Mode de la séquence : once, while_held, toggle, times.
+    in-out property <string> mode: "once";
+    in-out property <string> times: "2";
+    in property <[StepRow]> steps;
+    // Destination d'une touche capturée ou cliquée : -1 = touche de l'action, n = pas n.
+    in-out property <int> key-target: -1;
+    // Attente d'une touche au clavier.
+    in-out property <bool> capturing;
+    in-out property <EditorError> error;
+    in property <string> error-detail;
+
+    // Ouvre l'éditeur sur un bouton (Rust remplit le formulaire).
+    callback open(button: string);
+    callback save();
+    callback cancel();
+    // Événement clavier pendant la capture ; vrai si la touche a été prise.
+    callback key-event(text: string, ctrl: bool, shift: bool, alt: bool, meta: bool, pressed: bool) -> bool;
+    // Touche cliquée au clavier visuel (keycode evdev).
+    callback pick-key(code: int);
+    callback add-step();
+    callback remove-step(index: int);
+    callback move-step(index: int, delta: int);
+    callback set-step(index: int, step: StepRow);
+    callback add-text(text: string, delay: string);
+}
+
+// Touche du clavier visuel (coordonnées en unités de touche).
+export struct KeyCap {
+    code: int,
+    label: string,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+}
+
+export global Keyboard {
+    in property <[KeyCap]> keys;
+    in property <float> width-units: 22.5;
+    in property <float> height-units: 6.5;
+}

@@ -3,15 +3,25 @@
 //! - `ui/` : composants Slint ; `ui/pages/registry.slint` = registre des pages.
 //! - [`theme`] : `addr_core::Theme` → `global Theme` Slint.
 //! - [`i18n`] : langue (réglage `language`, sinon celle du système).
-//! - [`client`] : client D-Bus du démon (thread dédié), repli direct sur les fichiers ;
-//!   [`status`] le relie au `global Status`.
+//! - [`client`] : client D-Bus du démon (thread dédié), repli direct sur les fichiers,
+//!   surveillance des fichiers ([`watch`]), dialogues de fichiers ([`portal`]) ;
+//!   [`status`] le relie aux globals Slint. [`edit`] : modifications des Loadouts.
+//! - [`pages`] : pages Loadouts et Boutons ; [`editor`] (brouillon d'un binding),
+//!   [`capture`] (touche au clavier), [`keyboard`] (clavier visuel).
 //!
 //! Le processus ne vit que le temps de la fenêtre : la fermer quitte l'application.
 
+mod capture;
 mod client;
+mod edit;
+mod editor;
 mod i18n;
+mod keyboard;
+mod pages;
+mod portal;
 mod status;
 mod theme;
+mod watch;
 
 /// Code généré depuis `ui/app.slint` (hors de nos règles : il n'est pas écrit à la main).
 #[allow(missing_docs, clippy::all, clippy::unwrap_used, clippy::expect_used)]
@@ -56,6 +66,20 @@ fn main() -> anyhow::Result<()> {
     slint::Timer::single_shot(std::time::Duration::ZERO, move || {
         log::debug!("fenêtre prête en {} ms", started.elapsed().as_millis());
     });
+
+    // Aide au développement (captures d'écran, essais) : `ADDR_GUI_PAGE=buttons` ouvre une
+    // page, `ADDR_GUI_EDIT=side_1` l'éditeur d'un bouton, une fois l'état reçu du client.
+    if let Ok(page) = std::env::var("ADDR_GUI_PAGE") {
+        window.set_current_page(page.into());
+    }
+    if let Ok(button) = std::env::var("ADDR_GUI_EDIT") {
+        let weak = window.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(500), move || {
+            if let Some(w) = weak.upgrade() {
+                w.global::<ui::Editor>().invoke_open(button.into());
+            }
+        });
+    }
 
     window.run().context("boucle d'événements")?;
     Ok(())

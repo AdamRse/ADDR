@@ -113,7 +113,10 @@ addr polling unset               # ne plus imposer de fréquence
 ```
 
 ### Interface graphique
-Lancez **ADDR** depuis le menu des applications (ou `addr-gui`). Elle n'existe que le temps de la fenêtre : la fermer quitte le programme, le démon fait le reste. La barre du haut montre en direct la souris, le démon, la fenêtre active, et permet de changer de Loadout actif. Si le démon est arrêté, un bandeau propose de le démarrer. Les pages Loadouts, Boutons et RGB arrivent aux étapes suivantes.
+Lancez **ADDR** depuis le menu des applications (ou `addr-gui`). Elle n'existe que le temps de la fenêtre : la fermer quitte le programme, le démon fait le reste. La barre du haut montre en direct la souris, le démon, la fenêtre active, et permet de changer de Loadout actif. Si le démon est arrêté, un bandeau propose de le démarrer.
+- **Loadouts** : créer, dupliquer, renommer, supprimer, rendre actif ; règles de fenêtre (texte exact ou « contient », casse) avec **Capturer la prochaine fenêtre** (cliquez ensuite sur le jeu) ; **Importer…** / **Exporter…** par la fenêtre de fichiers de Plasma.
+- **Boutons** : schéma de la souris (dessus + 12 boutons latéraux). Cliquez un bouton pour l'éditer : label, type d'action, touche (cliquez le champ puis appuyez sur la touche, ou choisissez-la au **clavier visuel**, dessiné selon votre layout), séquences (pas, délais, mode, « texte à taper »). Rien n'est écrit avant **Enregistrer**. Touches mortes (`^`) et pavé numérique : passez par le clavier visuel.
+- Toute modification faite ailleurs (CLI, éditeur de texte) apparaît aussitôt.
 
 Langue et thème, dans `~/.config/addr/config.toml` (relancer l'interface pour les appliquer) :
 ```toml
@@ -291,6 +294,23 @@ KDE Plasma, souris branchée, `scripts/install-user.sh` relancé.
 8. Au repos, fenêtre ouverte : `top -p $(pidof addr-gui)` affiche 0 % CPU ; `RUST_LOG=addr_gui=debug addr-gui` affiche « fenêtre prête en … ms » (moins de 300).
 9. Fermez la fenêtre : `pidof addr-gui` ne renvoie plus rien, et le démon tourne toujours.
 10. Nettoyage : `addr loadout use default && addr loadout rm test`.
+
+### Étape 9 — Pages Loadouts et Boutons
+KDE Plasma, souris branchée, démon actif, `scripts/install-user.sh` relancé. Ces tests modifient vos Loadouts : sauvegardez d'abord `cp -r ~/.config/addr ~/addr-sauvegarde`.
+1. **Loadouts** → **Nouveau**, nom « Test GUI », **Valider** : il apparaît dans la liste et s'ouvre. `addr loadout list` le montre.
+2. **Renommer** en « Test 2 », **Dupliquer** (« Test 2 (copie) » proposé), puis supprimez la copie (**Supprimer** → confirmer). « Défaut » : le bouton **Supprimer** est grisé.
+3. Dans un terminal : `addr loadout rename test-gui "Renommé CLI"` : le nom change aussitôt dans la fenêtre, sans la relancer.
+4. Règles : tapez `konsole`, **Ajouter** ; cochez **Contient** ; modifiez le texte et validez par Entrée ; supprimez la règle (corbeille). Puis **Capturer la prochaine fenêtre**, cliquez sur un terminal : bandeau vert « Règle ajoutée pour la fenêtre « org.kde.konsole » », la règle est dans la liste. Revenez sur ADDR, cliquez sur le terminal : la barre du haut affiche ce Loadout actif ; revenez : le Loadout de base revient. Supprimez la règle.
+5. **Exporter…** : la fenêtre de fichiers de Plasma s'ouvre avec `test-gui.toml` proposé ; enregistrez dans `~/Documents`. **Importer…** ce fichier : bandeau « importé sous le nom « … (2) » ». Supprimez l'import.
+6. **Boutons**, Loadout modifié « Renommé CLI » : le schéma s'affiche ; clics gauche/droit et crans de molette sont grisés (survol : « non remappable »). **Vérifiez l'orientation du panneau latéral** : le bouton 1 du schéma (en haut à gauche, côté « avant ») doit correspondre au bouton physique qui donne `KEY_1` avec un Loadout sans binding actif (`addr probe --events 30`). Sinon, signalez la vraie disposition.
+7. Cliquez **Latéral 1** → Action « Touche clavier » → cliquez le champ → appuyez sur `A` (clavier AZERTY) : il affiche « A » ; **Clavier visuel** : la touche « A » est surlignée (position `KEY_Q`). Cochez Ctrl, Label « Test », **Enregistrer**. Le schéma affiche « Test » ; `addr loadout show test-gui` (l'identifiant ne change pas au renommage) montre `KEY_Q` avec `ctrl`. Rendez ce Loadout actif et appuyez sur le latéral 1 dans un éditeur de texte : Ctrl+A (tout sélectionner).
+8. Capture des modificateurs : sur **Latéral 2**, cliquez le champ, appuyez seulement sur Maj puis relâchez : « Maj gauche ». Puis Ctrl+Shift+E : « E » avec Ctrl et Shift cochés.
+9. Séquence : **Latéral 3** → « Séquence (macro) », mode « Une fois par appui », texte `gg` délai 20 → **Ajouter le texte** : deux pas « Taper G ». **Ajouter un pas**, choisissez « clic gauche » comme entrée ; montez-le avec ↑ ; **Enregistrer**. Testez dans un éditeur. Puis ajoutez un pas « Appuyer » sans « Relâcher » et enregistrez : message « Binding refusé : … reste enfoncée à la fin ».
+10. **DPI arrière** → « DPI : sniper », cochez **DPI précis**, `400`, **Enregistrer** : maintenir le bouton ralentit le pointeur.
+11. **Fermez** l'éditeur sans enregistrer après une modification : rien n'est écrit (`addr loadout show`).
+12. Changez de layout clavier dans Plasma (si vous en avez plusieurs) : le clavier visuel et les libellés suivent.
+13. Au repos, fenêtre ouverte : `top -p $(pidof addr-gui)` affiche 0 % CPU.
+14. Nettoyage : `addr loadout use default`, supprimez « Renommé CLI » dans la page Loadouts, puis comparez avec la sauvegarde.
 
 ## Désinstallation
 ```sh
