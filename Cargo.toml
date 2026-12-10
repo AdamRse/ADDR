@@ -24,6 +24,7 @@ hidapi = { version = "2.6", default-features = false, features = ["linux-native"
 serde = { version = "1.0", features = ["derive"] }
 thiserror = "2.0"
 toml = "1.2"
+xkbcommon = { version = "0.9", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

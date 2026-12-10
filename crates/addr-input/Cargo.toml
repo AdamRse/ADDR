@@ -9,8 +9,10 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+addr-core.workspace = true
 evdev.workspace = true
 thiserror.workspace = true
+xkbcommon.workspace = true
 
 [lints]
 workspace = true
