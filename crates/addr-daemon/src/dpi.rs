@@ -56,8 +56,12 @@ pub fn next_stage(current: u8, mask: u8, dir: Direction) -> u8 {
 /// DPI temporaire en cours : ce qu'il faut restaurer au relâchement.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Shift {
-    stage: u8,
-    sniper: Option<DpiStage>,
+    /// Palier courant au début du DPI temporaire.
+    origin: u8,
+    /// Palier à rétablir à la fin (change si l'on navigue pendant le DPI temporaire).
+    back_to: u8,
+    /// Valeur d'origine du palier `origin`, si elle a été remplacée.
+    saved: Option<DpiStage>,
 }
 
 /// État DPI piloté par le démon pour une souris.
@@ -75,7 +79,7 @@ impl Dpi {
     ) -> Result<(), nxp::Error> {
         let mask = nxp::read_mouse_byte(t, mouse::DPI_MASK, Storage::Current)?;
         if let Some(shift) = &mut self.shift {
-            shift.stage = next_stage(shift.stage, mask, dir);
+            shift.back_to = next_stage(shift.back_to, mask, dir);
             return Ok(());
         }
         let current = nxp::read_mouse_byte(t, mouse::DPI_CURRENT, Storage::Current)?;
@@ -86,8 +90,9 @@ impl Dpi {
         Ok(())
     }
 
-    /// Début du DPI temporaire : palier sniper, avec la valeur `dpi` si elle est donnée.
-    /// Un second appui pendant qu'un DPI temporaire est actif est ignoré.
+    /// Début du DPI temporaire. Sans valeur : palier sniper. Avec `dpi` : la valeur active du
+    /// palier courant est remplacée (le firmware refuse de modifier la valeur du sniper en
+    /// mode matériel, cf. `protocol.md`). Un second appui pendant un DPI temporaire est ignoré.
     pub fn shift_start<T: Transport + ?Sized>(
         &mut self,
         t: &mut T,
@@ -96,34 +101,46 @@ impl Dpi {
         if self.shift.is_some() {
             return Ok(());
         }
-        let stage = nxp::read_mouse_byte(t, mouse::DPI_CURRENT, Storage::Current)?;
-        let sniper = match dpi {
+        let origin = nxp::read_mouse_byte(t, mouse::DPI_CURRENT, Storage::Current)?;
+        let mut shift = Shift {
+            origin,
+            back_to: origin,
+            saved: None,
+        };
+        match dpi {
             Some(d) => {
                 let d = u16::try_from(d).map_err(|_| nxp::Error::Invalid(format!("DPI {d}")))?;
-                let saved = nxp::read_dpi_stage(t, SNIPER, Storage::Current)?;
-                let wanted = DpiStage {
-                    x: d,
-                    y: d,
-                    ..saved
-                };
-                nxp::set_current_dpi_stage_value(t, SNIPER, &wanted)?;
-                Some(saved)
+                let saved = nxp::read_dpi_stage(t, origin, Storage::Current)?;
+                shift.saved = Some(saved);
+                // Enregistré avant l'écriture : si elle échoue à moitié, le relâchement restaure.
+                self.shift = Some(shift);
+                nxp::set_current_dpi_stage_value(
+                    t,
+                    origin,
+                    &DpiStage {
+                        x: d,
+                        y: d,
+                        ..saved
+                    },
+                )
             }
-            None => None,
-        };
-        // Enregistré avant l'écriture du palier : si elle échoue, le relâchement restaure.
-        self.shift = Some(Shift { stage, sniper });
-        nxp::set_current_dpi_stage(t, SNIPER)
+            None => {
+                self.shift = Some(shift);
+                nxp::set_current_dpi_stage(t, SNIPER)
+            }
+        }
     }
 
-    /// Fin du DPI temporaire : palier et valeur sniper d'avant.
+    /// Fin du DPI temporaire : valeur et palier d'avant.
     pub fn shift_end<T: Transport + ?Sized>(&mut self, t: &mut T) -> Result<(), nxp::Error> {
         let Some(shift) = self.shift.take() else {
             return Ok(());
         };
-        nxp::set_current_dpi_stage(t, shift.stage)?;
-        if let Some(v) = shift.sniper {
-            nxp::set_current_dpi_stage_value(t, SNIPER, &v)?;
+        if let Some(v) = &shift.saved {
+            nxp::set_current_dpi_stage_value(t, shift.origin, v)?;
+        }
+        if shift.saved.is_none() || shift.back_to != shift.origin {
+            nxp::set_current_dpi_stage(t, shift.back_to)?;
         }
         Ok(())
     }
@@ -160,7 +177,7 @@ mod tests {
     struct FakeMouse {
         current: u8,
         mask: u8,
-        sniper: DpiStage,
+        stages: [DpiStage; 6],
         pending: Option<Packet>,
         writes: Vec<[u8; 5]>,
     }
@@ -170,11 +187,11 @@ mod tests {
             Self {
                 current,
                 mask: 0b11_1111,
-                sniper: DpiStage {
-                    x: 400,
-                    y: 400,
+                stages: [0, 800, 1500, 3000, 6000, 12000].map(|v| DpiStage {
+                    x: v.max(400),
+                    y: v.max(400),
                     color: nxp::Rgb(1, 2, 3),
-                },
+                }),
                 pending: None,
                 writes: Vec::new(),
             }
@@ -188,14 +205,19 @@ mod tests {
             match (p[0], p[2]) {
                 (0x0E, mouse::DPI_MASK) => r[4] = self.mask,
                 (0x0E, mouse::DPI_CURRENT) => r[4] = self.current,
-                (0x0E, mouse::DPI_STAGE) => {
-                    r[5..7].copy_from_slice(&self.sniper.x.to_le_bytes());
-                    r[7..9].copy_from_slice(&self.sniper.y.to_le_bytes());
+                (0x0E, sub) if sub >= mouse::DPI_STAGE => {
+                    let v = self.stages[usize::from(sub - mouse::DPI_STAGE)];
+                    r[5..7].copy_from_slice(&v.x.to_le_bytes());
+                    r[7..9].copy_from_slice(&v.y.to_le_bytes());
+                    r[9..12].copy_from_slice(&[v.color.0, v.color.1, v.color.2]);
                 }
                 (0x07, mouse::DPI_CURRENT) => self.current = p[4],
-                (0x07, mouse::DPI_STAGE) => {
-                    self.sniper.x = u16::from_le_bytes([p[5], p[6]]);
-                    self.sniper.y = u16::from_le_bytes([p[7], p[8]]);
+                // Comme la vraie souris : la valeur du sniper n'est pas modifiable.
+                (0x07, sub) if sub > mouse::DPI_STAGE => {
+                    let v = &mut self.stages[usize::from(sub - mouse::DPI_STAGE)];
+                    v.x = u16::from_le_bytes([p[5], p[6]]);
+                    v.y = u16::from_le_bytes([p[7], p[8]]);
+                    v.color = nxp::Rgb(p[9], p[10], p[11]);
                 }
                 _ => {}
             }
@@ -227,25 +249,35 @@ mod tests {
     }
 
     #[test]
-    fn shift_with_value_restores_stage_and_sniper() {
+    fn shift_with_value_overrides_the_current_stage_then_restores_it() {
         let mut m = FakeMouse::new(3);
+        let original = m.stages[3];
         let mut d = Dpi::default();
         d.shift_start(&mut m, Some(800)).unwrap();
-        assert_eq!((m.current, m.sniper.x), (0, 800));
+        assert_eq!((m.current, m.stages[3].x), (3, 800));
         assert!(d.shifting());
-        // Second appui ignoré ; changement de palier pendant le sniper = palier de retour.
+        // Second appui ignoré.
         d.shift_start(&mut m, Some(1000)).unwrap();
-        d.step(&mut m, Direction::Up).unwrap();
-        assert_eq!((m.current, m.sniper.x), (0, 800));
+        assert_eq!(m.stages[3].x, 800);
         d.shift_end(&mut m).unwrap();
-        assert_eq!(
-            (m.current, m.sniper.x, m.sniper.color),
-            (4, 400, nxp::Rgb(1, 2, 3))
-        );
+        assert_eq!((m.current, m.stages[3]), (3, original));
         assert!(!d.shifting());
         // Relâchement en trop : sans effet.
+        m.writes.clear();
         d.shift_end(&mut m).unwrap();
-        assert_eq!(m.current, 4);
+        assert!(m.writes.is_empty());
+    }
+
+    #[test]
+    fn stage_change_during_shift_applies_on_release() {
+        let mut m = FakeMouse::new(3);
+        let original = m.stages[3];
+        let mut d = Dpi::default();
+        d.shift_start(&mut m, Some(800)).unwrap();
+        d.step(&mut m, Direction::Up).unwrap();
+        assert_eq!(m.current, 3);
+        d.shift_end(&mut m).unwrap();
+        assert_eq!((m.current, m.stages[3]), (4, original));
     }
 
     #[test]
@@ -253,7 +285,7 @@ mod tests {
         let mut m = FakeMouse::new(1);
         let mut d = Dpi::default();
         d.shift_start(&mut m, None).unwrap();
-        assert_eq!((m.current, m.sniper.x), (0, 400));
+        assert_eq!(m.current, 0);
         d.shift_end(&mut m).unwrap();
         assert_eq!(m.current, 1);
     }

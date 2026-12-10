@@ -64,25 +64,29 @@ fn changes_active_dpi_stage_and_restores_it() {
 }
 
 #[test]
-#[ignore = "nécessite la souris et la règle udev (écrit puis restaure la valeur sniper active)"]
-fn changes_active_sniper_value_and_restores_it() {
-    use nxp::Storage;
+#[ignore = "nécessite la souris et la règle udev (écrit puis restaure une valeur DPI active)"]
+fn changes_active_stage_value_and_restores_it() {
+    use nxp::{Storage, mouse};
     let mut t = open();
     let stored = nxp::read_dpi(&mut t, Storage::Stored).unwrap();
-    let before = nxp::read_dpi_stage(&mut t, 0, Storage::Current).unwrap();
+    let current = nxp::read_mouse_byte(&mut t, mouse::DPI_CURRENT, Storage::Current).unwrap();
+    // Paliers 1 à 5 seulement : la valeur du sniper (0) n'est pas modifiable en mode matériel.
+    let stage = if current == 0 { 1 } else { current };
+    let before = nxp::read_dpi_stage(&mut t, stage, Storage::Current).unwrap();
+    let v = if before.x == 450 { 500 } else { 450 };
     let wanted = nxp::DpiStage {
-        x: if before.x == 450 { 500 } else { 450 },
-        y: if before.x == 450 { 500 } else { 450 },
+        x: v,
+        y: v,
         color: before.color,
     };
-    nxp::set_current_dpi_stage_value(&mut t, 0, &wanted).unwrap();
+    nxp::set_current_dpi_stage_value(&mut t, stage, &wanted).unwrap();
     settle();
-    let now = nxp::read_dpi_stage(&mut t, 0, Storage::Current).unwrap();
-    nxp::set_current_dpi_stage_value(&mut t, 0, &before).unwrap();
+    let now = nxp::read_dpi_stage(&mut t, stage, Storage::Current).unwrap();
+    nxp::set_current_dpi_stage_value(&mut t, stage, &before).unwrap();
     settle();
     assert_eq!(now, wanted);
     assert_eq!(
-        nxp::read_dpi_stage(&mut t, 0, Storage::Current).unwrap(),
+        nxp::read_dpi_stage(&mut t, stage, Storage::Current).unwrap(),
         before
     );
     assert_eq!(nxp::read_dpi(&mut t, Storage::Stored).unwrap(), stored);
