@@ -36,7 +36,7 @@ crates/
   addr-daemon/        # bin `addrd` : hotplug, D-Bus, moteur de remap, détection de fenêtre
   addr-cli/           # bin `addr`
   addr-gui/           # bin `addr-gui` (Slint)
-packaging/              # udev/, systemd/ (unit utilisateur, `@BINDIR@`), script KWin, .desktop, futur .deb
+packaging/              # udev/, systemd/ (unit utilisateur, `@BINDIR@`), kwin/ (script intégré à addrd), .desktop, futur .deb
 scripts/                # install.sh (sudo : udev), install-user.sh / uninstall-user.sh (binaires + service)
 ```
 Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` ← `daemon`, `cli`, `gui`. `core` ne dépend de rien de spécifique au système. La GUI et la CLI parlent au démon par D-Bus quand il tourne, sinon elles utilisent directement `core` et `device`.
@@ -48,9 +48,10 @@ Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` �
 - `apply::Applier` : `attach` → (`set_polling_rate` → `apply`) n fois → `detach` (doit tout libérer et rétablir les réglages d'origine, appelé au débranchement et à l'arrêt) ; `request` exécute les actions DPI. Implémenté par `RemapApplier` : choisit le mode d'interception (`Plan`, D38), crée le moteur et les périphériques virtuels à la demande, puis applique les DPI. L'étape 10 l'étendra (RGB).
 - `remap::Engine` (logique pure, testée avec un faux `InputSink` et une horloge simulée) : bouton appuyé/relâché → touches, clics, séquences (`remap::sequence`), ou `Request` (DPI, Loadout) renvoyée par canal à la boucle principale. `remap::native` : codes émis par la souris et comportement d'origine de chaque bouton.
 - Sources des boutons : `addr_input::remap::GrabbedKeys` (nœud « Keyboard », mode matériel) ou `corsair::CorsairReports` (rapport `0x03` de hidraw0, mode logiciel). Sortie : `addr_input::remap::VirtualInput` (uinput).
+- `window` : trait `WindowWatcher` (`detect`, `start`, `stop`) et registre `backends()` ; le premier qui convient démarre. `window::kwin` charge le script KWin par D-Bus (D50) et le recharge si KWin redémarre. Un backend signale la fenêtre par l'appel D-Bus `WindowActivated` ou par le canal `WindowSender` (boucle principale). `Daemon::on_window` choisit le Loadout (`addr_core::WindowRules`, D51).
 - `dpi::Dpi` : réglages `[dpi]` du Loadout (relevé des réglages d'origine, écriture des seules différences, `hardware_reset` après `07 04 01`) et actions DPI des boutons ; valeurs actives uniquement (D46). Appliqué après le remap dans `RemapApplier::apply`.
 - Polling rate : `Applier::set_polling_rate` avant chaque `apply` ; `true` = la souris se reconnecte, le Loadout attend le rebranchement (D47).
-- API D-Bus (session) : service `io.github.adamrse.Addr`, objet `/io/github/adamrse/Addr`, interface `io.github.adamrse.Addr1` : `SetActiveLoadout(s)`, `Reload()`, propriétés `ActiveLoadout`, `MouseConnected`, `Version` (`PropertiesChanged`). Nouvelle méthode = ajout dans `addr-ipc` et `dbus.rs`.
+- API D-Bus (session) : service `io.github.adamrse.Addr`, objet `/io/github/adamrse/Addr`, interface `io.github.adamrse.Addr1` : `SetActiveLoadout(s)`, `Reload()`, `WindowActivated(ss)` (classe, nom), propriétés `ActiveLoadout`, `ActiveWindow` (`(ss)`), `WindowBackend`, `MouseConnected`, `Version` (`PropertiesChanged`). Nouvelle méthode = ajout dans `addr-ipc` et `dbus.rs`.
 - Clients : `addr loadout use` passe par `SetActiveLoadout` si le démon tourne ; les autres modifications de fichiers appellent `Reload` (sans effet s'il est absent).
 - Logs : `journalctl --user -u addrd` ; `RUST_LOG=debug` pour le détail.
 
@@ -69,5 +70,6 @@ Versions, licence et lints communs dans `[workspace.package]` / `[workspace.lint
 
 ## Fichiers utilisateur (XDG)
 - `~/.config/addr/config.toml` : réglages globaux (`active_loadout`, `keyboard_layout` manuel, `polling_rate`, thème à venir).
+- `$XDG_RUNTIME_DIR/addr-kwin-window.js` : script KWin, le temps que le démon tourne.
 - `~/.config/addr/loadouts/<id>.toml` : un fichier par Loadout (export = version canonique du fichier). Accès uniquement via `addr_core::Store` (validation, écriture atomique, « Défaut » garanti).
 - Format versionné : `addr_core::format` (`SCHEMA_VERSION`, tableau `MIGRATIONS` vN → vN+1 sur la table TOML brute).
