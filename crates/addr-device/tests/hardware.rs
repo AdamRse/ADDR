@@ -152,13 +152,22 @@ fn shows_colors_and_gives_lighting_back() {
     settle();
     // Ordre de lecture : avant, logo, molette, côté. Stable : l'effet du profil est figé.
     let expected: Vec<_> = wanted.iter().map(|(_, c)| *c).collect();
-    assert_eq!(nxp::read_colors(&mut t, Storage::Current).unwrap(), expected);
+    assert_eq!(
+        nxp::read_colors(&mut t, Storage::Current).unwrap(),
+        expected
+    );
     std::thread::sleep(std::time::Duration::from_millis(300));
-    assert_eq!(nxp::read_colors(&mut t, Storage::Current).unwrap(), expected);
+    assert_eq!(
+        nxp::read_colors(&mut t, Storage::Current).unwrap(),
+        expected
+    );
     // Le mode matériel des boutons rend l'éclairage du profil (et remet les DPI actifs).
     nxp::set_button_mode(&mut t, ButtonMode::Hardware).unwrap();
     nxp::set_current_dpi_stage(&mut t, stage).unwrap();
     settle();
-    assert_ne!(nxp::read_colors(&mut t, Storage::Current).unwrap(), expected);
+    assert_ne!(
+        nxp::read_colors(&mut t, Storage::Current).unwrap(),
+        expected
+    );
     assert_eq!(nxp::read_colors(&mut t, Storage::Stored).unwrap(), stored);
 }
