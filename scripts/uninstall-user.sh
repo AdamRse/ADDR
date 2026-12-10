@@ -10,8 +10,11 @@ fi
 
 BIN_DIR="$HOME/.local/bin"
 UNIT="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/addrd.service"
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
+APP_ID=io.github.adamrse.Addr
 
 systemctl --user disable --now addrd.service 2>/dev/null || true
-rm -f "$UNIT" "$BIN_DIR/addrd" "$BIN_DIR/addr"
+rm -f "$UNIT" "$BIN_DIR/addrd" "$BIN_DIR/addr" "$BIN_DIR/addr-gui"
+rm -f "$DATA_DIR/applications/$APP_ID.desktop" "$DATA_DIR/icons/hicolor/scalable/apps/$APP_ID.svg"
 systemctl --user daemon-reload
 echo "ADDR retiré pour l'utilisateur (Loadouts conservés dans ~/.config/addr)."

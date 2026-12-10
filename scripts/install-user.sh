@@ -1,6 +1,7 @@
 #!/bin/sh
-# Installe ADDR pour l'utilisateur courant, sans sudo : compile, copie `addr` et `addrd`
-# dans ~/.local/bin, installe le service systemd utilisateur, l'active et le (re)démarre.
+# Installe ADDR pour l'utilisateur courant, sans sudo : compile, copie `addr`, `addrd` et
+# `addr-gui` dans ~/.local/bin, ajoute ADDR au menu des applications, installe le service
+# systemd utilisateur, l'active et le (re)démarre.
 # À relancer après chaque modification du code. La règle udev reste à installer une fois
 # avec : sudo scripts/install.sh
 set -eu
@@ -13,12 +14,20 @@ fi
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 BIN_DIR="$HOME/.local/bin"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
+APP_ID=io.github.adamrse.Addr
 
 cd "$ROOT"
-cargo build --release -p addr-daemon -p addr-cli
+cargo build --release -p addr-daemon -p addr-cli -p addr-gui
 
 install -D -m 0755 target/release/addrd "$BIN_DIR/addrd"
 install -D -m 0755 target/release/addr "$BIN_DIR/addr"
+install -D -m 0755 target/release/addr-gui "$BIN_DIR/addr-gui"
+mkdir -p "$DATA_DIR/applications"
+sed "s|@BINDIR@|$BIN_DIR|g" "packaging/desktop/$APP_ID.desktop" > "$DATA_DIR/applications/$APP_ID.desktop"
+install -D -m 0644 "packaging/desktop/$APP_ID.svg" "$DATA_DIR/icons/hicolor/scalable/apps/$APP_ID.svg"
+command -v update-desktop-database >/dev/null && update-desktop-database "$DATA_DIR/applications" || true
+echo "Installé : $BIN_DIR/addr-gui, ADDR dans le menu des applications"
 mkdir -p "$UNIT_DIR"
 sed "s|@BINDIR@|$BIN_DIR|g" packaging/systemd/addrd.service > "$UNIT_DIR/addrd.service"
 echo "Installé : $BIN_DIR/addr, $BIN_DIR/addrd, $UNIT_DIR/addrd.service"

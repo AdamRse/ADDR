@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Icône ADDR : souris stylisée avec ses boutons latéraux. -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#1f2229"/>
+  <path d="M32 9c-10 0-14 7-14 16v14c0 9 6 16 14 16s14-7 14-16V25c0-9-4-16-14-16z"
+        fill="none" stroke="#4f8cff" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="M32 9v15M18 24h28" fill="none" stroke="#4f8cff" stroke-width="3.5" stroke-linecap="round"/>
+  <g fill="#e6e8ec">
+    <rect x="21" y="29" width="5" height="4" rx="1"/><rect x="27" y="29" width="5" height="4" rx="1"/>
+    <rect x="21" y="35" width="5" height="4" rx="1"/><rect x="27" y="35" width="5" height="4" rx="1"/>
+    <rect x="21" y="41" width="5" height="4" rx="1"/><rect x="27" y="41" width="5" height="4" rx="1"/>
+  </g>
+</svg>
