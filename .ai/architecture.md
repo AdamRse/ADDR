@@ -18,7 +18,7 @@
 | Async (démon) | `tokio`, runtime `current_thread`, features minimales |
 | Hotplug | `udev` (moniteur netlink dans un `AsyncFd` tokio ; déjà tiré par `hidapi`) |
 | Appels système | `libc` (constantes seulement, D45) |
-| GUI | `slint` |
+| GUI | `slint` (winit + rendu logiciel, D54), `slint-build` (compilation des `.slint`, traductions intégrées) |
 | Erreurs | `thiserror` (libs), `anyhow` (bins) |
 | Logs | `log` + `env_logger` |
 | Chemins | `directories` (XDG) |
@@ -35,8 +35,8 @@ crates/
   addr-ipc/           # contrat D-Bus de `addrd` (noms, proxy client) partagé par cli/gui
   addr-daemon/        # bin `addrd` : hotplug, D-Bus, moteur de remap, détection de fenêtre
   addr-cli/           # bin `addr`
-  addr-gui/           # bin `addr-gui` (Slint)
-packaging/              # udev/, systemd/ (unit utilisateur, `@BINDIR@`), kwin/ (script intégré à addrd), .desktop, futur .deb
+  addr-gui/           # bin `addr-gui` (Slint) : ui/ (.slint), lang/ (.po), src/ (thème, i18n, client)
+packaging/              # udev/, systemd/ (unit utilisateur, `@BINDIR@`), kwin/ (script intégré à addrd), desktop/ (.desktop + icône), futur .deb
 scripts/                # install.sh (sudo : udev), install-user.sh / uninstall-user.sh (binaires + service)
 ```
 Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` ← `daemon`, `cli`, `gui`. `core` ne dépend de rien de spécifique au système. La GUI et la CLI parlent au démon par D-Bus quand il tourne, sinon elles utilisent directement `core` et `device`.
@@ -55,6 +55,13 @@ Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` �
 - Clients : `addr loadout use` passe par `SetActiveLoadout` si le démon tourne ; les autres modifications de fichiers appellent `Reload` (sans effet s'il est absent).
 - Logs : `journalctl --user -u addrd` ; `RUST_LOG=debug` pour le détail.
 
+## GUI `addr-gui`
+- Thread principal : boucle d'événements Slint (redessin seulement sur événement). Thread `addr-gui-client` : runtime tokio qui écoute le bus et exécute les commandes (D57).
+- `ui/app.slint` : fenêtre, `global Status` (état partagé avec Rust : bus, démon, souris, Loadouts, fenêtre, erreur), barre latérale, barre d'état, bandeaux. `ui/theme.slint` : `global Theme`. `ui/widgets.slint` : composants de base (Button, Icon, Select, StatusDot). `ui/pages/registry.slint` : registre des pages (`Pages.all` + `PageHost`).
+- `src/theme.rs` (`addr_core::Theme` → `global Theme`), `src/i18n.rs` (langue), `src/client.rs` (client D-Bus, repli `Store`, `Snapshot`/`Update`/`Command`), `src/status.rs` (client ↔ `global Status`).
+- Nouvelle page : composant dans `ui/pages/`, entrée dans `Pages.all`, ligne dans `PageHost`. Nouveau texte : `@tr("…")` en français + entrée dans `lang/en/LC_MESSAGES/addr-gui.po` (test `english_translation_is_complete`). Nouvelle valeur de thème : champ + `Theme::KEYS` (core), propriété Slint, ligne dans `theme::apply` (test `every_key_is_applied_and_declared`).
+- Code généré par Slint exempté des lints du workspace (module `ui`).
+
 ## Conventions
 - Modules courts, une responsabilité chacun. API publiques documentées (`///` en français).
 - Enums `#[non_exhaustive]` pour `Action` et les commandes, `#[serde(tag = "type")]` pour les données sérialisées.
@@ -69,7 +76,8 @@ Versions, licence et lints communs dans `[workspace.package]` / `[workspace.lint
 `lto = "fat"`, `codegen-units = 1`, `opt-level = "s"` (D37), `strip = true`, `panic = "abort"`.
 
 ## Fichiers utilisateur (XDG)
-- `~/.config/addr/config.toml` : réglages globaux (`active_loadout`, `keyboard_layout` manuel, `polling_rate`, thème à venir).
+- `~/.config/addr/config.toml` : réglages globaux (`active_loadout`, `keyboard_layout` manuel, `polling_rate`, `language` et table `[theme]` de la GUI).
+- `~/.local/share/applications/io.github.adamrse.Addr.desktop` + icône `hicolor/scalable/apps` : entrée du menu (installation utilisateur). `app_id` Wayland = `io.github.adamrse.Addr`.
 - `$XDG_RUNTIME_DIR/addr-kwin-window.js` : script KWin, le temps que le démon tourne.
 - `~/.config/addr/loadouts/<id>.toml` : un fichier par Loadout (export = version canonique du fichier). Accès uniquement via `addr_core::Store` (validation, écriture atomique, « Défaut » garanti).
 - Format versionné : `addr_core::format` (`SCHEMA_VERSION`, tableau `MIGRATIONS` vN → vN+1 sur la table TOML brute).
