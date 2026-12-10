@@ -235,7 +235,7 @@ Souris branchée, ckb-next arrêté, `scripts/install-user.sh` relancé.
 5. Sniper du Loadout : `addr dpi sniper 200 && addr bind side_1 dpi shift`. Latéral 1 maintenu = pointeur très lent ; relâché = retour au palier d'avant.
 6. `addr loadout use default` : l'indicateur et les DPI redeviennent ceux d'origine (`addr dpi` affiche les valeurs du point 1). `addr loadout use test` : réglages du Loadout de retour.
 7. Avec le Loadout « Test » actif, `systemctl --user stop addrd` : la souris reprend ses réglages d'origine. `systemctl --user start addrd` : ceux du Loadout reviennent. Débranchez/rebranchez : idem.
-8. Polling : `addr polling set 500` (pointeur figé ~1 s), puis `addr polling` affiche « Souris : 500 Hz ». Débranchez/rebranchez la souris : toujours 500 Hz (et dites-moi si c'est encore le cas après un redémarrage du PC sans démon : ça indique si la souris l'enregistre). `addr polling set 1000` pour revenir.
+8. Polling : `addr polling set 500` (pointeur figé ~1 s), puis `addr polling` affiche « Souris : 500 Hz ». Débranchez/rebranchez la souris : toujours 500 Hz (la souris l'enregistre : il tient aussi après un redémarrage du PC). `addr polling set 1000` pour revenir.
 9. `addr dpi stages 125` et `addr dpi lift 9` sont refusés avec un message clair.
 10. `addr daemon status --sample 30` sans toucher la souris : RSS < 5 Mo, 1 thread, 0.00 %.
 11. `cargo test --workspace -- --ignored` (souris branchée) : 5 tests matériels OK (ils écrivent puis restaurent des valeurs actives).

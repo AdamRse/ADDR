@@ -56,6 +56,7 @@ Format : `D<n> — choix — raison`. Ajouter les nouvelles en bas, ne jamais su
 - D50 — Script KWin **chargé par `addrd`** via D-Bus (`org.kde.kwin.Scripting.loadScript` + `Script.run`, retrait au `stop`), pas installé avec kpackagetool (choix de l'humain) : rien à installer ni à activer, fenêtre courante connue dès le chargement, rechargement si `org.kde.KWin` change de propriétaire. Source `packaging/kwin/addr-window.js` intégrée au binaire, écrite dans `$XDG_RUNTIME_DIR` le temps du chargement. Fenêtres spéciales (panneau, menu, notification) ignorées ; bureau vide = classe vide.
 - D51 — Loadout **de base** (choix manuel, `config.toml`) et Loadout **actif** (règle de la fenêtre, sinon base ; jamais écrit sur disque). En quittant un jeu, la base revient (choix de l'humain). Un choix manuel pendant qu'une règle s'applique est temporaire (jusqu'au changement de fenêtre) ; `Reload` l'abandonne. Règles indexées en mémoire (relues au `Reload`) : aucune lecture de fichier à chaque focus.
 - D52 — Budget mémoire : 4,9 Mo de RSS après l'étape 7 (marge 0,1 Mo). Prochaine étape qui touche au démon (RGB) : mesurer d'abord ; pistes : features `tokio`/`zbus` minimales, proxys zbus sans cache de propriétés.
+- D53 — Le polling rate est enregistré dans la souris : il tient après un redémarrage du PC sans démon (confirmé par l'humain). Sans impact sur le code (D47) ; `addr polling unset` n'efface donc pas la valeur de la souris, il cesse seulement de l'imposer.
 
 ## À confirmer avec l'humain (le premier agent concerné pose la question)
-- Le polling rate tient-il après un débranchement physique sans démon (stocké dans la souris) ? Test manuel 8 de l'étape 6. Sans impact sur le code (D47).
+- (aucune)
