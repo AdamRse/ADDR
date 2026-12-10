@@ -60,6 +60,13 @@ mod tests {
             include_str!("../ui/widgets.slint"),
             include_str!("../ui/pages/registry.slint"),
             include_str!("../ui/pages/placeholder.slint"),
+            include_str!("../ui/state.slint"),
+            include_str!("../ui/pages/loadouts.slint"),
+            include_str!("../ui/pages/buttons.slint"),
+            include_str!("../ui/pages/editor.slint"),
+            include_str!("../ui/pages/keyboard.slint"),
+            include_str!("../ui/pages/mouse.slint"),
+            include_str!("../ui/pages/names.slint"),
         ];
         for src in sources {
             for part in src.split("@tr(\"").skip(1) {

@@ -13,12 +13,6 @@ msgstr "Buttons"
 msgid "RGB"
 msgstr "RGB"
 
-msgid "Création, import, export et règles de fenêtre de vos Loadouts : bientôt ici. En attendant, utilisez la commande « addr loadout »."
-msgstr "Create, import, export your Loadouts and set their window rules: coming soon. Meanwhile, use the “addr loadout” command."
-
-msgid "Schéma de la souris et éditeur de bindings : bientôt ici. En attendant, utilisez la commande « addr bind »."
-msgstr "Mouse layout and binding editor: coming soon. Meanwhile, use the “addr bind” command."
-
 msgid "Couleurs et effets lumineux de la souris : bientôt ici."
 msgstr "Mouse colors and lighting effects: coming soon."
 
@@ -75,3 +69,399 @@ msgstr "Could not change the Loadout: {}"
 
 msgid "Impossible de lire les Loadouts : {}"
 msgstr "Could not read the Loadouts: {}"
+
+msgid "Modification refusée : {}"
+msgstr "Change rejected: {}"
+
+msgid "Import impossible : {}"
+msgstr "Import failed: {}"
+
+msgid "Export impossible : {}"
+msgstr "Export failed: {}"
+
+msgid "Dialogue de fichiers indisponible : {}"
+msgstr "File dialog unavailable: {}"
+
+msgid "Loadout « {} » importé."
+msgstr "Loadout “{}” imported."
+
+msgid "Loadout importé sous le nom « {} » (ce nom était déjà pris)."
+msgstr "Loadout imported as “{}” (the name was already taken)."
+
+msgid "Loadout exporté dans {}"
+msgstr "Loadout exported to {}"
+
+msgid "Règle ajoutée pour la fenêtre « {} »."
+msgstr "Rule added for window “{}”."
+
+msgid "Non remappable"
+msgstr "Not remappable"
+
+msgid "Loadout modifié"
+msgstr "Edited Loadout"
+
+msgid "Ce Loadout est invalide : {}"
+msgstr "This Loadout is invalid: {}"
+
+msgid "Un bouton sans binding garde son comportement d'origine. Les remaps sont appliqués par le démon addrd."
+msgstr "A button without a binding keeps its original behavior. Remaps are applied by the addrd daemon."
+
+msgid "Appuyez sur une touche…"
+msgstr "Press a key…"
+
+msgid "Touche"
+msgstr "Key"
+
+msgid "Choisir…"
+msgstr "Choose…"
+
+msgid "ms"
+msgstr "ms"
+
+msgid "Monter"
+msgstr "Move up"
+
+msgid "Descendre"
+msgstr "Move down"
+
+msgid "Supprimer le pas"
+msgstr "Delete step"
+
+msgid "Label (affiché sur le schéma)"
+msgstr "Label (shown on the layout)"
+
+msgid "ex. Grenade"
+msgstr "e.g. Grenade"
+
+msgid "Action"
+msgstr "Action"
+
+msgid "Aucune touche"
+msgstr "No key"
+
+msgid "Annuler"
+msgstr "Cancel"
+
+msgid "DPI précis"
+msgstr "Specific DPI"
+
+msgid "100 à 18000, par pas de 50."
+msgstr "100 to 18000, in steps of 50."
+
+msgid "Sans valeur : le sniper du Loadout (page DPI à venir, ou « addr dpi sniper »), sinon le palier sniper de la souris."
+msgstr "Without a value: the Loadout's sniper (upcoming DPI page, or “addr dpi sniper”), otherwise the mouse's sniper stage."
+
+msgid "Choisir un Loadout…"
+msgstr "Choose a Loadout…"
+
+msgid "Ordre alphabétique des identifiants, en boucle."
+msgstr "Alphabetical order of identifiers, looping."
+
+msgid "Pas"
+msgstr "Steps"
+
+msgid "Aucun pas. Ajoutez-en un, ou tapez un texte ci-dessous."
+msgstr "No steps. Add one, or type a text below."
+
+msgid "Ajouter un pas"
+msgstr "Add a step"
+
+msgid "Annuler la capture"
+msgstr "Cancel capture"
+
+msgid "Texte à taper (ex. gg)"
+msgstr "Text to type (e.g. gg)"
+
+msgid "Ajouter le texte"
+msgstr "Add text"
+
+msgid "Le texte est converti en touches selon votre layout ; « Appuyer » doit toujours être suivi de « Relâcher » de la même entrée."
+msgstr "Text is converted to keys using your layout; “Press” must always be followed by “Release” of the same input."
+
+msgid "Masquer le clavier"
+msgstr "Hide keyboard"
+
+msgid "Clavier visuel"
+msgstr "Visual keyboard"
+
+msgid "Layout {} : cliquez d'abord sur la touche d'un pas."
+msgstr "Layout {}: first click a step's key."
+
+msgid "Layout {} ({}) : les touches sont enregistrées par position."
+msgstr "Layout {} ({}): keys are saved by position."
+
+msgid "Choisissez une touche."
+msgstr "Choose a key."
+
+msgid "Le pas {} n'a pas de touche."
+msgstr "Step {} has no key."
+
+msgid "Nombre invalide : « {} »."
+msgstr "Invalid number: “{}”."
+
+msgid "Choisissez un Loadout."
+msgstr "Choose a Loadout."
+
+msgid "Texte impossible à taper : {}"
+msgstr "Text cannot be typed: {}"
+
+msgid "Binding refusé : {}"
+msgstr "Binding rejected: {}"
+
+msgid "Enregistrer"
+msgstr "Save"
+
+msgid "actif"
+msgstr "active"
+
+msgid "Fichier invalide"
+msgstr "Invalid file"
+
+msgid "{} bouton(s) · {} règle(s)"
+msgstr "{} button(s) · {} rule(s)"
+
+msgid "Contient"
+msgstr "Contains"
+
+msgid "Respecter la casse"
+msgstr "Match case"
+
+msgid "Supprimer la règle"
+msgstr "Delete rule"
+
+msgid "Nouveau"
+msgstr "New"
+
+msgid "Importer…"
+msgstr "Import…"
+
+msgid "Importer un Loadout"
+msgstr "Import a Loadout"
+
+msgid "Rendre actif"
+msgstr "Make active"
+
+msgid "Identifiant : {} (nom du fichier, ne change pas au renommage)"
+msgstr "Identifier: {} (file name, unchanged on rename)"
+
+msgid "Ce fichier est invalide et ne peut pas être utilisé : {}"
+msgstr "This file is invalid and cannot be used: {}"
+
+msgid "Renommer"
+msgstr "Rename"
+
+msgid "Dupliquer"
+msgstr "Duplicate"
+
+msgid "{} (copie)"
+msgstr "{} (copy)"
+
+msgid "Exporter…"
+msgstr "Export…"
+
+msgid "Exporter « {} »"
+msgstr "Export “{}”"
+
+msgid "Supprimer"
+msgstr "Delete"
+
+msgid "« Défaut » est le Loadout de repli : il ne peut pas être supprimé."
+msgstr "“Défaut” is the fallback Loadout: it cannot be deleted."
+
+msgid "Règles de fenêtre"
+msgstr "Window rules"
+
+msgid "Quand la fenêtre active correspond à une règle, ce Loadout s'applique tout seul ; en la quittant, le Loadout choisi à la main revient. Une règle compare son texte à la classe de la fenêtre."
+msgstr "When the active window matches a rule, this Loadout applies by itself; when you leave it, the manually chosen Loadout comes back. A rule compares its text with the window class."
+
+msgid "Aucune règle : ce Loadout ne s'active qu'à la main."
+msgstr "No rules: this Loadout is only activated manually."
+
+msgid "Classe de fenêtre (ex. steam_app_730)"
+msgstr "Window class (e.g. steam_app_730)"
+
+msgid "Ajouter"
+msgstr "Add"
+
+msgid "Capturer la prochaine fenêtre"
+msgstr "Capture the next window"
+
+msgid "Cliquez ensuite sur la fenêtre du jeu : sa classe est ajoutée comme règle."
+msgstr "Then click the game window: its class is added as a rule."
+
+msgid "Nécessite le démon et la détection de fenêtre (KDE Plasma)."
+msgstr "Requires the daemon and window detection (KDE Plasma)."
+
+msgid "En attente : cliquez sur la fenêtre du jeu…"
+msgstr "Waiting: click the game window…"
+
+msgid "Nouveau Loadout"
+msgstr "New Loadout"
+
+msgid "Renommer « {} »"
+msgstr "Rename “{}”"
+
+msgid "Dupliquer « {} »"
+msgstr "Duplicate “{}”"
+
+msgid "Supprimer « {} » ?"
+msgstr "Delete “{}”?"
+
+msgid "Le fichier du Loadout est supprimé définitivement. Exportez-le d'abord pour le garder."
+msgstr "The Loadout file is permanently deleted. Export it first to keep it."
+
+msgid "Nom (ex. Counter-Strike 2)"
+msgstr "Name (e.g. Counter-Strike 2)"
+
+msgid "Valider"
+msgstr "OK"
+
+msgid "Dessus"
+msgstr "Top"
+
+msgid "Côté (pouce)"
+msgstr "Side (thumb)"
+
+msgid "← avant"
+msgstr "← front"
+
+msgid "{} : non remappable"
+msgstr "{}: not remappable"
+
+msgid "Cliquez sur un bouton pour le modifier."
+msgstr "Click a button to edit it."
+
+msgid "Latéral {}"
+msgstr "Side {}"
+
+msgid "Clic gauche"
+msgstr "Left click"
+
+msgid "Clic droit"
+msgstr "Right click"
+
+msgid "Clic molette"
+msgstr "Wheel click"
+
+msgid "Molette haut"
+msgstr "Wheel up"
+
+msgid "Molette bas"
+msgstr "Wheel down"
+
+msgid "DPI avant"
+msgstr "Front DPI"
+
+msgid "DPI arrière"
+msgstr "Rear DPI"
+
+msgid "Comportement d'origine"
+msgstr "Original behavior"
+
+msgid "Désactivé"
+msgstr "Disabled"
+
+msgid "Touche {}"
+msgstr "Key {}"
+
+msgid "Souris : {}"
+msgstr "Mouse: {}"
+
+msgid "Séquence de {} pas"
+msgstr "Sequence of {} steps"
+
+msgid "DPI +"
+msgstr "DPI +"
+
+msgid "DPI −"
+msgstr "DPI −"
+
+msgid "DPI en boucle"
+msgstr "DPI cycle"
+
+msgid "Sniper"
+msgstr "Sniper"
+
+msgid "Sniper {} DPI"
+msgstr "Sniper {} DPI"
+
+msgid "Loadout suivant"
+msgstr "Next Loadout"
+
+msgid "Loadout précédent"
+msgstr "Previous Loadout"
+
+msgid "Loadout « {} »"
+msgstr "Loadout “{}”"
+
+msgid "clic gauche"
+msgstr "left click"
+
+msgid "clic droit"
+msgstr "right click"
+
+msgid "clic milieu"
+msgstr "middle click"
+
+msgid "précédent"
+msgstr "back"
+
+msgid "suivant"
+msgstr "forward"
+
+msgid "molette haut"
+msgstr "wheel up"
+
+msgid "molette bas"
+msgstr "wheel down"
+
+msgid "molette gauche"
+msgstr "wheel left"
+
+msgid "molette droite"
+msgstr "wheel right"
+
+msgid "Touche clavier"
+msgstr "Keyboard key"
+
+msgid "Bouton souris"
+msgstr "Mouse button"
+
+msgid "Séquence (macro)"
+msgstr "Sequence (macro)"
+
+msgid "DPI : palier suivant"
+msgstr "DPI: next stage"
+
+msgid "DPI : palier précédent"
+msgstr "DPI: previous stage"
+
+msgid "DPI : paliers en boucle"
+msgstr "DPI: cycle stages"
+
+msgid "DPI : sniper (tant que maintenu)"
+msgstr "DPI: sniper (while held)"
+
+msgid "Activer un Loadout"
+msgstr "Activate a Loadout"
+
+msgid "Une fois par appui"
+msgstr "Once per press"
+
+msgid "En boucle tant que maintenu"
+msgstr "Loop while held"
+
+msgid "Bascule (un appui démarre, le suivant arrête)"
+msgstr "Toggle (one press starts, the next stops)"
+
+msgid "N fois par appui"
+msgstr "N times per press"
+
+msgid "Appuyer"
+msgstr "Press"
+
+msgid "Relâcher"
+msgstr "Release"
+
+msgid "Taper"
+msgstr "Tap"

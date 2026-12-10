@@ -3,43 +3,10 @@
 import { Theme } from "theme.slint";
 import { Button, Icon, Select, SelectItem, StatusDot } from "widgets.slint";
 import { Pages, PageHost, PageInfo } from "pages/registry.slint";
+import { Buttons, ButtonRow, Editor, EditorError, ErrorKind, Keyboard, KeyCap, LoadoutRow, Loadouts, NoticeKind, RuleRow, Status, StepRow } from "state.slint";
 
-export { Theme }
-
-// Nature d'une erreur signalée par Rust ; le texte est rédigé ici pour être traduit.
-export enum ErrorKind {
-    none,
-    // Le démarrage du service addrd a échoué (détail : message de systemd).
-    start-daemon,
-    // Le choix du Loadout actif a échoué (détail : message du démon ou du fichier).
-    select-loadout,
-    // Les Loadouts n'ont pas pu être lus (détail : chemin et erreur).
-    read-loadouts,
-}
-
-// État partagé avec Rust (`src/status.rs`) : rempli par le client du démon, lu par les pages.
-export global Status {
-    // Faux sans bus D-Bus de session (console SSH…) : aucun démon joignable.
-    in property <bool> bus-available: true;
-    in property <bool> daemon-running;
-    // Démarrage du démon demandé, en attente.
-    in property <bool> daemon-starting;
-    // État de la souris ; connu seulement par le démon.
-    in property <bool> mouse-connected;
-    in property <string> active-loadout-id;
-    in property <string> active-loadout-name;
-    in property <[SelectItem]> loadouts;
-    // Fenêtre active (classe) et backend de détection, vides si inconnus.
-    in property <string> window-class;
-    in property <string> window-backend;
-    in property <string> version;
-    // Dernière erreur à afficher (`none` = aucune) et son détail technique.
-    in-out property <ErrorKind> error;
-    in property <string> error-detail;
-
-    callback start-daemon();
-    callback select-loadout(id: string);
-}
+// Globals et types utilisés par Rust (exportés par le fichier principal).
+export { Buttons, ButtonRow, Editor, EditorError, ErrorKind, Keyboard, KeyCap, LoadoutRow, Loadouts, NoticeKind, RuleRow, Status, StepRow, Theme }
 
 component NavItem inherits Rectangle {
     in property <PageInfo> page;
@@ -267,9 +234,27 @@ export component AppWindow inherits Window {
                         ? @tr("Impossible de démarrer le démon ({}). Est-il installé ? Voir scripts/install-user.sh.", Status.error-detail)
                         : Status.error == ErrorKind.select-loadout
                         ? @tr("Impossible de changer de Loadout : {}", Status.error-detail)
+                        : Status.error == ErrorKind.edit
+                        ? @tr("Modification refusée : {}", Status.error-detail)
+                        : Status.error == ErrorKind.import
+                        ? @tr("Import impossible : {}", Status.error-detail)
+                        : Status.error == ErrorKind.export
+                        ? @tr("Export impossible : {}", Status.error-detail)
+                        : Status.error == ErrorKind.file-dialog
+                        ? @tr("Dialogue de fichiers indisponible : {}", Status.error-detail)
                         : @tr("Impossible de lire les Loadouts : {}", Status.error-detail);
                     action: @tr("Fermer");
                     action-clicked => { Status.error = ErrorKind.none; }
+                }
+
+                if Status.notice != NoticeKind.none: Banner {
+                    tone: Theme.success;
+                    text: Status.notice == NoticeKind.imported ? @tr("Loadout « {} » importé.", Status.notice-detail)
+                        : Status.notice == NoticeKind.imported-renamed ? @tr("Loadout importé sous le nom « {} » (ce nom était déjà pris).", Status.notice-detail)
+                        : Status.notice == NoticeKind.exported ? @tr("Loadout exporté dans {}", Status.notice-detail)
+                        : @tr("Règle ajoutée pour la fenêtre « {} ».", Status.notice-detail);
+                    action: @tr("Fermer");
+                    action-clicked => { Status.notice = NoticeKind.none; }
                 }
             }
 

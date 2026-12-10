@@ -1,0 +1,43 @@
+// Clavier visuel : chaque touche porte le libellé de sa position dans le layout actif ;
+// cliquer une touche choisit cette position (`Editor.pick-key`).
+
+import { Theme } from "../theme.slint";
+import { Editor, Keyboard } from "../state.slint";
+
+export component VisualKeyboard inherits Rectangle {
+    // Touche mise en évidence (celle de la cible actuelle).
+    in property <int> current;
+    property <length> unit: self.width / Keyboard.width-units;
+    height: self.unit * Keyboard.height-units;
+    accessible-role: groupbox;
+
+    for key in Keyboard.keys: Rectangle {
+        x: key.x * root.unit + 1px;
+        y: key.y * root.unit + 1px;
+        width: key.w * root.unit - 2px;
+        height: key.h * root.unit - 2px;
+        border-radius: Theme.radius * 0.5;
+        border-width: 1px;
+        border-color: key.code == root.current ? Theme.accent : Theme.border;
+        background: key.code == root.current ? Theme.accent
+            : area.has-hover ? Theme.border : Theme.surface-alt;
+        accessible-role: button;
+        accessible-label: key.label;
+        accessible-action-default => { area.clicked(); }
+
+        Text {
+            text: key.label;
+            color: key.code == root.current ? Theme.accent-text : Theme.text;
+            font-size: min(Theme.font-size-small, root.unit * 0.42);
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+            width: parent.width - 2px;
+        }
+
+        area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Editor.pick-key(key.code); }
+        }
+    }
+}

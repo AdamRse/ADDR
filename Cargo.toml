@@ -22,6 +22,8 @@ clap = { version = "4.6", features = ["derive"] }
 directories = "6.0"
 env_logger = { version = "0.11", default-features = false }
 evdev = { version = "0.13", default-features = false }
+# Surveillance des fichiers de la GUI (D58) : flux tokio sur le descripteur inotify.
+inotify = { version = "0.11", default-features = false, features = ["stream"] }
 hidapi = { version = "2.6", default-features = false, features = ["linux-native"] }
 libc = "0.2"
 log = "0.4"

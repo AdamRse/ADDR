@@ -170,3 +170,196 @@ export component Select inherits Rectangle {
         }
     }
 }
+
+// Champ de saisie d'une ligne.
+export component TextField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <bool> enabled: true;
+    // `number` : chiffres seulement.
+    in property <InputType> input-type: InputType.text;
+    out property <bool> has-focus: input.has-focus;
+    // Entrée pressée.
+    callback accepted(text: string);
+    // Texte modifié.
+    callback edited(text: string);
+
+    public function grab-focus() {
+        input.focus();
+    }
+
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.border;
+    background: Theme.surface-alt;
+    opacity: root.enabled ? 1 : 0.6;
+    min-height: Theme.font-size + 2 * Theme.spacing;
+    min-width: Theme.font-size * 4;
+
+    if root.text == "": Text {
+        x: Theme.spacing;
+        width: parent.width - 2 * Theme.spacing;
+        text: root.placeholder;
+        color: Theme.text-muted;
+        font-size: Theme.font-size;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    input := TextInput {
+        x: Theme.spacing;
+        width: parent.width - 2 * Theme.spacing;
+        color: Theme.text;
+        font-size: Theme.font-size;
+        selection-background-color: Theme.accent.transparentize(50%);
+        selection-foreground-color: Theme.text;
+        vertical-alignment: center;
+        single-line: true;
+        enabled: root.enabled;
+        accessible-placeholder-text: root.placeholder;
+        input-type: root.input-type;
+        accepted => { root.accepted(self.text); }
+        edited => { root.edited(self.text); }
+    }
+}
+
+// Case à cocher avec son texte.
+export component CheckBox inherits HorizontalLayout {
+    in-out property <bool> checked;
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback toggled(checked: bool);
+    spacing: Theme.spacing * 0.75;
+    alignment: start;
+    horizontal-stretch: 0;
+
+    box := Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: Theme.font-size * 1.15;
+        height: self.width;
+        border-radius: Theme.radius * 0.5;
+        border-width: 1px;
+        border-color: root.checked ? Theme.accent : Theme.border;
+        background: root.checked ? Theme.accent : Theme.surface-alt;
+        opacity: root.enabled ? 1 : 0.6;
+
+        if root.checked: Icon {
+            data: "M5 12 L10 17 L19 7";
+            color: Theme.accent-text;
+            width: parent.width;
+            height: parent.height;
+        }
+    }
+
+    Text {
+        text: root.text;
+        color: root.enabled ? Theme.text : Theme.text-muted;
+        font-size: Theme.font-size;
+        vertical-alignment: center;
+    }
+
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        accessible-role: checkbox;
+        accessible-label: root.text;
+        accessible-checkable: true;
+        accessible-checked: root.checked;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+// Bouton carré avec une icône (`label` : texte d'accessibilité).
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <color> tone: Theme.text-muted;
+    callback clicked();
+
+    width: Theme.font-size + 1.5 * Theme.spacing;
+    height: self.width;
+    border-radius: Theme.radius;
+    background: area.has-hover && root.enabled ? Theme.surface-alt : transparent;
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { area.clicked(); }
+
+    Icon {
+        data: root.icon;
+        color: area.has-hover && root.enabled ? Theme.text : root.tone;
+        width: Theme.font-size;
+        height: Theme.font-size;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Fenêtre modale : voile sur toute la surface du parent, carte centrée. Le contenu
+// (`@children`) se place sous le titre.
+export component Modal inherits Rectangle {
+    in property <string> title;
+    // Clic sur le voile.
+    callback dismissed();
+
+    background: Theme.bg.transparentize(25%);
+
+    TouchArea {
+        clicked => { root.dismissed(); }
+    }
+
+    card := Rectangle {
+        width: min(root.width - 4 * Theme.spacing, Theme.font-size * 30);
+        height: layout.preferred-height;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.surface;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: Theme.spacing * 2;
+        drop-shadow-color: Theme.bg.transparentize(40%);
+
+        // Les clics dans la carte ne ferment pas la fenêtre.
+        TouchArea { }
+
+        layout := VerticalLayout {
+            padding: Theme.spacing * 2;
+            spacing: Theme.spacing * 1.5;
+
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: Theme.font-size * 1.15;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            @children
+        }
+    }
+}
+
+// Titre de section dans une page.
+export component SectionTitle inherits Text {
+    color: Theme.text;
+    font-size: Theme.font-size * 1.1;
+    font-weight: 600;
+}
+
+// Texte secondaire sur plusieurs lignes.
+export component Hint inherits Text {
+    color: Theme.text-muted;
+    font-size: Theme.font-size-small;
+    wrap: word-wrap;
+}

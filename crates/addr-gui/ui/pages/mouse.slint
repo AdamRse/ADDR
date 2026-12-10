@@ -1,0 +1,200 @@
+// Schéma stylisé de la Scimitar RGB Elite : vue de dessus (clics, molette, DPI) et panneau
+// latéral (grille 3 × 4 des 12 boutons). Les boutons sont cliquables ; clics gauche/droit et
+// crans de molette sont grisés (non remappables, D38).
+//
+// `rows` suit l'ordre de `Button::ALL` : 0 gauche, 1 droit, 2 clic molette, 3 molette haut,
+// 4 molette bas, 5–16 latéraux 1–12, 17 DPI avant, 18 DPI arrière.
+
+import { Theme } from "../theme.slint";
+import { ButtonRow } from "../state.slint";
+import { Names } from "names.slint";
+
+// Zone cliquable d'un bouton.
+component Zone inherits Rectangle {
+    in property <ButtonRow> item;
+    in property <bool> selected;
+    in property <string> text;
+    out property <bool> hovered: area.has-hover;
+    callback clicked();
+
+    property <bool> bound: root.item.kind != "default";
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? Theme.accent : Theme.border;
+    background: !root.item.editable ? Theme.surface
+        : root.selected ? Theme.accent.transparentize(60%)
+        : area.has-hover ? Theme.border
+        : root.bound ? Theme.accent.transparentize(80%) : Theme.surface-alt;
+    opacity: root.item.editable ? 1 : 0.5;
+    accessible-role: button;
+    accessible-label: Names.button(root.item);
+    accessible-description: Names.summary(root.item.kind, root.item.detail);
+    accessible-action-default => { area.clicked(); }
+
+    Text {
+        text: root.text;
+        color: root.selected ? Theme.text : root.bound ? Theme.accent : Theme.text-muted;
+        font-size: Theme.font-size-small;
+        font-weight: root.bound ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        width: parent.width - 4px;
+    }
+
+    area := TouchArea {
+        mouse-cursor: root.item.editable ? pointer : default;
+        clicked => {
+            if root.item.editable {
+                root.clicked();
+            }
+        }
+    }
+}
+
+export component MouseSchema inherits VerticalLayout {
+    in property <[ButtonRow]> rows;
+    in property <string> selected;
+    callback clicked(id: string);
+
+    // Bouton survolé (index dans `rows`, -1 = aucun), pour la ligne d'information.
+    property <int> hovered: -1;
+    property <length> u: Theme.font-size;
+
+    // L'entrée dans une zone peut précéder la sortie de la précédente.
+    function hover(index: int, on: bool) {
+        if on {
+            root.hovered = index;
+        } else if root.hovered == index {
+            root.hovered = -1;
+        }
+    }
+    spacing: Theme.spacing * 1.5;
+    alignment: start;
+
+    HorizontalLayout {
+        spacing: Theme.spacing * 3;
+        alignment: center;
+
+        // Vue de dessus.
+        VerticalLayout {
+            spacing: Theme.spacing * 0.5;
+
+            Text {
+                text: @tr("Dessus");
+                color: Theme.text-muted;
+                font-size: Theme.font-size-small;
+                horizontal-alignment: center;
+            }
+
+            body := Rectangle {
+                width: root.u * 10;
+                height: root.u * 18;
+                border-radius: root.u * 4.5;
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.border;
+                clip: true;
+
+                // Clic gauche / droit.
+                for i in [0, 1]: Zone {
+                    item: root.rows[i];
+                    text: "";
+                    selected: root.rows[i].id == root.selected;
+                    x: i == 0 ? 0 : body.width / 2 + root.u * 0.1;
+                    y: 0;
+                    width: body.width / 2 - root.u * 0.1;
+                    height: body.height * 0.45;
+                    border-top-left-radius: i == 0 ? root.u * 4.5 : 0;
+                    border-top-right-radius: i == 1 ? root.u * 4.5 : 0;
+                    changed hovered => { root.hover(i, self.hovered); }
+                }
+
+                // Molette : cran haut, clic, cran bas ; puis DPI avant et arrière.
+                for item[k] in [
+                    { index: 3, text: "▲", top: 0.04, height: 0.06 },
+                    { index: 2, text: "●", top: 0.10, height: 0.09 },
+                    { index: 4, text: "▼", top: 0.19, height: 0.06 },
+                    { index: 17, text: "DPI+", top: 0.27, height: 0.075 },
+                    { index: 18, text: "DPI−", top: 0.355, height: 0.075 },
+                ]: Zone {
+                    item: root.rows[item.index];
+                    text: item.text;
+                    selected: root.rows[item.index].id == root.selected;
+                    width: root.u * 3.2;
+                    x: (body.width - self.width) / 2;
+                    y: body.height * item.top;
+                    height: body.height * item.height;
+                    border-radius: root.u * 0.4;
+                    clicked => { root.clicked(root.rows[item.index].id); }
+                    changed hovered => { root.hover(item.index, self.hovered); }
+                }
+
+                Text {
+                    y: body.height * 0.72;
+                    width: body.width;
+                    text: "SCIMITAR";
+                    color: Theme.border;
+                    font-size: Theme.font-size-small;
+                    letter-spacing: 2px;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+
+        // Panneau latéral.
+        VerticalLayout {
+            spacing: Theme.spacing * 0.5;
+
+            Text {
+                text: @tr("Côté (pouce)");
+                color: Theme.text-muted;
+                font-size: Theme.font-size-small;
+                horizontal-alignment: center;
+            }
+
+            Rectangle {
+                width: root.u * 13;
+                height: root.u * 18;
+                border-radius: root.u * 1.5;
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.border;
+
+                Text {
+                    x: root.u * 0.8;
+                    y: root.u * 0.5;
+                    text: @tr("← avant");
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-small;
+                }
+
+                for n in 12: Zone {
+                    item: root.rows[5 + n];
+                    text: root.rows[5 + n].label != "" ? root.rows[5 + n].label : "\{n + 1}";
+                    selected: root.rows[5 + n].id == root.selected;
+                    x: root.u * (0.8 + mod(n, 3) * 3.9);
+                    y: root.u * (2.4 + floor(n / 3) * 3.8);
+                    width: root.u * 3.5;
+                    height: root.u * 3.3;
+                    border-radius: root.u * 0.5;
+                    clicked => { root.clicked(root.rows[5 + n].id); }
+                    changed hovered => { root.hover(5 + n, self.hovered); }
+                }
+            }
+        }
+    }
+
+    // Bouton survolé (ou ouvert) et son action.
+    Text {
+        property <int> shown: root.hovered;
+        text: shown >= 0 && shown < root.rows.length
+            ? (root.rows[shown].editable
+                ? Names.button(root.rows[shown]) + " — " + Names.summary(root.rows[shown].kind, root.rows[shown].detail)
+                : @tr("{} : non remappable", Names.button(root.rows[shown])))
+            : @tr("Cliquez sur un bouton pour le modifier.");
+        color: Theme.text-muted;
+        font-size: Theme.font-size-small;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+}

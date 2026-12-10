@@ -5,6 +5,8 @@
 // L'ordre de `Pages.all` est l'ordre de la barre latérale ; la première page s'ouvre au démarrage.
 
 import { PlaceholderPage } from "placeholder.slint";
+import { LoadoutsPage } from "loadouts.slint";
+import { ButtonsPage } from "buttons.slint";
 
 // Description d'une page pour la navigation.
 export struct PageInfo {
@@ -31,14 +33,8 @@ export global Pages {
 export component PageHost inherits Rectangle {
     in property <string> current;
 
-    if root.current == "loadouts": PlaceholderPage {
-        title: @tr("Loadouts");
-        description: @tr("Création, import, export et règles de fenêtre de vos Loadouts : bientôt ici. En attendant, utilisez la commande « addr loadout ».");
-    }
-    if root.current == "buttons": PlaceholderPage {
-        title: @tr("Boutons");
-        description: @tr("Schéma de la souris et éditeur de bindings : bientôt ici. En attendant, utilisez la commande « addr bind ».");
-    }
+    if root.current == "loadouts": LoadoutsPage { }
+    if root.current == "buttons": ButtonsPage { }
     if root.current == "rgb": PlaceholderPage {
         title: @tr("RGB");
         description: @tr("Couleurs et effets lumineux de la souris : bientôt ici.");
