@@ -26,20 +26,20 @@ pub enum StoreError {
     #[error("dossier de configuration introuvable ($HOME ou $XDG_CONFIG_HOME)")]
     NoConfigDir,
     /// Erreur d'entrée/sortie sur un fichier.
-    #[error("{}: {source}", path.display())]
+    #[error("{} : {error}", path.display())]
     Io {
         /// Fichier concerné.
         path: PathBuf,
-        /// Erreur système.
-        source: io::Error,
+        /// Erreur système (incluse dans le message, pas en `source`, pour ne pas l'afficher deux fois).
+        error: io::Error,
     },
     /// Fichier illisible ou invalide.
-    #[error("{origin} : {source}")]
+    #[error("{origin} : {error}")]
     Format {
         /// Fichier ou source (« import »).
         origin: String,
-        /// Détail.
-        source: FormatError,
+        /// Détail (inclus dans le message).
+        error: FormatError,
     },
     /// Loadout absent.
     #[error("Loadout « {0} » introuvable")]
@@ -111,7 +111,7 @@ impl Store {
     pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
         let store = Self { root: root.into() };
         let dir = store.loadouts_dir();
-        fs::create_dir_all(&dir).map_err(|source| StoreError::Io { path: dir, source })?;
+        fs::create_dir_all(&dir).map_err(|error| StoreError::Io { path: dir, error })?;
         let default = LoadoutId::default_id();
         if !store.exists(&default) {
             store.write(&default, &Loadout::new(DEFAULT_NAME))?;
@@ -174,9 +174,9 @@ impl Store {
             return Err(StoreError::NotFound(id.clone()));
         }
         let text = read_limited(&path)?;
-        format::parse(&text).map_err(|source| StoreError::Format {
+        format::parse(&text).map_err(|error| StoreError::Format {
             origin: path.display().to_string(),
-            source,
+            error,
         })
     }
 
@@ -230,7 +230,7 @@ impl Store {
         if !path.is_file() {
             return Err(StoreError::NotFound(id.clone()));
         }
-        fs::remove_file(&path).map_err(|source| StoreError::Io { path, source })?;
+        fs::remove_file(&path).map_err(|error| StoreError::Io { path, error })?;
         if self.read_config()?.active_loadout.as_ref() == Some(id) {
             self.set_active(&LoadoutId::default_id())?;
         }
@@ -240,9 +240,9 @@ impl Store {
     /// Contenu d'export : fichier TOML autonome et canonique.
     pub fn export(&self, id: &LoadoutId) -> Result<String> {
         let loadout = self.load(id)?;
-        format::to_toml(&loadout).map_err(|source| StoreError::Format {
+        format::to_toml(&loadout).map_err(|error| StoreError::Format {
             origin: id.to_string(),
-            source,
+            error,
         })
     }
 
@@ -250,9 +250,9 @@ impl Store {
     pub fn import_file(&self, path: &Path, opts: &ImportOptions) -> Result<Imported> {
         let text = read_limited(path)?;
         self.import_str(&text, opts).map_err(|e| match e {
-            StoreError::Format { source, .. } => StoreError::Format {
+            StoreError::Format { error, .. } => StoreError::Format {
                 origin: path.display().to_string(),
-                source,
+                error,
             },
             other => other,
         })
@@ -261,9 +261,9 @@ impl Store {
     /// Importe un Loadout. Fichier invalide : refusé sans rien écrire.
     /// Conflit de nom : « Nom (2) » (ou écrasement si `opts.replace`).
     pub fn import_str(&self, text: &str, opts: &ImportOptions) -> Result<Imported> {
-        let mut loadout = format::parse(text).map_err(|source| StoreError::Format {
+        let mut loadout = format::parse(text).map_err(|error| StoreError::Format {
             origin: "import".to_owned(),
-            source,
+            error,
         })?;
         if let Some(name) = &opts.name {
             loadout.name = name.clone();
@@ -311,7 +311,7 @@ impl Store {
         config.active_loadout = Some(id.clone());
         let text = toml::to_string(&config).map_err(|e| StoreError::Format {
             origin: "config.toml".to_owned(),
-            source: FormatError::Toml(e.to_string()),
+            error: FormatError::Toml(e.to_string()),
         })?;
         write_atomic(&self.root.join("config.toml"), &text)
     }
@@ -325,7 +325,7 @@ impl Store {
         let text = read_limited(&path)?;
         toml::from_str(&text).map_err(|e| StoreError::Format {
             origin: path.display().to_string(),
-            source: FormatError::Toml(e.to_string()),
+            error: FormatError::Toml(e.to_string()),
         })
     }
 
@@ -369,9 +369,9 @@ impl Store {
     }
 
     fn write(&self, id: &LoadoutId, loadout: &Loadout) -> Result<()> {
-        let text = format::to_toml(loadout).map_err(|source| StoreError::Format {
+        let text = format::to_toml(loadout).map_err(|error| StoreError::Format {
             origin: id.to_string(),
-            source,
+            error,
         })?;
         write_atomic(&self.path_of(id), &text)
     }
@@ -379,9 +379,9 @@ impl Store {
     /// Noms (sans `.toml`) des fichiers du dossier, fichiers cachés/temporaires exclus.
     fn file_stems(&self) -> Result<Vec<String>> {
         let dir = self.loadouts_dir();
-        let io_err = |source| StoreError::Io {
+        let io_err = |error| StoreError::Io {
             path: dir.clone(),
-            source,
+            error,
         };
         let mut stems = Vec::new();
         for entry in fs::read_dir(&dir).map_err(io_err)? {
@@ -400,9 +400,9 @@ impl Store {
 
 /// Lit un fichier texte en refusant ceux de plus de [`MAX_FILE_SIZE`] octets.
 fn read_limited(path: &Path) -> Result<String> {
-    let io_err = |source| StoreError::Io {
+    let io_err = |error| StoreError::Io {
         path: path.to_owned(),
-        source,
+        error,
     };
     let mut text = String::new();
     fs::File::open(path)
@@ -413,7 +413,7 @@ fn read_limited(path: &Path) -> Result<String> {
     if text.len() as u64 > MAX_FILE_SIZE {
         return Err(StoreError::Format {
             origin: path.display().to_string(),
-            source: FormatError::TooLarge,
+            error: FormatError::TooLarge,
         });
     }
     Ok(text)
@@ -426,13 +426,13 @@ fn write_atomic(path: &Path, text: &str) -> Result<()> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let tmp = path.with_file_name(format!(".{file_name}.tmp"));
-    fs::write(&tmp, text).map_err(|source| StoreError::Io {
+    fs::write(&tmp, text).map_err(|error| StoreError::Io {
         path: tmp.clone(),
-        source,
+        error,
     })?;
-    fs::rename(&tmp, path).map_err(|source| StoreError::Io {
+    fs::rename(&tmp, path).map_err(|error| StoreError::Io {
         path: path.to_owned(),
-        source,
+        error,
     })
 }
 

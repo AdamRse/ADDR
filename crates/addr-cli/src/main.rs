@@ -1,5 +1,6 @@
 //! Interface en ligne de commande ADDR.
 
+mod loadout;
 mod probe;
 
 use clap::{Parser, Subcommand};
@@ -16,11 +17,15 @@ struct Cli {
 enum Command {
     /// Détecte la souris et affiche ses informations (lecture seule).
     Probe(probe::Args),
+    /// Gère les Loadouts (un par jeu) : list, new, show, rename, use, export, import, rm.
+    #[command(subcommand)]
+    Loadout(loadout::Command),
 }
 
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Command::Probe(args) => probe::run(&args),
+        Command::Loadout(cmd) => loadout::run(cmd),
     }
 }
