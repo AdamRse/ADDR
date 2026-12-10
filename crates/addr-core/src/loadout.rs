@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::action::{Action, SequenceMode, StepInput, StepKind};
 use crate::button::Button;
+use crate::dpi::{DpiSettings, dpi_in_range, dpi_range_error};
 use crate::validate::{Limits, ValidationError};
 
 /// Configuration complète pour un jeu (1 jeu = 1 Loadout).
@@ -23,6 +24,9 @@ pub struct Loadout {
     /// Bouton physique → binding. Un bouton absent garde son comportement d'origine.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub bindings: BTreeMap<Button, Binding>,
+    /// Réglages DPI et capteur ; absent = ceux de la souris.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dpi: Option<DpiSettings>,
 }
 
 /// Bouton physique → Action, avec un label.
@@ -80,6 +84,10 @@ impl Loadout {
                 |reason| ValidationError::Label { button, reason },
             );
             check_action(button, &binding.action, &mut errors);
+        }
+
+        if let Some(dpi) = &self.dpi {
+            errors.extend(dpi.problems().into_iter().map(ValidationError::Dpi));
         }
 
         if errors.is_empty() {
@@ -140,15 +148,8 @@ fn check_action(button: Button, action: &Action, errors: &mut Vec<ValidationErro
                 errors.push(invalid(r))
             });
         }
-        Action::DpiShift { dpi: Some(d) }
-            if !(Limits::DPI_MIN..=Limits::DPI_MAX).contains(d) || d % Limits::DPI_STEP != 0 =>
-        {
-            errors.push(invalid(format!(
-                "DPI {d} hors de {}..={} par pas de {}",
-                Limits::DPI_MIN,
-                Limits::DPI_MAX,
-                Limits::DPI_STEP
-            )));
+        Action::DpiShift { dpi: Some(d) } if !dpi_in_range(*d) => {
+            errors.push(invalid(dpi_range_error(*d)));
         }
         _ => {}
     }
@@ -333,6 +334,34 @@ mod tests {
                 .validate()
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn dpi_section_round_trips_and_is_validated() {
+        let text = r##"
+name = "CS2"
+[dpi]
+stages = [{ dpi = 800, color = "#ff0000" }, { dpi = 1600, dpi_y = 3200 }]
+start_stage = 2
+sniper = 400
+lift = 2
+angle_snap = false
+"##;
+        let l: Loadout = toml::from_str(text).unwrap();
+        let dpi = l.dpi.as_ref().unwrap();
+        assert_eq!(dpi.stages[1].y(), 3200);
+        assert_eq!(l.validate(), Ok(()));
+        let back: Loadout = toml::from_str(&toml::to_string(&l).unwrap()).unwrap();
+        assert_eq!(back, l);
+        // Sans section : rien n'est écrit.
+        assert!(!toml::to_string(&Loadout::new("x")).unwrap().contains("dpi"));
+        let mut bad = l;
+        bad.dpi.as_mut().unwrap().lift = Some(9);
+        assert!(matches!(
+            bad.validate().unwrap_err()[..],
+            [ValidationError::Dpi(_)]
+        ));
+        assert!(toml::from_str::<Loadout>("name = \"x\"\n[dpi]\nfoo = 1\n").is_err());
     }
 
     #[test]
