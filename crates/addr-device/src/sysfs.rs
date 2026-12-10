@@ -137,6 +137,19 @@ impl DetectedDevice {
     pub fn event_nodes(&self) -> impl Iterator<Item = &EventNode> {
         self.hidraw.iter().flat_map(|n| n.event_nodes.iter())
     }
+
+    /// Nœud evdev « … Keyboard » : celui des boutons latéraux (`KEY_1`…`KEY_EQUAL`),
+    /// distinct du pointeur, que le remap logiciel pourra grab.
+    pub fn keyboard_node(&self) -> Option<&EventNode> {
+        self.event_nodes().find(|e| e.name.ends_with("Keyboard"))
+    }
+}
+
+impl EventNode {
+    /// Nom noyau du nœud (`event28`), utilisé par udev.
+    pub fn sysname(&self) -> Option<&str> {
+        self.dev_path.file_name().and_then(|f| f.to_str())
+    }
 }
 
 /// Cherche les souris `vendor_id:product_id` sous `root` (normalement `/sys`).
@@ -353,6 +366,9 @@ mod tests {
                 PathBuf::from("/dev/input/event28")
             ]
         );
+        let kbd = d.keyboard_node().unwrap();
+        assert_eq!(kbd.dev_path, PathBuf::from("/dev/input/event28"));
+        assert_eq!(kbd.sysname(), Some("event28"));
         assert!(find(&root, 0x1b1c, 0x0000).unwrap().is_empty());
         fs::remove_dir_all(root).unwrap();
     }
