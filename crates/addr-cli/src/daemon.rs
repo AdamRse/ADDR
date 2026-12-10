@@ -50,6 +50,14 @@ pub fn run(cmd: Command) -> anyhow::Result<()> {
                     "absente"
                 };
                 println!("Souris        : {mouse}");
+                let backend = proxy.window_backend().await?;
+                if backend.is_empty() {
+                    println!("Fenêtres      : détection indisponible");
+                } else {
+                    let (class, _) = proxy.active_window().await?;
+                    let class = if class.is_empty() { "(bureau)" } else { &class };
+                    println!("Fenêtres      : {backend}, fenêtre active {class}");
+                }
                 let stats = Stats::read(pid)?;
                 println!("Mémoire (RSS) : {:.1} Mo", stats.rss_kib as f64 / 1024.0);
                 println!("Threads       : {}", stats.threads);

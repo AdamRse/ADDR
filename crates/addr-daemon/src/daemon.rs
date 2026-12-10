@@ -1,8 +1,18 @@
-//! État du démon : Loadout actif, souris branchée, application.
+//! État du démon : Loadout actif, souris branchée, fenêtre active, application.
 //!
 //! Aucune I/O asynchrone ici : les événements (udev, D-Bus, signaux) appellent ces méthodes.
+//!
+//! Deux Loadouts sont suivis :
+//! - le Loadout **de base**, choisi à la main (`config.toml`), qui revient quand on quitte
+//!   la fenêtre d'un jeu ;
+//! - le Loadout **actif**, appliqué à la souris : celui de la fenêtre active si une règle
+//!   la reconnaît, sinon celui de base. Il n'est jamais écrit sur disque (aucune écriture
+//!   à chaque changement de fenêtre).
+//!
+//! Un choix manuel pendant qu'une règle s'applique (bouton `loadout_next`…) est temporaire :
+//! il dure jusqu'au prochain changement de fenêtre.
 
-use addr_core::{LoadoutId, Store, StoreError};
+use addr_core::{LoadoutId, Store, StoreError, WindowInfo, WindowRules};
 use addr_device::sysfs::DetectedDevice;
 
 use crate::apply::Applier;
@@ -26,7 +36,16 @@ pub enum DaemonError {
 /// Cœur du démon.
 pub struct Daemon {
     store: Store,
+    /// Choisi à la main, enregistré dans `config.toml`.
+    base: LoadoutId,
+    /// Appliqué à la souris.
     active: LoadoutId,
+    /// Dernière fenêtre active signalée.
+    window: WindowInfo,
+    /// Vrai si une règle reconnaît la fenêtre active.
+    window_matched: bool,
+    /// Règles de tous les Loadouts, relues au chargement et à chaque `reload`.
+    rules: WindowRules,
     presence: Presence,
     device: Option<DetectedDevice>,
     attached: bool,
@@ -36,10 +55,15 @@ pub struct Daemon {
 impl Daemon {
     /// Crée le démon sur ce stockage. Le Loadout actif est lu dans `config.toml`.
     pub fn new(store: Store, applier: Box<dyn Applier>) -> Result<Self, DaemonError> {
-        let active = store.active()?;
+        let base = store.active()?;
+        let rules = store.window_rules()?;
         Ok(Self {
             store,
-            active,
+            active: base.clone(),
+            base,
+            window: WindowInfo::default(),
+            window_matched: false,
+            rules,
             presence: Presence::default(),
             device: None,
             attached: false,
@@ -50,6 +74,11 @@ impl Daemon {
     /// Identifiant du Loadout actif.
     pub fn active(&self) -> &LoadoutId {
         &self.active
+    }
+
+    /// Dernière fenêtre active signalée (vide si inconnue).
+    pub fn window(&self) -> &WindowInfo {
+        &self.window
     }
 
     /// Vrai si la souris est branchée et prête.
@@ -82,7 +111,8 @@ impl Daemon {
         transition != Transition::Replaced
     }
 
-    /// Choisit, enregistre et applique le Loadout actif.
+    /// Choix manuel du Loadout : enregistré comme Loadout de base et appliqué. Si une règle
+    /// de fenêtre s'applique, le choix est seulement temporaire (jusqu'au changement de fenêtre).
     pub fn set_active(&mut self, id: &str) -> Result<(), DaemonError> {
         let id: LoadoutId = id
             .parse()
@@ -94,15 +124,47 @@ impl Daemon {
         }
         // Valide le fichier avant de l'enregistrer comme actif.
         self.store.load(&id)?;
-        self.store.set_active(&id)?;
+        if self.window_matched {
+            log::info!("Loadout {id} jusqu'au prochain changement de fenêtre");
+        } else {
+            self.store.set_active(&id)?;
+            self.base = id.clone();
+        }
         self.active = id;
         self.apply_active()
     }
 
-    /// Relit la configuration et réapplique le Loadout actif.
-    pub fn reload(&mut self) -> Result<(), DaemonError> {
-        self.active = self.store.active()?;
+    /// Nouvelle fenêtre active : applique le Loadout dont une règle la reconnaît, sinon
+    /// celui de base. Rien n'est fait si la fenêtre ou le Loadout ne change pas.
+    pub fn on_window(&mut self, window: WindowInfo) -> Result<(), DaemonError> {
+        if window == self.window {
+            return Ok(());
+        }
+        log::debug!("fenêtre active : {} / {}", window.class, window.name);
+        self.window = window;
+        let target = self.target();
+        if target == self.active {
+            return Ok(());
+        }
+        log::info!("Loadout {target} (fenêtre {})", self.window.class);
+        self.active = target;
         self.apply_active()
+    }
+
+    /// Relit les fichiers (Loadout de base, règles) et réapplique le Loadout voulu.
+    /// Un choix temporaire est abandonné.
+    pub fn reload(&mut self) -> Result<(), DaemonError> {
+        self.base = self.store.active()?;
+        self.rules = self.store.window_rules()?;
+        self.active = self.target();
+        self.apply_active()
+    }
+
+    /// Loadout voulu pour la fenêtre active (met à jour `window_matched`).
+    fn target(&mut self) -> LoadoutId {
+        let matched = self.rules.resolve(&self.window).cloned();
+        self.window_matched = matched.is_some();
+        matched.unwrap_or_else(|| self.base.clone())
     }
 
     /// Exécute une requête émise par un bouton : changement de Loadout (traité ici) ou
@@ -382,6 +444,102 @@ mod tests {
                 "apply default"
             ]
         );
+    }
+
+    fn win(class: &str) -> WindowInfo {
+        WindowInfo {
+            class: class.into(),
+            name: String::new(),
+        }
+    }
+
+    /// Ajoute la règle `class` (exacte) au Loadout `id`.
+    fn add_rule(dir: &TempDir, id: &str, class: &str) {
+        let store = Store::open(&dir.0).unwrap();
+        let id: LoadoutId = id.parse().unwrap();
+        let mut l = store.load(&id).unwrap();
+        l.window_classes.push(addr_core::WindowRule::exact(class));
+        store.save(&id, &l).unwrap();
+    }
+
+    #[test]
+    fn window_rules_switch_and_fall_back_to_the_base() {
+        let (dir, mut d, rec) = daemon("window");
+        Store::open(&dir.0).unwrap().create("Bureau").unwrap();
+        add_rule(&dir, "counter-strike-2", "cs2");
+        d.reload().unwrap();
+        d.set_active("bureau").unwrap();
+        d.on_scan(Some(mouse("001:004")));
+        rec.take();
+
+        d.on_window(win("cs2")).unwrap();
+        assert_eq!(d.active().as_str(), "counter-strike-2");
+        // Même fenêtre ou fenêtre sans règle mais même Loadout : rien n'est réappliqué.
+        d.on_window(win("cs2")).unwrap();
+        assert_eq!(rec.take(), ["apply counter-strike-2"]);
+
+        // On quitte le jeu : retour au Loadout choisi à la main, jamais écrit par les règles.
+        d.on_window(win("firefox")).unwrap();
+        d.on_window(win("konsole")).unwrap();
+        assert_eq!(d.active().as_str(), "bureau");
+        assert_eq!(rec.take(), ["apply bureau"]);
+        let store = Store::open(&dir.0).unwrap();
+        assert_eq!(store.active().unwrap().as_str(), "bureau");
+
+        // Bureau vide (aucune fenêtre) : Loadout de base.
+        d.on_window(win("cs2")).unwrap();
+        d.on_window(WindowInfo::default()).unwrap();
+        assert_eq!(rec.take(), ["apply counter-strike-2", "apply bureau"]);
+    }
+
+    #[test]
+    fn manual_choice_in_a_matched_window_is_temporary() {
+        let (dir, mut d, rec) = daemon("override");
+        add_rule(&dir, "counter-strike-2", "cs2");
+        d.reload().unwrap();
+        d.on_scan(Some(mouse("001:004")));
+        d.on_window(win("cs2")).unwrap();
+        rec.take();
+
+        // Bouton « Loadout suivant » en jeu : appliqué, mais pas enregistré.
+        d.handle_request(&Request::LoadoutNext).unwrap();
+        assert_eq!(d.active().as_str(), "default");
+        let store = Store::open(&dir.0).unwrap();
+        assert_eq!(store.active().unwrap().as_str(), "default");
+        d.handle_request(&Request::LoadoutPrev).unwrap();
+        assert_eq!(d.active().as_str(), "counter-strike-2");
+        assert_eq!(store.active().unwrap().as_str(), "default");
+        // Choix manuel hors jeu : devient le Loadout de base.
+        d.on_window(win("firefox")).unwrap();
+        d.set_active("counter-strike-2").unwrap();
+        assert_eq!(store.active().unwrap().as_str(), "counter-strike-2");
+        assert_eq!(
+            rec.take(),
+            [
+                "apply default",
+                "apply counter-strike-2",
+                "apply default",
+                "apply counter-strike-2"
+            ]
+        );
+    }
+
+    #[test]
+    fn reload_picks_up_new_rules_for_the_current_window() {
+        let (dir, mut d, rec) = daemon("rules-reload");
+        d.on_scan(Some(mouse("001:004")));
+        d.on_window(win("steam_app_730")).unwrap();
+        assert_eq!(d.active().as_str(), "default");
+        rec.take();
+        add_rule(&dir, "counter-strike-2", "STEAM_APP_730");
+        d.reload().unwrap();
+        assert_eq!(d.active().as_str(), "counter-strike-2");
+        assert_eq!(rec.take(), ["apply counter-strike-2"]);
+        // Souris absente : la fenêtre change quand même le Loadout actif.
+        d.on_scan(None);
+        d.on_window(win("firefox")).unwrap();
+        assert_eq!(d.active().as_str(), "default");
+        assert_eq!(rec.take(), ["detach"]);
     }
 
     #[test]

@@ -2,9 +2,11 @@
 //!
 //! Le démon publie un objet sur le bus de **session** :
 //! - service [`BUS_NAME`], objet [`OBJECT_PATH`], interface [`INTERFACE`] ;
-//! - propriétés `ActiveLoadout` (identifiant), `MouseConnected`, `Version`
-//!   (le signal standard `PropertiesChanged` annonce chaque changement) ;
-//! - méthodes `SetActiveLoadout(id)` et `Reload()`.
+//! - propriétés `ActiveLoadout` (identifiant), `ActiveWindow` (classe, nom), `WindowBackend`,
+//!   `MouseConnected`, `Version` (le signal standard `PropertiesChanged` annonce chaque
+//!   changement) ;
+//! - méthodes `SetActiveLoadout(id)`, `Reload()` et `WindowActivated(classe, nom)` (appelée
+//!   par le script KWin).
 //!
 //! Les clients utilisent [`AddrProxy`] via [`connect`], qui renvoie `None` si le démon
 //! ne tourne pas : ils travaillent alors directement sur les fichiers (`addr_core::Store`).
@@ -34,9 +36,20 @@ pub trait Addr {
     /// Relit les fichiers (Loadouts, configuration) et réapplique le Loadout actif.
     fn reload(&self) -> zbus::Result<()>;
 
-    /// Identifiant du Loadout actif.
+    /// Signale la fenêtre active (classe, nom de ressource ; vides = aucune fenêtre).
+    fn window_activated(&self, class: &str, name: &str) -> zbus::Result<()>;
+
+    /// Identifiant du Loadout actif (celui de la fenêtre active, sinon celui choisi à la main).
     #[zbus(property)]
     fn active_loadout(&self) -> zbus::Result<String>;
+
+    /// Fenêtre active (classe, nom de ressource), vides si inconnue.
+    #[zbus(property)]
+    fn active_window(&self) -> zbus::Result<(String, String)>;
+
+    /// Backend de détection de fenêtre (`kwin`), vide si aucun.
+    #[zbus(property)]
+    fn window_backend(&self) -> zbus::Result<String>;
 
     /// Vrai quand la souris est branchée et prête.
     #[zbus(property)]

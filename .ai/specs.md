@@ -41,17 +41,19 @@
 - Zones à confirmer (logo, molette, côté, DPI…). Effets : statique, respiration, spectre, éteint, extensibles.
 
 ## Détection de fenêtre (très important)
-- Chaque Loadout porte une liste de règles `window_class` (ex. `steam_app_1234`, `cs2`). Quand la fenêtre active correspond, le Loadout est appliqué, puis le précédent ou « Défaut » revient quand on la quitte (option).
-- Sous Wayland, seul le compositeur connaît la fenêtre active. Backend KDE : script KWin qui appelle `addrd` en D-Bus sur `windowActivated`. C'est un événement, pas du polling. Backends futurs : X11, Hyprland, Sway, GNOME.
+- Chaque Loadout porte une liste de règles `window_classes` (D49) : texte comparé à la classe de la fenêtre (`resourceClass` ou `resourceName`), `match = "exact"` (défaut) ou `"contains"`, `case_sensitive` (faux par défaut). Quand la fenêtre active correspond, le Loadout est appliqué ; en la quittant (autre fenêtre sans règle, bureau vide), le Loadout choisi à la main revient (D51). Une règle exacte l'emporte sur « contient », puis l'ordre des identifiants.
+- Un choix manuel pendant qu'une règle s'applique est temporaire : il dure jusqu'au changement de fenêtre. Hors règle, il devient le Loadout de base (enregistré).
+- Sous Wayland, seul le compositeur connaît la fenêtre active. Backend KDE : script KWin chargé par `addrd` (D50), qui appelle `WindowActivated` sur `windowActivated`. C'est un événement, pas du polling. Panneaux, menus et notifications sont ignorés. Backends futurs (trait `WindowWatcher`) : X11, Hyprland, Sway, GNOME.
+- CLI : `addr window [current [--next]|watch|list|add|rm]` (`add [CLASSE] [--next] [--contains] [--case-sensitive] [--loadout ID]`).
 - Changer de Loadout = recharger le moteur logiciel en mémoire (instantané). Les écritures en mémoire interne ne se font qu'au changement de Loadout, pas à chaque frappe, et seulement si les données diffèrent, pour limiter l'usure.
 
 ## Loadouts
 - CRUD, duplication, renommage, Loadout actif. Nom unique (insensible à la casse), 64 caractères max. « Défaut » toujours présent, non supprimable.
-- Fichier (v1) :
+- Fichier (v2 ; v1 lu sans changement) :
   ```toml
-  schema_version = 1
+  schema_version = 2
   name = "Counter-Strike 2"
-  window_classes = ["cs2"]
+  window_classes = ["cs2", { class = "steam_app_730", match = "contains", case_sensitive = true }]   # chaîne = exact, casse ignorée
   [bindings.side_1]
   label = "Grenade"
   action = { type = "key", key = "KEY_G", modifiers = ["ctrl"] }   # ctrl shift alt alt_gr super

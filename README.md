@@ -111,9 +111,25 @@ addr polling set 500             # 125, 250, 500 ou 1000 Hz
 addr polling unset               # ne plus imposer de fréquence
 ```
 
+### Loadout selon la fenêtre active (KDE Plasma)
+Un Loadout s'applique tout seul quand la fenêtre d'un jeu prend le focus. Quand vous la quittez, le Loadout choisi à la main (`addr loadout use`, souvent « Défaut ») revient. Rien à installer : le démon charge un petit script dans KWin à son démarrage et le retire à son arrêt. Il ne réagit qu'aux changements de focus, sans polling.
+
+Une règle compare un texte à la **classe** de la fenêtre (Proton : `steam_app_730`, natif : `cs2`), en nom exact par défaut ou en « contient » avec `--contains`. Les majuscules sont ignorées, sauf avec `--case-sensitive`. Si deux Loadouts reconnaissent la même fenêtre, une règle exacte l'emporte sur une règle « contient ».
+```sh
+addr window                       # fenêtre active (classe) et Loadout correspondant
+addr window current --next        # attend la prochaine fenêtre : lancer puis cliquer sur le jeu
+addr window add --next --loadout counter-strike-2   # ajoute la classe du jeu sur lequel on clique
+addr window add cs2 --loadout counter-strike-2      # règle exacte (Loadout actif sans --loadout)
+addr window add steam_app_ --contains --loadout jeux   # tous les jeux Steam/Proton
+addr window list                  # règles de tous les Loadouts
+addr window rm cs2 --loadout counter-strike-2
+addr window watch                 # affiche chaque changement de fenêtre (Ctrl+C)
+```
+Changer de Loadout (bouton `loadout next`…) pendant un jeu reconnu ne dure que jusqu'au prochain changement de fenêtre.
+
 ### Démon
 ```sh
-addr daemon status               # Loadout actif, souris, mémoire, threads, temps CPU
+addr daemon status               # Loadout actif, souris, fenêtre active, mémoire, threads, temps CPU
 addr daemon status --sample 30   # mesure en plus l'usage CPU pendant 30 s
 addr daemon reload               # relit les fichiers et réapplique le Loadout actif
 ```
@@ -219,11 +235,29 @@ Souris branchée, ckb-next arrêté, `scripts/install-user.sh` relancé.
 5. Sniper du Loadout : `addr dpi sniper 200 && addr bind side_1 dpi shift`. Latéral 1 maintenu = pointeur très lent ; relâché = retour au palier d'avant.
 6. `addr loadout use default` : l'indicateur et les DPI redeviennent ceux d'origine (`addr dpi` affiche les valeurs du point 1). `addr loadout use test` : réglages du Loadout de retour.
 7. Avec le Loadout « Test » actif, `systemctl --user stop addrd` : la souris reprend ses réglages d'origine. `systemctl --user start addrd` : ceux du Loadout reviennent. Débranchez/rebranchez : idem.
-8. Polling : `addr polling set 500` (pointeur figé ~1 s), puis `addr polling` affiche « Souris : 500 Hz ». Débranchez/rebranchez la souris : toujours 500 Hz (et dites-moi si c'est encore le cas après un redémarrage du PC sans démon : ça indique si la souris l'enregistre). `addr polling set 1000` pour revenir.
+8. Polling : `addr polling set 500` (pointeur figé ~1 s), puis `addr polling` affiche « Souris : 500 Hz ». Débranchez/rebranchez la souris : toujours 500 Hz (la souris l'enregistre : il tient aussi après un redémarrage du PC). `addr polling set 1000` pour revenir.
 9. `addr dpi stages 125` et `addr dpi lift 9` sont refusés avec un message clair.
 10. `addr daemon status --sample 30` sans toucher la souris : RSS < 5 Mo, 1 thread, 0.00 %.
 11. `cargo test --workspace -- --ignored` (souris branchée) : 5 tests matériels OK (ils écrivent puis restaurent des valeurs actives).
 12. Nettoyage : `addr loadout use default && addr loadout rm test`.
+
+### Étape 7 — Détection de fenêtre
+KDE Plasma, souris branchée, `scripts/install-user.sh` relancé.
+1. `journalctl --user -u addrd -n 10` affiche « détection de fenêtre : kwin ». `addr daemon status` affiche « Fenêtres : kwin, fenêtre active … ».
+2. `addr window` affiche la classe de votre terminal (ex. `org.kde.konsole`) et « Règle : aucune ».
+3. Loadout de test lié à Kate :
+   ```sh
+   addr loadout new "Test" && addr bind side_1 key a --loadout test
+   addr window add --next --loadout test      # puis cliquez sur une fenêtre Kate
+   ```
+   La règle ajoutée est `org.kde.kate`.
+4. `journalctl --user -u addrd -f` dans le terminal, puis cliquez sur Kate : « Loadout test (fenêtre org.kde.kate) », et le latéral 1 tape « a ». Revenez au terminal : « Défaut » est réappliqué, le latéral 1 tape de nouveau « 1 » (ou « & » en AZERTY). Faites plusieurs allers-retours : un seul message à chaque fois, sans délai perceptible.
+5. `addr window watch`, puis passez d'une fenêtre à l'autre (Alt+Tab, bureau vide, menu des applications) : chaque fenêtre s'affiche avec son Loadout. Le bureau vide affiche `(bureau)` ; ouvrir le menu ou cliquer sur le panneau ne change rien. Ctrl+C.
+6. Choix temporaire : `addr bind side_2 loadout next --loadout test`. Dans Kate, le latéral 2 passe au Loadout suivant. Revenez au terminal puis à Kate : le Loadout « Test » revient. `addr loadout list` garde l'étoile sur « Défaut ».
+7. Règle « contient » : `addr window rm org.kde.kate --loadout test && addr window add KATE --contains --loadout test` : Kate active toujours « Test ». Avec `--case-sensitive` en plus (`rm` puis `add`), elle ne le fait plus.
+8. `systemctl --user stop addrd` : `qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.isScriptLoaded addr-window` répond `false`. `systemctl --user start addrd` : `true`.
+9. `addr daemon status --sample 30` sans toucher à rien : RSS < 5 Mo, 1 thread, 0.00 %.
+10. Nettoyage : `addr loadout rm test`.
 
 ## Désinstallation
 ```sh

@@ -1,6 +1,6 @@
 //! Loadout (configuration complète pour un jeu) et ses bindings.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -8,6 +8,7 @@ use crate::action::{Action, SequenceMode, StepInput, StepKind};
 use crate::button::Button;
 use crate::dpi::{DpiSettings, dpi_in_range, dpi_range_error};
 use crate::validate::{Limits, ValidationError};
+use crate::window::WindowRule;
 
 /// Configuration complète pour un jeu (1 jeu = 1 Loadout).
 ///
@@ -18,9 +19,9 @@ use crate::validate::{Limits, ValidationError};
 pub struct Loadout {
     /// Nom affiché (« Counter-Strike 2 »).
     pub name: String,
-    /// Classes de fenêtre qui activent ce Loadout (`steam_app_730`, `cs2`…).
+    /// Règles de fenêtre qui activent ce Loadout (`steam_app_730`, `cs2`…).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub window_classes: Vec<String>,
+    pub window_classes: Vec<WindowRule>,
     /// Bouton physique → binding. Un bouton absent garde son comportement d'origine.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub bindings: BTreeMap<Button, Binding>,
@@ -59,15 +60,16 @@ impl Loadout {
         if self.window_classes.len() > Limits::WINDOW_CLASSES_MAX {
             errors.push(ValidationError::TooManyWindowClasses);
         }
-        let mut seen = BTreeSet::new();
-        for class in &self.window_classes {
+        let mut seen = HashSet::new();
+        for rule in &self.window_classes {
+            let class = &rule.class;
             if class.trim().is_empty()
                 || class.len() > Limits::WINDOW_CLASS_MAX
                 || class.chars().any(char::is_control)
             {
                 errors.push(ValidationError::WindowClass(class.clone()));
-            } else if !seen.insert(class.as_str()) {
-                errors.push(ValidationError::DuplicateWindowClass(class.clone()));
+            } else if !seen.insert(rule) {
+                errors.push(ValidationError::DuplicateWindowClass(rule.to_string()));
             }
         }
 
@@ -254,8 +256,21 @@ mod tests {
     #[test]
     fn window_class_rules() {
         let mut l = Loadout::new("x");
-        l.window_classes = vec!["cs2".into(), "cs2".into(), " ".into()];
+        l.window_classes = vec![
+            WindowRule::exact("cs2"),
+            WindowRule::exact("cs2"),
+            WindowRule::exact(" "),
+        ];
         assert_eq!(l.validate().unwrap_err().len(), 2);
+        // Même texte, autre option : règle différente.
+        l.window_classes = vec![
+            WindowRule::exact("cs2"),
+            WindowRule {
+                case_sensitive: true,
+                ..WindowRule::exact("cs2")
+            },
+        ];
+        assert_eq!(l.validate(), Ok(()));
     }
 
     #[test]

@@ -48,7 +48,7 @@ Seules celles-ci existent dans ADDR (`nxp::set_*`, D18). Vérifiées sur la sour
 | Lift (actif) | `07 13 03 00 v` (1–5) | OK |
 | Angle snap (actif) | `07 13 04 00 v 05` (octet `05` repris de ckb-next) | OK |
 | Mode des boutons | `07 04 MM` (01 matériel, 02 logiciel) | OK. Volatile. `02` garde tous les réglages actifs ; **`01` remet tous les réglages actifs (palier courant, valeurs et couleurs des paliers, masque, lift, snap) à ceux de la souris, même s'il y était déjà** |
-| Polling rate | `07 0a 00 00 ms` (1, 2, 4, 8) | OK. **La souris se déconnecte et se reconnecte** (~1 s, nouveau numéro USB) ; la valeur tient après la reconnexion (`IDENT` [16]). Persistance après débranchement physique : `[hypothèse]` |
+| Polling rate | `07 0a 00 00 ms` (1, 2, 4, 8) | OK. **La souris se déconnecte et se reconnecte** (~1 s, nouveau numéro USB) ; la valeur tient après la reconnexion (`IDENT` [16]). Stocké dans la souris : la valeur tient après un redémarrage du PC sans démon (confirmé par l'humain, étape 7). |
 | Routage des boutons (logiciel) | `07 40 14 00` + 20 × `(index 1–20, route)` ; route `80` HID, `40` Corsair | OK. Index = bit du rapport Corsair + 1 |
 
 Non utilisées : `07 13 xx 01` (mémoire : format des paliers incohérent à la lecture, X = 0 / Y = `0xBCBC`, alors que les valeurs actives d'origine sont correctes — les réglages d'origine viennent d'ailleurs), `07 22`/`07 13 1N 01` (couleurs).

@@ -8,6 +8,7 @@ mod layout;
 mod loadout;
 mod polling;
 mod probe;
+mod window;
 
 use clap::{Parser, Subcommand};
 
@@ -42,6 +43,11 @@ enum Command {
         #[command(subcommand)]
         command: Option<polling::Command>,
     },
+    /// Fenêtre active et règles de fenêtre : current (défaut), watch, list, add, rm.
+    Window {
+        #[command(subcommand)]
+        command: Option<window::Command>,
+    },
     /// Démon addrd : status, reload.
     #[command(subcommand)]
     Daemon(daemon::Command),
@@ -57,6 +63,7 @@ fn main() -> anyhow::Result<()> {
         Command::Unbind(args) => bind::unbind(args),
         Command::Dpi(args) => dpi::run(args),
         Command::Polling { command } => polling::run(command),
+        Command::Window { command } => window::run(command),
         Command::Daemon(cmd) => daemon::run(cmd),
     }
 }

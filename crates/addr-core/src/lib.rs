@@ -3,6 +3,7 @@
 //! - [`Loadout`], [`Binding`], [`Action`], [`DpiSettings`] : le modèle (cf. `specs.md`).
 //! - [`format`] : fichier TOML versionné (`schema_version`) et migrations.
 //! - [`store`] : fichiers XDG, CRUD, Loadout actif, import/export.
+//! - [`window`] : règles de fenêtre et choix du Loadout selon la fenêtre active.
 
 pub mod action;
 pub mod button;
@@ -17,6 +18,7 @@ mod keycode_table;
 pub mod loadout;
 pub mod store;
 pub mod validate;
+pub mod window;
 
 pub use action::{Action, Modifier, MouseButton, SequenceMode, Step, StepInput, StepKind};
 pub use button::Button;
@@ -29,3 +31,4 @@ pub use keycode::KeyCode;
 pub use loadout::{Binding, Loadout};
 pub use store::{Store, StoreError};
 pub use validate::ValidationError;
+pub use window::{MatchKind, WindowInfo, WindowRule, WindowRules};

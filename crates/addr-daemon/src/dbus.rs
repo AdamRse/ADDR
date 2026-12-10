@@ -1,5 +1,6 @@
 //! Interface D-Bus du démon (contrat décrit dans `addr_ipc`).
 
+use addr_core::{LoadoutId, WindowInfo};
 use zbus::fdo;
 use zbus::object_server::SignalEmitter;
 
@@ -9,21 +10,49 @@ use crate::daemon::{Daemon, DaemonError};
 pub struct Service {
     /// État du démon, aussi utilisé par la boucle d'événements (udev, signaux).
     pub daemon: Daemon,
+    /// Backend de détection de fenêtre actif (`kwin`), vide si aucun.
+    pub window_backend: String,
+}
+
+/// État observable avant une opération, pour n'émettre que les signaux utiles.
+pub struct Snapshot {
+    active: LoadoutId,
+    window: WindowInfo,
+}
+
+impl Service {
+    /// Relève l'état observable.
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            active: self.daemon.active().clone(),
+            window: self.daemon.window().clone(),
+        }
+    }
+
+    /// Émet `PropertiesChanged` pour ce qui a changé depuis `before`.
+    pub async fn notify(&self, before: &Snapshot, emitter: &SignalEmitter<'_>) -> zbus::Result<()> {
+        if *self.daemon.window() != before.window {
+            self.active_window_changed(emitter).await?;
+        }
+        if *self.daemon.active() != before.active {
+            self.active_loadout_changed(emitter).await?;
+        }
+        Ok(())
+    }
 }
 
 #[zbus::interface(name = "io.github.adamrse.Addr1")]
 impl Service {
-    /// Rend un Loadout actif, l'enregistre et l'applique.
+    /// Choix manuel du Loadout : enregistré et appliqué (temporaire si une règle de fenêtre
+    /// s'applique).
     async fn set_active_loadout(
         &mut self,
         id: &str,
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
     ) -> fdo::Result<()> {
-        let before = self.daemon.active().clone();
+        let before = self.snapshot();
         let result = self.daemon.set_active(id);
-        if *self.daemon.active() != before {
-            self.active_loadout_changed(&emitter).await?;
-        }
+        self.notify(&before, &emitter).await?;
         result.map_err(to_fdo)
     }
 
@@ -32,18 +61,46 @@ impl Service {
         &mut self,
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
     ) -> fdo::Result<()> {
-        let before = self.daemon.active().clone();
+        let before = self.snapshot();
         let result = self.daemon.reload();
-        if *self.daemon.active() != before {
-            self.active_loadout_changed(&emitter).await?;
-        }
+        self.notify(&before, &emitter).await?;
         result.map_err(to_fdo)
     }
 
-    /// Identifiant du Loadout actif.
+    /// Fenêtre active signalée par le compositeur (script KWin) : classe et nom de ressource,
+    /// vides si aucune fenêtre n'a le focus.
+    async fn window_activated(
+        &mut self,
+        class: String,
+        name: String,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> fdo::Result<()> {
+        let before = self.snapshot();
+        // L'appelant (script KWin) ignore les erreurs : elles sont journalisées ici.
+        if let Err(e) = self.daemon.on_window(WindowInfo { class, name }) {
+            log::error!("{e}");
+        }
+        self.notify(&before, &emitter).await?;
+        Ok(())
+    }
+
+    /// Identifiant du Loadout actif (celui de la fenêtre active ou celui choisi à la main).
     #[zbus(property)]
     async fn active_loadout(&self) -> String {
         self.daemon.active().to_string()
+    }
+
+    /// Fenêtre active : (classe, nom de ressource), vides si inconnue.
+    #[zbus(property)]
+    async fn active_window(&self) -> (String, String) {
+        let w = self.daemon.window();
+        (w.class.clone(), w.name.clone())
+    }
+
+    /// Backend de détection de fenêtre (`kwin`), vide si aucun n'est actif.
+    #[zbus(property)]
+    async fn window_backend(&self) -> &str {
+        &self.window_backend
     }
 
     /// Vrai quand la souris est branchée et prête.

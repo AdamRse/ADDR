@@ -1,7 +1,8 @@
 //! Démon ADDR (`addrd`) : applique le Loadout actif à la souris dès qu'elle est branchée,
 //! et expose une API D-Bus (bus de session) aux clients (CLI, GUI, script KWin).
 //!
-//! Tout est piloté par événements sur un seul thread : socket udev, D-Bus, signaux Unix.
+//! Tout est piloté par événements sur un seul thread : socket udev, D-Bus (dont la fenêtre
+//! active signalée par le script KWin), signaux Unix.
 //! Au repos, le processus dort (0 % CPU).
 
 mod apply;
@@ -12,6 +13,7 @@ mod dpi;
 mod hotplug;
 mod presence;
 mod remap;
+mod window;
 
 use std::process::ExitCode;
 
@@ -65,7 +67,13 @@ async fn run() -> anyhow::Result<()> {
     // (sinon deux démons piloteraient la souris). Le nom est pris **avant** de toucher à la
     // souris : une seconde instance s'arrête ici sans rien modifier.
     let conn = zbus::connection::Builder::session()
-        .serve_at(addr_ipc::OBJECT_PATH, Service { daemon })
+        .serve_at(
+            addr_ipc::OBJECT_PATH,
+            Service {
+                daemon,
+                window_backend: String::new(),
+            },
+        )
         .name(addr_ipc::BUS_NAME)
         .allow_name_replacements(false)
         .replace_existing_names(false)
@@ -81,6 +89,17 @@ async fn run() -> anyhow::Result<()> {
         .await?;
     // Souris déjà branchée au démarrage.
     on_hotplug(&service).await;
+    // Détection de fenêtre : le backend signale la fenêtre active (aussitôt, puis à chaque
+    // changement) par D-Bus ou par ce canal.
+    let (window_tx, mut windows) = mpsc::unbounded_channel();
+    let mut watcher = window::start(&conn, &window_tx).await;
+    if let Some(w) = &watcher {
+        let mut s = service.get_mut().await;
+        s.window_backend = w.name().to_owned();
+        if let Err(e) = s.window_backend_changed(service.signal_emitter()).await {
+            log::warn!("signal D-Bus : {e}");
+        }
+    }
 
     let mut sigterm = signal(SignalKind::terminate())?;
     let mut sigint = signal(SignalKind::interrupt())?;
@@ -96,11 +115,15 @@ async fn run() -> anyhow::Result<()> {
                 on_hotplug(&service).await;
             }
             Some(request) = requests.recv() => on_request(&service, &request).await,
+            Some(window) = windows.recv() => on_window(&service, window).await,
             _ = sighup.recv() => on_reload(&service).await,
             _ = sigterm.recv() => break Ok(()),
             _ = sigint.recv() => break Ok(()),
         }
     };
+    if let Some(w) = &mut watcher {
+        w.stop().await;
+    }
     // Libère toujours la souris, même après une erreur.
     service.get_mut().await.daemon.shutdown();
     log::info!("arrêt");
@@ -118,27 +141,34 @@ async fn on_hotplug(service: &InterfaceRef<Service>) {
 
 async fn on_request(service: &InterfaceRef<Service>, request: &remap::Request) {
     let mut s = service.get_mut().await;
-    let before = s.daemon.active().clone();
+    let before = s.snapshot();
     if let Err(e) = s.daemon.handle_request(request) {
         log::warn!("{request:?} : {e}");
     }
-    if *s.daemon.active() != before
-        && let Err(e) = s.active_loadout_changed(service.signal_emitter()).await
-    {
-        log::warn!("signal D-Bus : {e}");
+    notify(service, &s, &before).await;
+}
+
+async fn on_window(service: &InterfaceRef<Service>, window: addr_core::WindowInfo) {
+    let mut s = service.get_mut().await;
+    let before = s.snapshot();
+    if let Err(e) = s.daemon.on_window(window) {
+        log::error!("{e}");
     }
+    notify(service, &s, &before).await;
 }
 
 async fn on_reload(service: &InterfaceRef<Service>) {
     log::info!("SIGHUP : rechargement");
     let mut s = service.get_mut().await;
-    let before = s.daemon.active().clone();
+    let before = s.snapshot();
     if let Err(e) = s.daemon.reload() {
         log::error!("{e}");
     }
-    if *s.daemon.active() != before
-        && let Err(e) = s.active_loadout_changed(service.signal_emitter()).await
-    {
+    notify(service, &s, &before).await;
+}
+
+async fn notify(service: &InterfaceRef<Service>, s: &Service, before: &dbus::Snapshot) {
+    if let Err(e) = s.notify(before, service.signal_emitter()).await {
         log::warn!("signal D-Bus : {e}");
     }
 }
