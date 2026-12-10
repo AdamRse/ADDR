@@ -30,6 +30,11 @@ impl KeyCode {
             .map(|_| Self(code))
     }
 
+    /// Construit une touche dont le code est garanti présent dans la table (usage interne).
+    pub(crate) const fn known(code: u16) -> Self {
+        Self(code)
+    }
+
     /// Toutes les touches connues, par code croissant (ex. pour déclarer un clavier virtuel).
     pub fn all() -> impl Iterator<Item = KeyCode> {
         KEYS.iter().map(|&(_, c)| Self(c))

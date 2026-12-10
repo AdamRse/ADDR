@@ -9,6 +9,9 @@ mod daemon;
 mod dbus;
 mod hotplug;
 mod presence;
+// Branché sur le démon au commit suivant.
+#[allow(dead_code, unused_imports)]
+mod remap;
 
 use std::process::ExitCode;
 

@@ -32,6 +32,7 @@ version = "0.1.0"
 dependencies = [
  "addr-core",
  "addr-device",
+ "addr-input",
  "addr-ipc",
  "anyhow",
  "env_logger",
