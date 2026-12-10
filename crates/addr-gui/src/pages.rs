@@ -1,6 +1,6 @@
-//! Pages Loadouts et Boutons côté Rust : remplit les globals `Loadouts`, `Buttons`,
-//! `Editor` et `Keyboard` à partir du dernier [`Snapshot`], et traduit leurs callbacks en
-//! [`Command`] pour le client. Tout s'exécute dans la boucle d'événements de Slint.
+//! Pages Loadouts, Boutons et RGB côté Rust : remplit les globals `Loadouts`, `Buttons`,
+//! `Editor`, `Keyboard` et `Rgb` à partir du dernier [`Snapshot`], et traduit leurs callbacks
+//! en [`Command`] pour le client. Tout s'exécute dans la boucle d'événements de Slint.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -14,7 +14,7 @@ use crate::capture::{KeyCapture, KeyInput};
 use crate::client::{Command, LayoutInfo, Snapshot};
 use crate::edit::Edit;
 use crate::editor::{self, Draft, DraftError, Kind, Mode, StepDraft};
-use crate::{keyboard, ui};
+use crate::{keyboard, lighting, ui};
 
 /// État de l'interface partagé par les callbacks (thread de Slint uniquement).
 pub struct Pages {
@@ -79,6 +79,7 @@ pub fn connect(window: &ui::AppWindow, pages: &Shared) {
         .set_steps(ModelRc::from(Rc::clone(&pages.borrow().steps)));
     connect_loadouts(window, pages);
     connect_editor(window, pages);
+    connect_lighting(window, pages);
 }
 
 /// Nouvel état du client.
@@ -144,6 +145,7 @@ fn refresh(window: &ui::AppWindow, p: &Pages) {
     let Some((id, loadout)) = p.selected(window) else {
         return;
     };
+    refresh_lighting(window, loadout.ok().and_then(|l| l.rgb.as_ref()));
     lo.set_selected_id(id.into());
     let (name, error, rules, bindings) = match loadout {
         Ok(l) => (l.name.as_str(), "", rule_rows(&l.window_classes), Some(l)),
@@ -663,4 +665,82 @@ fn save(window: &ui::AppWindow, p: &Pages) {
             ed.set_error(kind);
         }
     }
+}
+
+/// Couleur Slint d'une couleur du modèle.
+fn slint_color(c: addr_core::Color) -> slint::Color {
+    slint::Color::from_rgb_u8(c.r, c.g, c.b)
+}
+
+/// Remplit la page RGB pour le Loadout ouvert.
+fn refresh_lighting(window: &ui::AppWindow, rgb: Option<&addr_core::RgbSettings>) {
+    let g = window.global::<ui::Rgb>();
+    let zones = lighting::zones(rgb);
+    g.set_custom(zones.is_some());
+    let rows: Vec<ui::ZoneRow> = zones
+        .unwrap_or_default()
+        .into_iter()
+        .map(|z| ui::ZoneRow {
+            id: z.zone.key().into(),
+            effect: z.effect.into(),
+            color: slint_color(z.color),
+            hex: z.color.to_string().into(),
+        })
+        .collect();
+    g.set_zones(ModelRc::new(VecModel::from(rows)));
+}
+
+fn connect_lighting(window: &ui::AppWindow, pages: &Shared) {
+    let g = window.global::<ui::Rgb>();
+    let presets: Vec<ui::Swatch> = lighting::PRESETS
+        .iter()
+        .map(|&c| ui::Swatch {
+            color: slint_color(c),
+            hex: c.to_string().into(),
+        })
+        .collect();
+    g.set_presets(ModelRc::new(VecModel::from(presets)));
+    let edit = |pages: &Shared| {
+        let p = Rc::clone(pages);
+        move |e: Edit| p.borrow().send(Command::Edit(e))
+    };
+    let send = edit(pages);
+    g.on_customize(move |id| {
+        send(Edit::SetLighting {
+            id: id.into(),
+            zones: lighting::all_zones(),
+            lighting: Some(addr_core::Lighting::Static {
+                color: lighting::DEFAULT_COLOR,
+            }),
+        });
+    });
+    let send = edit(pages);
+    g.on_reset(move |id| send(Edit::ClearLighting { id: id.into() }));
+    let send = edit(pages);
+    g.on_set_zone(move |id, zone, effect, hex| {
+        let (Ok(zone), Ok(lighting)) = (
+            zone.parse::<addr_core::Zone>(),
+            lighting::lighting_of(&effect, &hex),
+        ) else {
+            return false;
+        };
+        send(Edit::SetLighting {
+            id: id.into(),
+            zones: vec![zone],
+            lighting,
+        });
+        true
+    });
+    let send = edit(pages);
+    g.on_set_all(move |id, hex| {
+        let Ok(lighting) = lighting::lighting_of(lighting::effect::STATIC, &hex) else {
+            return false;
+        };
+        send(Edit::SetLighting {
+            id: id.into(),
+            zones: lighting::all_zones(),
+            lighting,
+        });
+        true
+    });
 }

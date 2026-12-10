@@ -15,7 +15,7 @@
 ## Pages
 1. **Loadouts** (étape 9) : liste (nom, nombre de bindings et de règles, badge « actif », fichiers invalides en rouge) ; détail du Loadout ouvert : rendre actif, renommer, dupliquer, exporter, supprimer (fenêtre de confirmation ; « Défaut » protégé) ; règles de fenêtre modifiables en ligne (texte, « contient », casse) ; **Capturer la prochaine fenêtre** (D59) ; **Nouveau**, **Importer…** (portail XDG, D58). Le Loadout ouvert est partagé avec la page Boutons.
 2. **Boutons** (étape 9) : sélecteur du Loadout modifié, schéma (dessus : clics G/D et crans de molette grisés, clic molette, DPI avant/arrière ; côté : grille 3 × 4 avec les labels, D61) et liste des bindings. Clic → éditeur pleine largeur : label, type d'action, touche (capture au clavier, D60, ou clavier visuel ISO selon le layout), modificateurs, bouton souris, sniper (DPI précis ou non), Loadout cible, séquence (mode, N, pas : appuyer/relâcher/taper, touche ou bouton souris, délai, ↑ ↓ ✕, « texte à taper »). **Enregistrer** valide tout avant d'écrire ; **Annuler**/✕ abandonne.
-3. **RGB** : zones, couleur, effet, aperçu.
+3. **RGB** (étape 10) : sélecteur du Loadout modifié ; bascule **Éclairage de la souris** / **Couleurs fixes** ; aperçu (vue de dessus + bloc latéral, zones cliquables) ; une ligne par zone : pastille, nom, effet (couleur fixe, éteinte, couleur du palier pour l'indicateur DPI), code `#rrggbb` écrit dès qu'il est complet ; palette pour la zone choisie et **Appliquer à toutes les zones** (sauf DPI). Chaque changement est enregistré aussitôt (pas de bouton Enregistrer : effet visible en direct sur la souris).
 4. (à venir) DPI, Réglages.
 
 ## Thème

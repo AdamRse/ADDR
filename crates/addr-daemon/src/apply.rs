@@ -1,7 +1,7 @@
 //! Application d'un Loadout à la souris.
 //!
 //! [`Applier`] est le seul point de contact entre le démon et la souris : remap (étape 5),
-//! DPI (étape 6), RGB (étape 10). [`RemapApplier`] est l'implémentation réelle.
+//! DPI (étape 6), éclairage (étape 10). [`RemapApplier`] est l'implémentation réelle.
 
 use std::sync::{Arc, Mutex};
 
@@ -20,6 +20,7 @@ use crate::corsair::CorsairReports;
 use crate::dpi::{Direction, Dpi};
 use crate::remap::native::{corsair_bits, is_side, side_button};
 use crate::remap::{Engine, Request};
+use crate::rgb::Rgb;
 
 /// Applique les Loadouts à une souris branchée.
 ///
@@ -109,6 +110,7 @@ pub struct RemapApplier {
     side_reader: Option<AbortHandle>,
     software: Option<Software>,
     dpi: Dpi,
+    rgb: Rgb,
     /// Dernière écriture du polling rate (conservée d'un branchement à l'autre : garde-fou
     /// contre une boucle de reconnexions si la souris refusait la valeur).
     polling_written: Option<(PollingRate, Instant)>,
@@ -127,6 +129,7 @@ impl RemapApplier {
             side_reader: None,
             software: None,
             dpi: Dpi::default(),
+            rgb: Rgb::default(),
             polling_written: None,
         }
     }
@@ -216,14 +219,32 @@ impl RemapApplier {
         sw.reader.abort();
         match self.transport() {
             Ok(mut t) => match hardware_mode_keeping_stage(&mut t) {
-                // Le mode matériel a remis les réglages DPI d'origine.
-                Ok(()) => self.dpi.hardware_reset(),
+                // Le mode matériel a remis les réglages DPI et l'éclairage d'origine.
+                Ok(()) => {
+                    self.dpi.hardware_reset();
+                    self.rgb.hardware_reset();
+                }
                 Err(e) => log::warn!("retour au mode matériel : {e}"),
             },
             // Souris débranchée : elle repartira d'elle-même en mode matériel.
             Err(e) => log::debug!("retour au mode matériel : {e:#}"),
         }
         log::info!("mode matériel rétabli");
+    }
+
+    /// Rend l'éclairage du profil de la souris : seul le mode matériel des boutons le fait
+    /// (il remet aussi les DPI actifs, réappliqués ensuite par `apply`). Le mode logiciel
+    /// éventuel est aussitôt rétabli.
+    fn restore_profile_lighting(&mut self) -> anyhow::Result<()> {
+        let mut t = self.transport()?;
+        hardware_mode_keeping_stage(&mut t)?;
+        self.dpi.hardware_reset();
+        self.rgb.hardware_reset();
+        if let Some(sw) = &self.software {
+            nxp::set_button_mode(&mut t, ButtonMode::Software)?;
+            nxp::set_button_routing(&mut t, &routing(sw.wheel_click))?;
+        }
+        Ok(())
     }
 }
 
@@ -266,6 +287,7 @@ impl Applier for RemapApplier {
         }
         self.device = Some(device.clone());
         self.dpi = Dpi::default();
+        self.rgb = Rgb::default();
         Ok(())
     }
 
@@ -331,6 +353,13 @@ impl Applier for RemapApplier {
             }
             None => self.leave_software(),
         }
+        // Avant le DPI : rendre l'éclairage du profil remet aussi les DPI actifs.
+        let rgb = loadout.rgb.as_ref();
+        if self.rgb.needs_profile(rgb) {
+            self.restore_profile_lighting()
+                .context("retour à l'éclairage de la souris")?;
+            log::info!("éclairage de la souris rétabli");
+        }
         // Après le remap : un retour au mode matériel efface les réglages DPI actifs.
         let dpi = loadout.dpi.as_ref();
         if self.dpi.needs_io(dpi) {
@@ -344,6 +373,15 @@ impl Applier for RemapApplier {
             }
         } else {
             self.dpi.set_sniper(dpi);
+        }
+        // Après le DPI : l'éclairage ne dépend pas des réglages DPI, mais un retour au mode
+        // matériel ci-dessus l'aurait effacé.
+        if self
+            .rgb
+            .apply(&mut self.transport()?, rgb)
+            .context("éclairage")?
+        {
+            log::info!("éclairage du Loadout appliqué");
         }
         log::info!(
             "Loadout « {} » ({id}) appliqué : {remapped} bouton(s) remappé(s)",
@@ -369,6 +407,16 @@ impl Applier for RemapApplier {
     fn detach(&mut self) {
         self.release_side();
         self.leave_software();
+        // Éclairage du profil rendu (avant le DPI : le mode matériel remet aussi les DPI).
+        if self.rgb.modified()
+            && let Ok(mut t) = self.transport()
+        {
+            match hardware_mode_keeping_stage(&mut t) {
+                Ok(()) => self.dpi.hardware_reset(),
+                Err(e) => log::debug!("restauration de l'éclairage : {e}"),
+            }
+        }
+        self.rgb = Rgb::default();
         // Arrêt du démon : sniper terminé et réglages DPI d'origine rétablis (la souris peut
         // déjà être débranchée, l'échec est alors sans conséquence).
         if self.dpi.modified()

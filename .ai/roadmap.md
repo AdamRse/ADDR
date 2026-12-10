@@ -45,8 +45,9 @@ Fait : barre latérale (registre `ui/pages/registry.slint`), pages vides, barre 
 Cf. `ui.md` : gestion des Loadouts (import/export, règles de fenêtre), éditeur de bindings (capture de touche, clavier visuel selon le layout, séquences).
 Fait : page Loadouts (CRUD, actif, règles + capture de la prochaine fenêtre, import/export par le portail XDG, D58), page Boutons (schéma dessus + grille latérale, éditeur pleine largeur avec Enregistrer/Annuler, D59), capture de touche par le texte Slint + xkbcommon (D60), clavier visuel ISO selon le layout, suivi du layout KDE, surveillance inotify des fichiers (D58). Release : fenêtre prête en ~20 ms, RSS 22,8 Mo, 0 % CPU et 0 réveil au repos. Orientation de la grille latérale à confirmer par l'humain (README, test 6).
 
-## [ ] 10 — RGB
+## [x] 10 — RGB (`stage/10-rgb`)
 Protocole des zones/effets, modèle, CLI, page RGB.
+Fait : protocole vérifié par relecture (`07 05 02` fige l'effet du profil, `07 22` affiche les couleurs, `07 04 01` rend l'éclairage), aucun effet animé pilotable (D62). Section `[rgb]` du Loadout (5 zones, couleur fixe ou éteinte), appliquée en valeurs actives par `addrd`, éclairage de la souris rendu sans section et à l'arrêt. CLI `addr rgb`, page RGB (aperçu, zones, palette, bascule). Démon compilé en profil `daemon` (D63) : RSS 4,9–5,0 Mo, 1 thread, 0 % CPU au repos. GUI : RSS 23 Mo, 0 % CPU au repos. Zones et indicateur DPI à confirmer visuellement par l'humain (README, étape 10).
 
 ## [ ] 11 — Packaging
 `install.sh`/`uninstall.sh` finaux, paquet `.deb`, README complet, vérification d'installation propre.

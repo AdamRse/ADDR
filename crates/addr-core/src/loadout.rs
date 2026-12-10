@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::action::{Action, SequenceMode, StepInput, StepKind};
 use crate::button::Button;
 use crate::dpi::{DpiSettings, dpi_in_range, dpi_range_error};
+use crate::rgb::RgbSettings;
 use crate::validate::{Limits, ValidationError};
 use crate::window::WindowRule;
 
@@ -28,6 +29,9 @@ pub struct Loadout {
     /// Réglages DPI et capteur ; absent = ceux de la souris.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dpi: Option<DpiSettings>,
+    /// Éclairage ; absent ou vide = celui de la souris.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rgb: Option<RgbSettings>,
 }
 
 /// Bouton physique → Action, avec un label.
@@ -377,6 +381,22 @@ angle_snap = false
             [ValidationError::Dpi(_)]
         ));
         assert!(toml::from_str::<Loadout>("name = \"x\"\n[dpi]\nfoo = 1\n").is_err());
+    }
+
+    #[test]
+    fn rgb_section_round_trips() {
+        let text = r##"
+name = "CS2"
+[rgb]
+front = { effect = "static", color = "#ff0000" }
+logo = { effect = "off" }
+"##;
+        let l: Loadout = toml::from_str(text).unwrap();
+        assert_eq!(l.rgb.as_ref().unwrap().zones.len(), 2);
+        assert_eq!(l.validate(), Ok(()));
+        let back: Loadout = toml::from_str(&toml::to_string(&l).unwrap()).unwrap();
+        assert_eq!(back, l);
+        assert!(!toml::to_string(&Loadout::new("x")).unwrap().contains("rgb"));
     }
 
     #[test]

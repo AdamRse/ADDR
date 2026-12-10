@@ -201,6 +201,9 @@ fn show(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
     for line in crate::dpi::describe(l.dpi.as_ref()) {
         println!("{line}");
     }
+    for line in crate::rgb::describe(l.rgb.as_ref()) {
+        println!("{line}");
+    }
     if l.bindings.is_empty() {
         println!("Aucun binding : tous les boutons gardent leur comportement d'origine.");
         return Ok(());

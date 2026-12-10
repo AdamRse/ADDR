@@ -1,0 +1,371 @@
+// Page RGB : éclairage du Loadout ouvert. Soit l'éclairage de la souris (effet de son profil),
+// soit des couleurs fixes par zone, appliquées par le démon (D62). Chaque modification est
+// enregistrée aussitôt : la souris change de couleur en direct si le Loadout est actif.
+
+import { Theme } from "../theme.slint";
+import { Button, Hint, SectionTitle, Select, SelectItem, TextField } from "../widgets.slint";
+import { Loadouts, Rgb, Status, Swatch, ZoneRow } from "../state.slint";
+
+// Textes de la page.
+global LightNames {
+    public pure function zone(id: string) -> string {
+        return id == "front" ? @tr("Avant")
+            : id == "wheel" ? @tr("Molette")
+            : id == "dpi" ? @tr("Indicateur DPI")
+            : id == "side" ? @tr("Côté")
+            : id == "logo" ? @tr("Logo")
+            : id;
+    }
+
+    public pure function effect(id: string) -> string {
+        return id == "static" ? @tr("Couleur fixe")
+            : id == "off" ? @tr("Éteinte")
+            : id == "stage" ? @tr("Couleur du palier DPI")
+            : id;
+    }
+
+    // Effets proposés pour une zone (l'indicateur DPI peut suivre le palier).
+    public pure function effects(zone: string) -> [SelectItem] {
+        return zone == "dpi"
+            ? [{ id: "stage", text: @tr("Couleur du palier DPI") },
+               { id: "static", text: @tr("Couleur fixe") },
+               { id: "off", text: @tr("Éteinte") }]
+            : [{ id: "static", text: @tr("Couleur fixe") },
+               { id: "off", text: @tr("Éteinte") }];
+    }
+}
+
+// Zone lumineuse de l'aperçu.
+component Light inherits Rectangle {
+    in property <ZoneRow> zone;
+    in property <bool> custom;
+    in property <bool> selected;
+    callback clicked();
+
+    background: !root.custom ? Theme.border
+        : root.zone.effect == "static" ? root.zone.color
+        : root.zone.effect == "stage" ? Theme.text-muted
+        : Theme.bg;
+    border-width: root.selected && root.custom ? 2px : 1px;
+    border-color: root.selected && root.custom ? Theme.accent : Theme.border;
+    accessible-role: button;
+    accessible-label: LightNames.zone(root.zone.id);
+
+    TouchArea {
+        enabled: root.custom;
+        mouse-cursor: root.custom ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Vue de dessus stylisée : avant en haut, bloc latéral à gauche.
+component LightPreview inherits Rectangle {
+    in property <[ZoneRow]> zones;
+    in property <bool> custom;
+    in-out property <int> selected;
+
+    property <length> u: Theme.font-size * 0.75;
+    width: self.u * 14;
+    height: self.u * 24;
+
+    // Corps.
+    Rectangle {
+        x: root.u * 3.5;
+        y: 0;
+        width: root.u * 10;
+        height: root.u * 23;
+        border-radius: root.u * 4.5;
+        background: Theme.surface-alt;
+        border-width: 1px;
+        border-color: Theme.border;
+    }
+
+    // Séparation des clics.
+    Rectangle {
+        x: root.u * 8.45;
+        y: 0;
+        width: 1px;
+        height: root.u * 8;
+        background: Theme.border;
+    }
+
+    Light {
+        x: root.u * 9.5; y: root.u * 0.6; width: root.u * 3; height: root.u * 1;
+        border-radius: root.u * 0.5;
+        zone: root.zones[0]; custom: root.custom; selected: root.selected == 0;
+        clicked => { root.selected = 0; }
+    }
+
+    Light {
+        x: root.u * 7.7; y: root.u * 2.5; width: root.u * 1.5; height: root.u * 4;
+        border-radius: root.u * 0.75;
+        zone: root.zones[1]; custom: root.custom; selected: root.selected == 1;
+        clicked => { root.selected = 1; }
+    }
+
+    Light {
+        x: root.u * 7.95; y: root.u * 8; width: root.u * 1; height: root.u * 2.5;
+        border-radius: root.u * 0.3;
+        zone: root.zones[2]; custom: root.custom; selected: root.selected == 2;
+        clicked => { root.selected = 2; }
+    }
+
+    Light {
+        x: 0; y: root.u * 9; width: root.u * 3; height: root.u * 8;
+        border-radius: root.u * 0.8;
+        zone: root.zones[3]; custom: root.custom; selected: root.selected == 3;
+        clicked => { root.selected = 3; }
+    }
+
+    Light {
+        x: root.u * 7; y: root.u * 16.5; width: root.u * 3; height: root.u * 3;
+        border-radius: root.u * 1.5;
+        zone: root.zones[4]; custom: root.custom; selected: root.selected == 4;
+        clicked => { root.selected = 4; }
+    }
+}
+
+// Ligne de réglage d'une zone.
+component ZoneLine inherits Rectangle {
+    in property <ZoneRow> zone;
+    in property <bool> selected;
+    callback clicked();
+    // Renvoie faux si la couleur est invalide.
+    callback changed(effect: string, hex: string) -> bool;
+
+    property <bool> bad;
+    height: layout.preferred-height;
+    border-radius: Theme.radius;
+    background: root.selected ? Theme.surface-alt : area.has-hover ? Theme.surface-alt.transparentize(50%) : transparent;
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    layout := HorizontalLayout {
+        padding: Theme.spacing * 0.5;
+        padding-left: Theme.spacing;
+        spacing: Theme.spacing * 1.5;
+
+        Rectangle {
+            width: Theme.font-size * 1.6;
+            height: self.width;
+            y: (parent.height - self.height) / 2;
+            border-radius: Theme.radius * 0.5;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: root.zone.effect == "static" ? root.zone.color : Theme.bg;
+        }
+
+        Text {
+            text: LightNames.zone(root.zone.id);
+            color: Theme.text;
+            font-size: Theme.font-size;
+            vertical-alignment: center;
+            min-width: Theme.font-size * 8;
+        }
+
+        Select {
+            items: LightNames.effects(root.zone.id);
+            current-id: root.zone.effect;
+            display-text: LightNames.effect(root.zone.effect);
+            selected(id) => {
+                root.clicked();
+                root.bad = !root.changed(id, root.zone.hex);
+            }
+        }
+
+        field := TextField {
+            text: root.zone.effect == "static" ? root.zone.hex : "";
+            enabled: root.zone.effect == "static";
+            placeholder: root.zone.effect == "static" ? "#rrggbb" : "";
+            min-width: Theme.font-size * 6;
+            horizontal-stretch: 0;
+            border-color: root.bad ? Theme.danger : self.has-focus ? Theme.accent : Theme.border;
+            edited(text) => {
+                // Écrit dès qu'une couleur complète `#rrggbb` est saisie (sans `#` : Entrée).
+                root.bad = text.character-count >= 7 && !root.changed("static", text);
+            }
+            accepted(text) => { root.bad = !root.changed("static", text); }
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+    }
+}
+
+export component LightingPage inherits Rectangle {
+    property <ZoneRow> current: Rgb.zones[Rgb.selected];
+
+    VerticalLayout {
+        padding: Theme.spacing * 2;
+        spacing: Theme.spacing * 1.5;
+
+        HorizontalLayout {
+            spacing: Theme.spacing * 1.5;
+
+            Text {
+                text: @tr("RGB");
+                color: Theme.text;
+                font-size: Theme.font-size-title;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            Text {
+                text: @tr("Loadout modifié");
+                color: Theme.text-muted;
+                font-size: Theme.font-size-small;
+                vertical-alignment: center;
+            }
+
+            Select {
+                items: Status.loadouts;
+                current-id: Loadouts.selected-id;
+                display-text: Loadouts.selected-name;
+                selected(id) => { Loadouts.select(id); }
+            }
+        }
+
+        if Loadouts.selected-error != "": Text {
+            text: @tr("Ce Loadout est invalide : {}", Loadouts.selected-error);
+            color: Theme.danger;
+            font-size: Theme.font-size;
+            wrap: word-wrap;
+        }
+
+        if Loadouts.selected-error == "": HorizontalLayout {
+            spacing: Theme.spacing * 3;
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                alignment: start;
+                spacing: Theme.spacing;
+
+                LightPreview {
+                    zones: Rgb.zones;
+                    custom: Rgb.custom;
+                    selected <=> Rgb.selected;
+                }
+
+                if !Rgb.custom: Text {
+                    text: @tr("Éclairage de la souris");
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-small;
+                    horizontal-alignment: center;
+                }
+            }
+
+            flick := Flickable {
+                horizontal-stretch: 1;
+                content-height: form.preferred-height;
+
+                form := VerticalLayout {
+                    width: flick.width;
+                    spacing: Theme.spacing;
+                    alignment: start;
+
+                    HorizontalLayout {
+                        spacing: Theme.spacing;
+                        alignment: start;
+
+                        Button {
+                            text: @tr("Éclairage de la souris");
+                            primary: !Rgb.custom;
+                            clicked => {
+                                if Rgb.custom {
+                                    Rgb.reset(Loadouts.selected-id);
+                                }
+                            }
+                        }
+
+                        Button {
+                            text: @tr("Couleurs fixes");
+                            primary: Rgb.custom;
+                            clicked => {
+                                if !Rgb.custom {
+                                    Rgb.customize(Loadouts.selected-id);
+                                }
+                            }
+                        }
+                    }
+
+                    Hint {
+                        text: Rgb.custom
+                            ? @tr("Couleurs appliquées par le démon addrd, sans rien écrire dans la mémoire de la souris. Quand le démon s'arrête, la souris reprend son propre éclairage.")
+                            : @tr("La souris garde l'éclairage de son profil enregistré (animé ou non). Remarque : un Loadout qui remappe DPI± ou le clic molette fige l'effet animé.");
+                    }
+
+                    if !Status.daemon-running: Hint {
+                        text: @tr("Le démon est arrêté : l'éclairage sera appliqué à son démarrage.");
+                        color: Theme.warning;
+                    }
+
+                    if Rgb.custom: VerticalLayout {
+                        spacing: Theme.spacing;
+
+                        Rectangle { height: Theme.spacing * 0.5; }
+
+                        SectionTitle { text: @tr("Zones"); }
+
+                        for zone[i] in Rgb.zones: ZoneLine {
+                            zone: zone;
+                            selected: Rgb.selected == i;
+                            clicked => { Rgb.selected = i; }
+                            changed(effect, hex) => {
+                                return Rgb.set-zone(Loadouts.selected-id, zone.id, effect, hex);
+                            }
+                        }
+
+                        Rectangle { height: Theme.spacing * 0.5; }
+
+                        SectionTitle {
+                            text: @tr("Palette : {}", LightNames.zone(root.current.id));
+                        }
+
+                        HorizontalLayout {
+                            spacing: Theme.spacing * 0.75;
+                            alignment: start;
+
+                            for swatch in Rgb.presets: Rectangle {
+                                width: Theme.font-size * 2;
+                                height: self.width;
+                                border-radius: Theme.radius * 0.5;
+                                border-width: swatch-area.has-hover ? 2px : 1px;
+                                border-color: swatch-area.has-hover ? Theme.accent : Theme.border;
+                                background: swatch.color;
+                                accessible-role: button;
+                                accessible-label: swatch.hex;
+
+                                swatch-area := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        Rgb.set-zone(Loadouts.selected-id, root.current.id, "static", swatch.hex);
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            alignment: start;
+
+                            Button {
+                                text: @tr("Appliquer à toutes les zones");
+                                enabled: root.current.effect == "static";
+                                clicked => {
+                                    Rgb.set-all(Loadouts.selected-id, root.current.hex);
+                                }
+                            }
+                        }
+
+                        Hint {
+                            text: @tr("« Toutes les zones » laisse l'indicateur DPI de côté : il garde son propre réglage.");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -22,6 +22,7 @@ Configurateur Linux léger pour la souris **Corsair Scimitar RGB Elite** : remap
 ## Compilation et vérifications
 ```sh
 cargo build --release            # binaires dans target/release/ : addr, addrd, addr-gui
+cargo build --profile daemon -p addr-daemon   # addrd optimisé en taille (target/daemon/), celui qu'installe install-user.sh
 cargo test --workspace           # tests unitaires
 cargo test --workspace -- --ignored   # tests matériels (souris branchée)
 cargo clippy --workspace --all-targets -- -D warnings
@@ -104,6 +105,18 @@ addr dpi reset                             # supprime tous les réglages DPI du 
 ```
 Rien n'est enregistré dans la souris : le démon applique ces réglages à chaque branchement et changement de Loadout, et rend à la souris ses propres réglages pour un Loadout sans DPI ou quand il s'arrête.
 
+### Éclairage (RGB)
+La souris a 5 zones : `front` (avant), `wheel` (molette), `dpi` (indicateur DPI), `side` (côté), `logo`. Sans réglage, un Loadout garde l'éclairage de la souris (l'effet de son profil enregistré, animé ou non). Dès qu'une zone est réglée, ADDR prend la main : chaque zone est une **couleur fixe** ou **éteinte** (la souris ne sait pas animer des couleurs choisies) ; une zone non réglée est éteinte, sauf l'indicateur DPI qui garde la couleur du palier.
+```sh
+addr rgb                         # réglage du Loadout + couleurs affichées par la souris
+addr rgb set all '#ff6000'       # toutes les zones sauf l'indicateur DPI
+addr rgb set logo '#00c0ff'      # une zone : front, wheel, dpi, side, logo
+addr rgb set side off            # zone éteinte
+addr rgb unset dpi               # l'indicateur DPI reprend la couleur du palier
+addr rgb reset                   # le Loadout reprend l'éclairage de la souris
+```
+Rien n'est enregistré dans la souris : le démon applique les couleurs à chaque branchement et changement de Loadout, et rend à la souris son éclairage quand il s'arrête. Limite : un Loadout qui remappe DPI± ou le clic molette fige l'effet animé de la souris ; donnez-lui ses propres couleurs.
+
 ### Polling rate
 Réglage global (pas par Loadout) : le changer fait se reconnecter la souris (environ 1 s sans pointeur).
 ```sh
@@ -116,6 +129,7 @@ addr polling unset               # ne plus imposer de fréquence
 Lancez **ADDR** depuis le menu des applications (ou `addr-gui`). Elle n'existe que le temps de la fenêtre : la fermer quitte le programme, le démon fait le reste. La barre du haut montre en direct la souris, le démon, la fenêtre active, et permet de changer de Loadout actif. Si le démon est arrêté, un bandeau propose de le démarrer.
 - **Loadouts** : créer, dupliquer, renommer, supprimer, rendre actif ; règles de fenêtre (texte exact ou « contient », casse) avec **Capturer la prochaine fenêtre** (cliquez ensuite sur le jeu) ; **Importer…** / **Exporter…** par la fenêtre de fichiers de Plasma.
 - **Boutons** : schéma de la souris (dessus + 12 boutons latéraux). Cliquez un bouton pour l'éditer : label, type d'action, touche (cliquez le champ puis appuyez sur la touche, ou choisissez-la au **clavier visuel**, dessiné selon votre layout), séquences (pas, délais, mode, « texte à taper »). Rien n'est écrit avant **Enregistrer**. Touches mortes (`^`) et pavé numérique : passez par le clavier visuel.
+- **RGB** : aperçu de la souris et une ligne par zone (couleur fixe, éteinte, ou couleur du palier pour l'indicateur DPI), code `#rrggbb` et palette. **Éclairage de la souris** / **Couleurs fixes** basculent entre les deux modes. Chaque changement est enregistré aussitôt : la souris change de couleur en direct si le Loadout est actif.
 - Toute modification faite ailleurs (CLI, éditeur de texte) apparaît aussitôt.
 
 Langue et thème, dans `~/.config/addr/config.toml` (relancer l'interface pour les appliquer) :
@@ -311,6 +325,23 @@ KDE Plasma, souris branchée, démon actif, `scripts/install-user.sh` relancé. 
 12. Changez de layout clavier dans Plasma (si vous en avez plusieurs) : le clavier visuel et les libellés suivent.
 13. Au repos, fenêtre ouverte : `top -p $(pidof addr-gui)` affiche 0 % CPU.
 14. Nettoyage : `addr loadout use default`, supprimez « Renommé CLI » dans la page Loadouts, puis comparez avec la sauvegarde.
+
+### Étape 10 — RGB
+Souris branchée, `scripts/install-user.sh` relancé (le démon doit être la nouvelle version : `systemctl --user status addrd` le montre redémarré). Regardez la souris pendant ces tests.
+1. `addr loadout new "Test RGB" && addr loadout use test-rgb` : l'éclairage ne change pas (Loadout sans couleurs).
+2. Identification des zones :
+   ```sh
+   addr rgb set front '#ff0000' && addr rgb set wheel '#00ff00' && addr rgb set side '#0000ff' && addr rgb set logo '#ffffff'
+   ```
+   Attendu : bande avant **rouge**, molette **verte**, bloc latéral **bleu**, logo **blanc**, et l'animation s'arrête. **Signalez toute zone inversée.** `addr rgb` affiche ces quatre couleurs comme « couleurs affichées ».
+3. Indicateur DPI non réglé : changez de palier avec les boutons DPI. **L'indicateur suit-il la couleur du palier ?** (hypothèse à confirmer)
+4. `addr rgb set dpi '#ff00ff'` : l'indicateur devient magenta, même en changeant de palier ? Puis `addr rgb unset dpi` : il reprend la couleur du palier.
+5. `addr rgb set side off` : le bloc latéral s'éteint. `addr rgb set all '#ff6000'` : tout passe à l'orange sauf l'indicateur DPI.
+6. `addr loadout use default` : l'éclairage animé de la souris revient. `addr loadout use test-rgb` : l'orange revient.
+7. `systemctl --user stop addrd` : l'éclairage animé revient. `systemctl --user start addrd` : l'orange revient.
+8. Interface : ouvrez **RGB**, Loadout modifié « Test RGB ». Cliquez une zone (aperçu ou ligne), puis une couleur de la palette : la souris change aussitôt. Tapez `#00ffff` dans le champ du logo : il change dès le dernier caractère ; `#00ff` puis Entrée : le champ s'encadre de rouge et rien ne change. **Éclairage de la souris** : l'animation revient et les lignes disparaissent ; **Couleurs fixes** : tout passe au blanc.
+9. Au repos : `top -p $(pidof addrd)` affiche 0 % CPU avec des couleurs fixes.
+10. Nettoyage : `addr loadout use default && addr loadout rm test-rgb`.
 
 ## Désinstallation
 ```sh

@@ -158,17 +158,22 @@ fn print_hid(dev: &DetectedDevice) {
             Err(e) => println!("  DPI ({label}) : {e}"),
         }
     }
-    match nxp::read_hw_colors(&mut t) {
-        Ok(colors) => {
-            let names = ["avant", "logo", "molette", "côté"];
-            let list: Vec<String> = names
-                .iter()
-                .zip(&colors)
-                .map(|(n, c)| format!("{n} {c}"))
-                .collect();
-            println!("  Couleurs (mémoire) : {}", list.join(" · "));
+    for (label, storage) in [
+        ("affichées", Storage::Current),
+        ("mémoire", Storage::Stored),
+    ] {
+        match nxp::read_colors(&mut t, storage) {
+            Ok(colors) => {
+                let names = ["avant", "logo", "molette", "côté"];
+                let list: Vec<String> = names
+                    .iter()
+                    .zip(&colors)
+                    .map(|(n, c)| format!("{n} {c}"))
+                    .collect();
+                println!("  Couleurs ({label}) : {}", list.join(" · "));
+            }
+            Err(e) => println!("  Couleurs ({label}) : {e}"),
         }
-        Err(e) => println!("  Couleurs (mémoire) : {e}"),
     }
 }
 

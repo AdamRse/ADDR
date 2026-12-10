@@ -53,3 +53,9 @@ opt-level = "s" # taille : budget mémoire du démon (D36, D37)
 strip = true
 panic = "abort"
 
+
+# Démon : taille minimale pour tenir le budget de 5 Mo de RSS (D63). La GUI garde "s"
+# (rendu logiciel). `cargo build --profile daemon -p addr-daemon` → target/daemon/addrd.
+[profile.daemon]
+inherits = "release"
+opt-level = "z"

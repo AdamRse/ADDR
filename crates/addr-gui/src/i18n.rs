@@ -64,6 +64,7 @@ mod tests {
             include_str!("../ui/pages/loadouts.slint"),
             include_str!("../ui/pages/buttons.slint"),
             include_str!("../ui/pages/editor.slint"),
+            include_str!("../ui/pages/lighting.slint"),
             include_str!("../ui/pages/keyboard.slint"),
             include_str!("../ui/pages/mouse.slint"),
             include_str!("../ui/pages/names.slint"),

@@ -18,9 +18,10 @@ DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
 APP_ID=io.github.adamrse.Addr
 
 cd "$ROOT"
-cargo build --release -p addr-daemon -p addr-cli -p addr-gui
+cargo build --release -p addr-cli -p addr-gui
+cargo build --profile daemon -p addr-daemon
 
-install -D -m 0755 target/release/addrd "$BIN_DIR/addrd"
+install -D -m 0755 target/daemon/addrd "$BIN_DIR/addrd"
 install -D -m 0755 target/release/addr "$BIN_DIR/addr"
 install -D -m 0755 target/release/addr-gui "$BIN_DIR/addr-gui"
 mkdir -p "$DATA_DIR/applications"

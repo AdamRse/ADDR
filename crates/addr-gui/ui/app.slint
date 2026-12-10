@@ -3,10 +3,10 @@
 import { Theme } from "theme.slint";
 import { Button, Icon, Select, SelectItem, StatusDot } from "widgets.slint";
 import { Pages, PageHost, PageInfo } from "pages/registry.slint";
-import { Buttons, ButtonRow, Editor, EditorError, ErrorKind, Keyboard, KeyCap, LoadoutRow, Loadouts, NoticeKind, RuleRow, Status, StepRow } from "state.slint";
+import { Buttons, ButtonRow, Editor, EditorError, ErrorKind, Keyboard, KeyCap, LoadoutRow, Loadouts, NoticeKind, RuleRow, Rgb, Status, StepRow, Swatch, ZoneRow } from "state.slint";
 
 // Globals et types utilisés par Rust (exportés par le fichier principal).
-export { Buttons, ButtonRow, Editor, EditorError, ErrorKind, Keyboard, KeyCap, LoadoutRow, Loadouts, NoticeKind, RuleRow, Status, StepRow, Theme }
+export { Buttons, ButtonRow, Editor, EditorError, ErrorKind, Keyboard, KeyCap, LoadoutRow, Loadouts, NoticeKind, RuleRow, Rgb, Status, StepRow, Swatch, Theme, ZoneRow }
 
 component NavItem inherits Rectangle {
     in property <PageInfo> page;
