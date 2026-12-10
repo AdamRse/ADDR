@@ -6,7 +6,7 @@ use crate::id::LoadoutId;
 use crate::keyboard_layout::KeyboardLayout;
 
 /// Contenu de `config.toml`. Chaque nouveau réglage est un champ `#[serde(default)]`.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     /// Version du format (1).
@@ -21,6 +21,13 @@ pub struct Config {
     /// Loadout : le changer reconnecte la souris (D47).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub polling_rate: Option<PollingRate>,
+    /// Langue de l'interface graphique (`fr`, `en`…) ; absente = langue du système.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// Thème de l'interface graphique, gardé brut : seule la GUI l'interprète, de façon
+    /// tolérante ([`crate::theme::Theme::from_table`]). Une faute ici ne bloque jamais le démon.
+    #[serde(skip_serializing_if = "toml::Table::is_empty")]
+    pub theme: toml::Table,
 }
 
 /// Version courante du format de `config.toml`.
@@ -123,5 +130,20 @@ mod tests {
         assert_eq!(c.polling_rate, Some(PollingRate::Hz250));
         assert!(toml::to_string(&c).unwrap().contains("polling_rate = 250"));
         assert!(toml::from_str::<Config>("polling_rate = 300").is_err());
+    }
+
+    #[test]
+    fn theme_is_kept_raw_and_round_trips() {
+        let text = "language = \"en\"\n\n[theme]\nbase = \"light\"\nradius = \"oops\"\n";
+        let c: Config = toml::from_str(text).unwrap();
+        assert_eq!(c.language.as_deref(), Some("en"));
+        assert_eq!(c.theme.len(), 2);
+        let back: Config = toml::from_str(&toml::to_string(&c).unwrap()).unwrap();
+        assert_eq!(back, c);
+        assert!(
+            !toml::to_string(&Config::default())
+                .unwrap()
+                .contains("theme")
+        );
     }
 }

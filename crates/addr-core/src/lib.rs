@@ -4,6 +4,7 @@
 //! - [`format`] : fichier TOML versionné (`schema_version`) et migrations.
 //! - [`store`] : fichiers XDG, CRUD, Loadout actif, import/export.
 //! - [`window`] : règles de fenêtre et choix du Loadout selon la fenêtre active.
+//! - [`theme`] : thème de la GUI (palettes intégrées, personnalisation tolérante).
 
 pub mod action;
 pub mod button;
@@ -17,6 +18,7 @@ pub mod keycode;
 mod keycode_table;
 pub mod loadout;
 pub mod store;
+pub mod theme;
 pub mod validate;
 pub mod window;
 
@@ -30,5 +32,6 @@ pub use keyboard_layout::KeyboardLayout;
 pub use keycode::KeyCode;
 pub use loadout::{Binding, Loadout};
 pub use store::{Store, StoreError};
+pub use theme::{Theme, ThemeBase};
 pub use validate::ValidationError;
 pub use window::{MatchKind, WindowInfo, WindowRule, WindowRules};
