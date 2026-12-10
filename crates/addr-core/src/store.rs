@@ -1,0 +1,674 @@
+//! Stockage des Loadouts : un fichier `<id>.toml` par Loadout dans `~/.config/addr/loadouts/`.
+//!
+//! Écritures atomiques (fichier temporaire puis renommage) : un fichier n'est jamais à moitié écrit.
+//! Le Loadout « Défaut » (`default.toml`) est créé s'il manque et ne peut pas être supprimé.
+
+use std::fs;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+
+use crate::config::{CONFIG_SCHEMA_VERSION, Config};
+use crate::format::{self, FormatError, MAX_FILE_SIZE};
+use crate::id::{InvalidId, LoadoutId};
+use crate::loadout::Loadout;
+use crate::validate::{Limits, ValidationErrors};
+
+/// Nom du Loadout « Défaut » à sa création.
+pub const DEFAULT_NAME: &str = "Défaut";
+/// Essais max. pour trouver un nom ou un identifiant libre.
+const MAX_SUFFIX: u32 = 1_000;
+
+/// Erreur de stockage.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum StoreError {
+    /// Dossier de configuration introuvable (`$HOME` absent).
+    #[error("dossier de configuration introuvable ($HOME ou $XDG_CONFIG_HOME)")]
+    NoConfigDir,
+    /// Erreur d'entrée/sortie sur un fichier.
+    #[error("{}: {source}", path.display())]
+    Io {
+        /// Fichier concerné.
+        path: PathBuf,
+        /// Erreur système.
+        source: io::Error,
+    },
+    /// Fichier illisible ou invalide.
+    #[error("{origin} : {source}")]
+    Format {
+        /// Fichier ou source (« import »).
+        origin: String,
+        /// Détail.
+        source: FormatError,
+    },
+    /// Loadout absent.
+    #[error("Loadout « {0} » introuvable")]
+    NotFound(LoadoutId),
+    /// Un autre Loadout porte déjà ce nom.
+    #[error("un Loadout s'appelle déjà « {0} »")]
+    NameTaken(String),
+    /// Tentative de suppression du Loadout « Défaut ».
+    #[error("le Loadout « Défaut » ne peut pas être supprimé")]
+    DefaultProtected,
+    /// Identifiant mal formé (fichier mal nommé dans le dossier).
+    #[error(transparent)]
+    InvalidId(#[from] InvalidId),
+    /// Règles du modèle non respectées.
+    #[error(transparent)]
+    Invalid(#[from] ValidationErrors),
+    /// Aucun nom ou identifiant libre trouvé.
+    #[error("impossible de trouver un nom libre pour « {0} »")]
+    NoFreeName(String),
+}
+
+type Result<T> = std::result::Result<T, StoreError>;
+
+/// Un fichier du dossier des Loadouts, lisible ou non.
+#[derive(Debug)]
+pub struct Entry {
+    /// Nom du fichier sans `.toml`.
+    pub id: String,
+    /// Contenu, ou l'erreur qui empêche de le lire.
+    pub loadout: Result<Loadout>,
+}
+
+/// Options d'import.
+#[derive(Debug, Clone, Default)]
+pub struct ImportOptions {
+    /// Remplace le nom contenu dans le fichier.
+    pub name: Option<String>,
+    /// Écrase le Loadout de même nom au lieu de renommer l'import.
+    pub replace: bool,
+}
+
+/// Résultat d'un import.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Imported {
+    /// Identifiant attribué.
+    pub id: LoadoutId,
+    /// Nom final.
+    pub name: String,
+    /// `true` si le nom a été changé pour éviter un conflit.
+    pub renamed: bool,
+    /// `true` si un Loadout existant a été écrasé (`replace`).
+    pub replaced: bool,
+}
+
+/// Accès aux fichiers de configuration d'ADDR.
+#[derive(Debug, Clone)]
+pub struct Store {
+    root: PathBuf,
+}
+
+impl Store {
+    /// Ouvre `$XDG_CONFIG_HOME/addr` (par défaut `~/.config/addr`).
+    pub fn open_default() -> Result<Self> {
+        let dirs = directories::BaseDirs::new().ok_or(StoreError::NoConfigDir)?;
+        Self::open(dirs.config_dir().join("addr"))
+    }
+
+    /// Ouvre (et crée si besoin) un dossier de configuration, et garantit le Loadout « Défaut ».
+    pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
+        let store = Self { root: root.into() };
+        let dir = store.loadouts_dir();
+        fs::create_dir_all(&dir).map_err(|source| StoreError::Io { path: dir, source })?;
+        let default = LoadoutId::default_id();
+        if !store.exists(&default) {
+            store.write(&default, &Loadout::new(DEFAULT_NAME))?;
+        }
+        Ok(store)
+    }
+
+    /// Dossier racine (`~/.config/addr`).
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Dossier des Loadouts.
+    pub fn loadouts_dir(&self) -> PathBuf {
+        self.root.join("loadouts")
+    }
+
+    /// Chemin du fichier d'un Loadout.
+    pub fn path_of(&self, id: &LoadoutId) -> PathBuf {
+        self.loadouts_dir().join(format!("{id}.toml"))
+    }
+
+    /// `true` si le fichier du Loadout existe.
+    pub fn exists(&self, id: &LoadoutId) -> bool {
+        self.path_of(id).is_file()
+    }
+
+    /// Tous les fichiers `.toml` du dossier, triés par identifiant (ordre de `LoadoutNext`).
+    pub fn list(&self) -> Result<Vec<Entry>> {
+        let mut entries: Vec<Entry> = self
+            .file_stems()?
+            .into_iter()
+            .map(|stem| {
+                let loadout = stem
+                    .parse::<LoadoutId>()
+                    .map_err(StoreError::from)
+                    .and_then(|id| self.load(&id));
+                Entry { id: stem, loadout }
+            })
+            .collect();
+        entries.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(entries)
+    }
+
+    /// Identifiants valides, triés.
+    pub fn ids(&self) -> Result<Vec<LoadoutId>> {
+        let mut ids: Vec<LoadoutId> = self
+            .file_stems()?
+            .into_iter()
+            .filter_map(|s| s.parse().ok())
+            .collect();
+        ids.sort();
+        Ok(ids)
+    }
+
+    /// Lit et valide un Loadout.
+    pub fn load(&self, id: &LoadoutId) -> Result<Loadout> {
+        let path = self.path_of(id);
+        if !path.is_file() {
+            return Err(StoreError::NotFound(id.clone()));
+        }
+        let text = read_limited(&path)?;
+        format::parse(&text).map_err(|source| StoreError::Format {
+            origin: path.display().to_string(),
+            source,
+        })
+    }
+
+    /// Enregistre un Loadout existant ou nouveau sous `id` (validation + nom unique).
+    pub fn save(&self, id: &LoadoutId, loadout: &Loadout) -> Result<()> {
+        loadout.validate().map_err(ValidationErrors)?;
+        if let Some(other) = self.find_by_name(&loadout.name)? {
+            if &other != id {
+                return Err(StoreError::NameTaken(loadout.name.clone()));
+            }
+        }
+        self.write(id, loadout)
+    }
+
+    /// Crée un Loadout vide et renvoie son identifiant.
+    pub fn create(&self, name: &str) -> Result<LoadoutId> {
+        self.insert(&Loadout::new(name))
+    }
+
+    /// Ajoute un nouveau Loadout (identifiant tiré du nom, dédoublonné).
+    pub fn insert(&self, loadout: &Loadout) -> Result<LoadoutId> {
+        loadout.validate().map_err(ValidationErrors)?;
+        if self.find_by_name(&loadout.name)?.is_some() {
+            return Err(StoreError::NameTaken(loadout.name.clone()));
+        }
+        let id = self.free_id(&loadout.name)?;
+        self.write(&id, loadout)?;
+        Ok(id)
+    }
+
+    /// Copie un Loadout sous un nouveau nom.
+    pub fn duplicate(&self, id: &LoadoutId, new_name: &str) -> Result<LoadoutId> {
+        let mut copy = self.load(id)?;
+        copy.name = new_name.to_owned();
+        self.insert(&copy)
+    }
+
+    /// Renomme un Loadout (son identifiant et son fichier ne changent pas).
+    pub fn rename(&self, id: &LoadoutId, new_name: &str) -> Result<()> {
+        let mut loadout = self.load(id)?;
+        loadout.name = new_name.to_owned();
+        self.save(id, &loadout)
+    }
+
+    /// Supprime un Loadout. « Défaut » est protégé ; si le Loadout était actif, « Défaut » le devient.
+    pub fn remove(&self, id: &LoadoutId) -> Result<()> {
+        if id.is_default() {
+            return Err(StoreError::DefaultProtected);
+        }
+        let path = self.path_of(id);
+        if !path.is_file() {
+            return Err(StoreError::NotFound(id.clone()));
+        }
+        fs::remove_file(&path).map_err(|source| StoreError::Io { path, source })?;
+        if self.read_config()?.active_loadout.as_ref() == Some(id) {
+            self.set_active(&LoadoutId::default_id())?;
+        }
+        Ok(())
+    }
+
+    /// Contenu d'export : fichier TOML autonome et canonique.
+    pub fn export(&self, id: &LoadoutId) -> Result<String> {
+        let loadout = self.load(id)?;
+        format::to_toml(&loadout).map_err(|source| StoreError::Format {
+            origin: id.to_string(),
+            source,
+        })
+    }
+
+    /// Importe un fichier (taille bornée), cf. [`Store::import_str`].
+    pub fn import_file(&self, path: &Path, opts: &ImportOptions) -> Result<Imported> {
+        let text = read_limited(path)?;
+        self.import_str(&text, opts).map_err(|e| match e {
+            StoreError::Format { source, .. } => StoreError::Format {
+                origin: path.display().to_string(),
+                source,
+            },
+            other => other,
+        })
+    }
+
+    /// Importe un Loadout. Fichier invalide : refusé sans rien écrire.
+    /// Conflit de nom : « Nom (2) » (ou écrasement si `opts.replace`).
+    pub fn import_str(&self, text: &str, opts: &ImportOptions) -> Result<Imported> {
+        let mut loadout = format::parse(text).map_err(|source| StoreError::Format {
+            origin: "import".to_owned(),
+            source,
+        })?;
+        if let Some(name) = &opts.name {
+            loadout.name = name.clone();
+            loadout.validate().map_err(ValidationErrors)?;
+        }
+        let wanted = loadout.name.clone();
+
+        if let Some(existing) = self.find_by_name(&wanted)? {
+            if opts.replace {
+                self.write(&existing, &loadout)?;
+                return Ok(Imported {
+                    id: existing,
+                    name: wanted,
+                    renamed: false,
+                    replaced: true,
+                });
+            }
+            loadout.name = self.free_name(&wanted)?;
+        }
+        let id = self.insert(&loadout)?;
+        Ok(Imported {
+            id,
+            renamed: loadout.name != wanted,
+            name: loadout.name,
+            replaced: false,
+        })
+    }
+
+    /// Loadout actif (« Défaut » si aucun n'est choisi ou si celui choisi a disparu).
+    pub fn active(&self) -> Result<LoadoutId> {
+        Ok(self
+            .read_config()?
+            .active_loadout
+            .filter(|id| self.exists(id))
+            .unwrap_or_else(LoadoutId::default_id))
+    }
+
+    /// Choisit le Loadout actif (il doit exister).
+    pub fn set_active(&self, id: &LoadoutId) -> Result<()> {
+        if !self.exists(id) {
+            return Err(StoreError::NotFound(id.clone()));
+        }
+        let mut config = self.read_config()?;
+        config.schema_version = CONFIG_SCHEMA_VERSION;
+        config.active_loadout = Some(id.clone());
+        let text = toml::to_string(&config).map_err(|e| StoreError::Format {
+            origin: "config.toml".to_owned(),
+            source: FormatError::Toml(e.to_string()),
+        })?;
+        write_atomic(&self.root.join("config.toml"), &text)
+    }
+
+    /// Lit `config.toml` (valeurs par défaut s'il n'existe pas).
+    pub fn read_config(&self) -> Result<Config> {
+        let path = self.root.join("config.toml");
+        if !path.is_file() {
+            return Ok(Config::default());
+        }
+        let text = read_limited(&path)?;
+        toml::from_str(&text).map_err(|e| StoreError::Format {
+            origin: path.display().to_string(),
+            source: FormatError::Toml(e.to_string()),
+        })
+    }
+
+    /// Identifiant du Loadout qui porte ce nom (insensible à la casse), parmi les fichiers lisibles.
+    pub fn find_by_name(&self, name: &str) -> Result<Option<LoadoutId>> {
+        let wanted = name.trim().to_lowercase();
+        for entry in self.list()? {
+            if let (Ok(l), Ok(id)) = (&entry.loadout, entry.id.parse::<LoadoutId>()) {
+                if l.name.to_lowercase() == wanted {
+                    return Ok(Some(id));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// Premier nom libre : « Nom (2) », « Nom (3) »… (tronqué pour tenir dans la limite).
+    fn free_name(&self, name: &str) -> Result<String> {
+        for n in 2..MAX_SUFFIX {
+            let suffix = format!(" ({n})");
+            let room = Limits::NAME_MAX - suffix.chars().count();
+            let base: String = name.chars().take(room).collect();
+            let candidate = format!("{}{suffix}", base.trim_end());
+            if self.find_by_name(&candidate)?.is_none() {
+                return Ok(candidate);
+            }
+        }
+        Err(StoreError::NoFreeName(name.to_owned()))
+    }
+
+    /// Premier identifiant libre tiré du nom : `cs2`, `cs2-2`, `cs2-3`…
+    fn free_id(&self, name: &str) -> Result<LoadoutId> {
+        let base = LoadoutId::slugify(name);
+        if !self.exists(&base) {
+            return Ok(base);
+        }
+        (2..MAX_SUFFIX)
+            .map(|n| base.with_suffix(n))
+            .find(|id| !self.exists(id))
+            .ok_or_else(|| StoreError::NoFreeName(name.to_owned()))
+    }
+
+    fn write(&self, id: &LoadoutId, loadout: &Loadout) -> Result<()> {
+        let text = format::to_toml(loadout).map_err(|source| StoreError::Format {
+            origin: id.to_string(),
+            source,
+        })?;
+        write_atomic(&self.path_of(id), &text)
+    }
+
+    /// Noms (sans `.toml`) des fichiers du dossier, fichiers cachés/temporaires exclus.
+    fn file_stems(&self) -> Result<Vec<String>> {
+        let dir = self.loadouts_dir();
+        let io_err = |source| StoreError::Io {
+            path: dir.clone(),
+            source,
+        };
+        let mut stems = Vec::new();
+        for entry in fs::read_dir(&dir).map_err(io_err)? {
+            let path = entry.map_err(io_err)?.path();
+            let is_toml = path.extension().is_some_and(|e| e == "toml");
+            let stem = path.file_stem().and_then(|s| s.to_str());
+            if let (true, Some(stem)) = (is_toml && path.is_file(), stem) {
+                if !stem.starts_with('.') {
+                    stems.push(stem.to_owned());
+                }
+            }
+        }
+        Ok(stems)
+    }
+}
+
+/// Lit un fichier texte en refusant ceux de plus de [`MAX_FILE_SIZE`] octets.
+fn read_limited(path: &Path) -> Result<String> {
+    let io_err = |source| StoreError::Io {
+        path: path.to_owned(),
+        source,
+    };
+    let mut text = String::new();
+    fs::File::open(path)
+        .map_err(io_err)?
+        .take(MAX_FILE_SIZE + 1)
+        .read_to_string(&mut text)
+        .map_err(io_err)?;
+    if text.len() as u64 > MAX_FILE_SIZE {
+        return Err(StoreError::Format {
+            origin: path.display().to_string(),
+            source: FormatError::TooLarge,
+        });
+    }
+    Ok(text)
+}
+
+/// Écrit dans `.<nom>.tmp` puis renomme : le fichier final est toujours complet.
+fn write_atomic(path: &Path, text: &str) -> Result<()> {
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let tmp = path.with_file_name(format!(".{file_name}.tmp"));
+    fs::write(&tmp, text).map_err(|source| StoreError::Io {
+        path: tmp.clone(),
+        source,
+    })?;
+    fs::rename(&tmp, path).map_err(|source| StoreError::Io {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use super::*;
+    use crate::action::Action;
+    use crate::button::Button;
+    use crate::loadout::Binding;
+
+    /// Dossier temporaire supprimé à la fin du test.
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new() -> Self {
+            static N: AtomicU32 = AtomicU32::new(0);
+            let n = N.fetch_add(1, Ordering::Relaxed);
+            let dir =
+                std::env::temp_dir().join(format!("addr-core-test-{}-{n}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            Self(dir)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn store() -> (TempDir, Store) {
+        let tmp = TempDir::new();
+        let store = Store::open(&tmp.0).unwrap();
+        (tmp, store)
+    }
+
+    fn id(s: &str) -> LoadoutId {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn open_creates_protected_default() {
+        let (_tmp, s) = store();
+        let def = LoadoutId::default_id();
+        assert_eq!(s.ids().unwrap(), std::slice::from_ref(&def));
+        assert_eq!(s.load(&def).unwrap().name, DEFAULT_NAME);
+        assert!(matches!(s.remove(&def), Err(StoreError::DefaultProtected)));
+        // Réouverture : « Défaut » modifié n'est pas écrasé.
+        s.rename(&def, "Bureau").unwrap();
+        let s = Store::open(s.root()).unwrap();
+        assert_eq!(s.load(&def).unwrap().name, "Bureau");
+    }
+
+    #[test]
+    fn crud() {
+        let (_tmp, s) = store();
+        let cs = s.create("Counter-Strike 2").unwrap();
+        assert_eq!(cs, id("counter-strike-2"));
+        assert!(s.path_of(&cs).is_file());
+
+        let mut l = s.load(&cs).unwrap();
+        l.bindings.insert(
+            Button::Side1,
+            Binding {
+                label: "Grenade".into(),
+                action: Action::Key {
+                    key: "KEY_G".parse().unwrap(),
+                    modifiers: vec![],
+                },
+            },
+        );
+        s.save(&cs, &l).unwrap();
+        assert_eq!(s.load(&cs).unwrap(), l);
+
+        s.rename(&cs, "CS2").unwrap();
+        assert_eq!(s.load(&cs).unwrap().name, "CS2");
+        assert!(s.exists(&cs), "renommer ne change pas l'identifiant");
+
+        let copy = s.duplicate(&cs, "CS2 copie").unwrap();
+        assert_eq!(copy, id("cs2-copie"));
+        assert_eq!(s.load(&copy).unwrap().bindings, l.bindings);
+
+        s.remove(&copy).unwrap();
+        assert!(matches!(s.load(&copy), Err(StoreError::NotFound(_))));
+        assert!(matches!(s.remove(&copy), Err(StoreError::NotFound(_))));
+        assert_eq!(s.ids().unwrap(), [id("counter-strike-2"), id("default")]);
+    }
+
+    #[test]
+    fn names_are_unique_case_insensitive() {
+        let (_tmp, s) = store();
+        s.create("Elden Ring").unwrap();
+        assert!(matches!(
+            s.create("elden ring"),
+            Err(StoreError::NameTaken(_))
+        ));
+        assert!(matches!(s.create("Défaut"), Err(StoreError::NameTaken(_))));
+        let other = s.create("Autre").unwrap();
+        assert!(matches!(
+            s.rename(&other, "ELDEN RING"),
+            Err(StoreError::NameTaken(_))
+        ));
+        // Renommer sans changer de nom (ou juste la casse) est permis.
+        s.rename(&other, "AUTRE").unwrap();
+    }
+
+    #[test]
+    fn ids_are_deduplicated() {
+        let (_tmp, s) = store();
+        assert_eq!(s.create("CS 2").unwrap(), id("cs-2"));
+        assert_eq!(s.create("CS-2").unwrap(), id("cs-2-2"));
+        assert_eq!(s.create("Default").unwrap(), id("default-2"));
+    }
+
+    #[test]
+    fn invalid_loadout_is_not_written() {
+        let (_tmp, s) = store();
+        let mut l = Loadout::new("x");
+        l.bindings.insert(
+            Button::Left,
+            Binding {
+                label: String::new(),
+                action: Action::Disabled,
+            },
+        );
+        assert!(matches!(s.insert(&l), Err(StoreError::Invalid(_))));
+        assert!(matches!(s.create(""), Err(StoreError::Invalid(_))));
+        assert_eq!(s.ids().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn export_import_round_trip_and_conflicts() {
+        let (_tmp, s) = store();
+        let cs = s.create("CS2").unwrap();
+        let text = s.export(&cs).unwrap();
+        assert!(
+            !text.contains(&*s.root().to_string_lossy()),
+            "pas de chemin absolu"
+        );
+
+        // Même nom : renommé automatiquement.
+        let imp = s.import_str(&text, &ImportOptions::default()).unwrap();
+        assert_eq!(
+            imp,
+            Imported {
+                id: id("cs2-2"),
+                name: "CS2 (2)".into(),
+                renamed: true,
+                replaced: false
+            }
+        );
+        let imp = s.import_str(&text, &ImportOptions::default()).unwrap();
+        assert_eq!((imp.id.as_str(), imp.name.as_str()), ("cs2-3", "CS2 (3)"));
+
+        // Nom imposé.
+        let opts = ImportOptions {
+            name: Some("Mon CS".into()),
+            replace: false,
+        };
+        let imp = s.import_str(&text, &opts).unwrap();
+        assert_eq!((imp.id.as_str(), imp.renamed), ("mon-cs", false));
+
+        // Remplacement : garde l'identifiant existant.
+        let mut changed = s.load(&cs).unwrap();
+        changed.window_classes = vec!["cs2".into()];
+        let changed_text = format::to_toml(&changed).unwrap();
+        let opts = ImportOptions {
+            name: None,
+            replace: true,
+        };
+        let imp = s.import_str(&changed_text, &opts).unwrap();
+        assert_eq!((imp.id, imp.replaced), (cs.clone(), true));
+        assert_eq!(s.load(&cs).unwrap(), changed);
+    }
+
+    #[test]
+    fn import_rejects_invalid_files_without_writing() {
+        let (tmp, s) = store();
+        let before = s.ids().unwrap();
+        for text in [
+            "",
+            "schema_version = 9\nname = \"x\"",
+            "schema_version = 1\nname = \"\"",
+        ] {
+            assert!(s.import_str(text, &ImportOptions::default()).is_err());
+        }
+        let opts = ImportOptions {
+            name: Some(" ".into()),
+            replace: false,
+        };
+        assert!(
+            s.import_str("schema_version = 1\nname = \"x\"", &opts)
+                .is_err()
+        );
+
+        let big = tmp.0.join("big.toml");
+        fs::write(&big, "#".repeat(MAX_FILE_SIZE as usize + 10)).unwrap();
+        let err = s.import_file(&big, &ImportOptions::default()).unwrap_err();
+        assert!(err.to_string().contains("big.toml"), "{err}");
+        assert_eq!(s.ids().unwrap(), before);
+    }
+
+    #[test]
+    fn active_loadout() {
+        let (_tmp, s) = store();
+        let def = LoadoutId::default_id();
+        assert_eq!(s.active().unwrap(), def);
+        let cs = s.create("CS2").unwrap();
+        s.set_active(&cs).unwrap();
+        assert_eq!(s.active().unwrap(), cs);
+        assert!(matches!(
+            s.set_active(&id("nope")),
+            Err(StoreError::NotFound(_))
+        ));
+        s.remove(&cs).unwrap();
+        assert_eq!(s.active().unwrap(), def);
+        assert_eq!(s.read_config().unwrap().active_loadout, Some(def));
+    }
+
+    #[test]
+    fn list_reports_broken_files_and_ignores_others() {
+        let (_tmp, s) = store();
+        let dir = s.loadouts_dir();
+        fs::write(dir.join("broken.toml"), "nope [").unwrap();
+        fs::write(dir.join("Bad Name.toml"), "").unwrap();
+        fs::write(dir.join(".hidden.toml"), "").unwrap();
+        fs::write(dir.join("notes.txt"), "").unwrap();
+        let entries = s.list().unwrap();
+        let ids: Vec<_> = entries.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, ["Bad Name", "broken", "default"]);
+        assert!(matches!(entries[0].loadout, Err(StoreError::InvalidId(_))));
+        assert!(matches!(entries[1].loadout, Err(StoreError::Format { .. })));
+        assert!(entries[2].loadout.is_ok());
+        // Un fichier cassé n'empêche pas de créer d'autres Loadouts.
+        s.create("Ok").unwrap();
+    }
+}
