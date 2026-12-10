@@ -19,12 +19,13 @@ Livrable : tests unitaires complets.
 xkbcommon : keycode ↔ libellé selon le layout, caractère → keycode + modificateurs. Détection du layout (KDE, puis fallbacks) et suivi à chaud. CLI `addr layout`.
 Livrable : tests AZERTY fr / QWERTY us / QWERTZ de.
 
-## [ ] 4 — Démon `addrd`
+## [x] 4 — Démon `addrd` (`stage/04-daemon`)
 Service systemd utilisateur, tokio current_thread, moniteur udev (branchement/débranchement → application du Loadout actif), API D-Bus (get/set Loadout actif, reload), arrêt propre. Mesurer RSS et CPU au repos.
 Livrable : démon < 5 Mo, 0 % CPU au repos, réagit au branchement.
+Mesuré (release) : RSS 4,8 Mo (PSS 2,1 Mo), 1 thread, 0 tick CPU et 0 réveil en 30 s, rebranchement détecté (un seul événement par branchement).
 
 ## [ ] 5 — Remap des boutons
-Interception (grab de l'interface des boutons latéraux, ou mode logiciel via HID), périphérique virtuel uinput, exécution des Actions : Key, MouseButton, Sequence (tous les modes), Dpi*, Loadout*. Ce que la mémoire interne sait faire passe par elle. CLI `addr bind <bouton> <action> --label`.
+Implémenter le trait `Applier` du démon (`addr-daemon/src/apply.rs`). Interception (grab de l'interface des boutons latéraux, ou mode logiciel via HID), périphérique virtuel uinput, exécution des Actions : Key, MouseButton, Sequence (tous les modes), Dpi*, Loadout*. Ce que la mémoire interne sait faire passe par elle. CLI `addr bind <bouton> <action> --label`.
 Livrable : remaps testés à la main par l'humain (procédure dans le README), latence non perceptible.
 
 ## [ ] 6 — DPI et polling rate

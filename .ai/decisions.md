@@ -31,6 +31,14 @@ Format : `D<n> — choix — raison`. Ajouter les nouvelles en bas, ne jamais su
 - D26 — Détection du layout : réglage manuel (`keyboard_layout` dans `config.toml`) **prioritaire** (choix de l'humain), puis KDE D-Bus, `kxkbrc`, `XKB_DEFAULT_*`, `locale1`, `us`. KDE ne donne pas la variante : elle est reprise d'une autre source qui liste le même layout à la même position. Suivi à chaud : signaux KDE `layoutChanged`/`layoutListChanged`.
 - D27 — Texte → touches : frappe directe d'abord (bloc principal avant pavé, puis moins de modificateurs), sinon touche morte + touche via la table Compose de la locale (choix de l'humain : « ê » = `^` puis `e`). Verr. Maj et NumLock jamais utilisés comme modificateurs.
 - D28 — `Keymap` précalcule libellés et table des caractères à la compilation (xkbcommon, contexte sans `XKB_DEFAULT_*`, modèle `pc105`) : consultation sans FFI, type `Send + Sync`. Libellés en français pour les touches spéciales, nom evdev pour les touches sans caractère.
+- D29 — Crate `addr-ipc` (noms D-Bus + proxy) partagée par démon, CLI et GUI — un seul contrat, sans que la CLI dépende du binaire du démon. Noms : `io.github.adamrse.Addr` / `/io/github/adamrse/Addr` / interface versionnée `io.github.adamrse.Addr1`.
+- D30 — Une seule instance : nom D-Bus demandé **sans** remplacement (zbus remplace par défaut) et **avant** de toucher à la souris — une seconde instance s'arrête sans effet, deux démons ne pilotent jamais la souris.
+- D31 — Hotplug : tout événement udev hidraw/`eventN` relance une lecture de sysfs ; la souris est prête quand ses nœuds utiles sont initialisés par udev (`is_initialized`, droits `uaccess` posés) ; seules les transitions comptent — robuste aux rafales et aux événements manqués, sans polling.
+- D32 — `AsyncFd::register_with_interest` (tokio 1.54 a déprécié les constructeurs sûrs) : dérogation D14 locale et justifiée dans `hotplug.rs` (la socket udev possède son descripteur).
+- D33 — Installation de développement utilisateur sans sudo (`scripts/install-user.sh` : `~/.local/bin`, `~/.config/systemd/user`), service activé à la connexion (`WantedBy=default.target`) — choix de l'humain, étape 4. `Type=dbus` : prêt quand le nom est pris. Le `.deb` (étape 11) utilisera `@BINDIR@=/usr/bin`.
+- D34 — Logs : `log` + `env_logger` sans features par défaut (pas de regex ni de couleurs), sans horodatage (journald horodate).
+- D35 — La vérification du firmware à l'attache est non bloquante : juste après un branchement, la souris met ~0,5 s à répondre (timeout 1 s).
+- D36 — Budget mémoire : 4,8 Mo de RSS en release (dont 2,5 Mo de bibliothèques partagées), marge faible. Si l'étape 5 dépasse 5 Mo : `opt-level = "s"` pour `addr-daemon` (profil par paquet), puis réduire les features.
 
 ## À confirmer avec l'humain (le premier agent concerné pose la question)
 - (aucune)

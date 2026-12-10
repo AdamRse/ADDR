@@ -19,7 +19,7 @@ Nœuds evdev créés par le noyau (interface 0) : pointeur (« … Gaming Mouse 
 ## Transport
 - Requête : écrire 65 octets sur **hidraw1** = `00` (pas d'id de rapport) + paquet de 64 octets.
 - Réponse : arrive sur **hidraw0** comme rapport d'entrée `0x0E` (64 octets id compris), mêlée aux rapports souris. Rien n'arrive sur hidraw1.
-- Correspondance : la réponse répète les 4 premiers octets de la requête (`IDENT` : seulement les 2 premiers). Délai observé < 10 ms, timeout ADDR 1 s.
+- Correspondance : la réponse répète les 4 premiers octets de la requête (`IDENT` : seulement les 2 premiers). Délai observé < 10 ms (≈ 0,5 s juste après un branchement, le temps que la souris démarre), timeout ADDR 1 s.
 - Purger les paquets en attente sur hidraw0 avant une série de requêtes.
 
 ## Commandes (octet 0 = `0x0E` lecture, `0x07` écriture)

@@ -33,6 +33,17 @@ sudo scripts/install.sh
 ```
 Elle installe `/etc/udev/rules.d/70-addr.rules`. Pour vérifier : `ls -l /dev/hidraw*` doit afficher un `+` sur les nœuds de la souris.
 
+Puis le démon `addrd` et la commande `addr`, **sans sudo**, pour votre utilisateur (à relancer après chaque mise à jour du code) :
+```sh
+scripts/install-user.sh
+```
+Il compile, copie `addr` et `addrd` dans `~/.local/bin`, installe le service `~/.config/systemd/user/addrd.service`, l'active (il démarre à chaque connexion) et le lance. Le démon dort tant que rien ne se passe (0 % CPU, < 5 Mo de mémoire) et applique le Loadout actif dès que la souris est branchée.
+```sh
+systemctl --user status addrd      # état du service
+journalctl --user -u addrd -f      # journal en direct
+systemctl --user restart addrd     # redémarrage (stop / start / reload aussi)
+```
+
 **ckb-next** : il prend le contrôle de la même souris. Arrêtez-le avant d'utiliser ADDR :
 ```sh
 sudo systemctl stop ckb-next-daemon      # relance : sudo systemctl start ckb-next-daemon
@@ -58,7 +69,14 @@ addr loadout export counter-strike-2 cs2.toml   # exporte (sans fichier : affich
 addr loadout import cs2.toml [--name N] [--replace]  # importe (renomme « Nom (2) » en cas de conflit)
 addr loadout rm counter-strike-2           # supprime
 ```
-Les bindings ne sont pas encore appliqués à la souris (étape 5).
+Si le démon tourne, `addr loadout use` lui transmet le choix et il l'applique aussitôt ; les autres modifications lui sont signalées. Les bindings ne sont pas encore appliqués à la souris (étape 5).
+
+### Démon
+```sh
+addr daemon status               # Loadout actif, souris, mémoire, threads, temps CPU
+addr daemon status --sample 30   # mesure en plus l'usage CPU pendant 30 s
+addr daemon reload               # relit les fichiers et réapplique le Loadout actif
+```
 
 ### Layout clavier
 Les touches sont enregistrées par position physique (`KEY_Q`) et affichées selon votre layout : `KEY_Q` s'affiche « A » en AZERTY. Le layout est détecté automatiquement (KDE, puis réglages système).
@@ -117,9 +135,21 @@ cargo build --release && export XDG_CONFIG_HOME=/tmp/addr-test && A=./target/rel
 6. `cargo test --workspace -- --ignored detects_session --nocapture` : affiche le layout détecté.
 7. Nettoyage : `rm -r /tmp/addr-test && unset XDG_CONFIG_HOME`.
 
+### Étape 4 — Démon `addrd`
+Souris branchée, ckb-next arrêté, règle udev installée (étape 1).
+1. `scripts/install-user.sh` (sans sudo) se termine par « Démon actif ». `systemctl --user status addrd` affiche `active (running)` et `Tasks: 1`.
+2. `journalctl --user -u addrd -n 10` montre « souris branchée », « souris prête (…, firmware 3.20) » et « Loadout « Défaut » … appliqué ».
+3. `addr daemon status --sample 30` (sans toucher la souris) : `Mémoire (RSS)` < 5 Mo, `Threads : 1`, `CPU au repos : 0.00 %`.
+4. Branchement à chaud : lancez `journalctl --user -u addrd -f`, débranchez la souris (« souris débranchée », « souris libérée »), attendez 3 s, rebranchez-la (« souris branchée », puis le Loadout appliqué). Un seul message par branchement. Ctrl+C pour quitter.
+5. `addr loadout new "Test"` puis `addr loadout use test` : le journal affiche aussitôt « Loadout « Test » (test) appliqué ». `addr loadout use nope` est refusé. `addr loadout use default && addr loadout rm test`.
+6. Une seule instance : `addrd` lancé à la main répond « un autre addrd tourne déjà » et s'arrête.
+7. `systemctl --user stop addrd` : le journal affiche « souris libérée » puis « arrêt ». `addr daemon status` répond « addrd ne tourne pas ». `systemctl --user start addrd` pour le relancer.
+8. Redémarrage de session (facultatif) : après reconnexion, `systemctl --user status addrd` est `active` sans action de votre part.
+
 ## Désinstallation
 ```sh
-sudo scripts/uninstall.sh
+scripts/uninstall-user.sh      # démon et commande addr (vos Loadouts sont conservés)
+sudo scripts/uninstall.sh      # règle udev
 ```
 
 ## Licence
