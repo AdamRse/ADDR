@@ -33,7 +33,7 @@ Octet 3 des sous-commandes `0x13` : `00` = valeur active, `01` = mémoire intern
 | Lift-off | `0e 13 03 MM` | [4] valeur brute (actif 5, mémoire 3) | oui (sens des valeurs : `[hypothèse]` 1 bas → 5 haut) |
 | Angle snap | `0e 13 04 MM` | [4] 0/1 | oui |
 | Palier DPI n (0 = sniper) | `0e 13 dN MM` | [5..7] X LE, [7..9] Y LE, [9..12] couleur RGB de l'indicateur | oui en actif. En mémoire, paliers 1–5 : X=0, Y=0xBCBC (non interprété, valeurs non initialisées ?) ; couleurs cohérentes |
-| Couleur stockée zone n | `0e 13 1N 01` (N = 0–3 : avant, logo, molette, côté `[hypothèse]` ordre ckb-next) | [4..7] RGB | lecture oui |
+| Couleur zone n | `0e 13 1N MM` (N = 0–3 : avant, logo, molette, côté) | [4..7] RGB. Actif = couleur affichée (change sans cesse pendant un effet animé) | oui |
 | GUID du profil stocké | `0e 15 01 0E` (E = 0 profil, 1 mode) | [4..20] | lecture oui (vide ici) |
 | Nom du profil stocké | `0e 16 01 0E` | [4..64] UTF-16LE terminé par 0 (« Adam » / « Default ») | oui |
 
@@ -49,9 +49,11 @@ Seules celles-ci existent dans ADDR (`nxp::set_*`, D18). Vérifiées sur la sour
 | Angle snap (actif) | `07 13 04 00 v 05` (octet `05` repris de ckb-next) | OK |
 | Mode des boutons | `07 04 MM` (01 matériel, 02 logiciel) | OK. Volatile. `02` garde tous les réglages actifs ; **`01` remet tous les réglages actifs (palier courant, valeurs et couleurs des paliers, masque, lift, snap) à ceux de la souris, même s'il y était déjà** |
 | Polling rate | `07 0a 00 00 ms` (1, 2, 4, 8) | OK. **La souris se déconnecte et se reconnecte** (~1 s, nouveau numéro USB) ; la valeur tient après la reconnexion (`IDENT` [16]). Stocké dans la souris : la valeur tient après un redémarrage du PC sans démon (confirmé par l'humain, étape 7). |
+| Mode d'éclairage | `07 05 MM` (02 ADDR, 01 profil) | OK. Volatile. `02` **fige** l'effet du profil (les zones gardent leur couleur du moment) ; `01` ne le relance pas : seul `07 04 01` le relance |
+| Couleurs (actives) | `07 22 n 01` + n × `(zone, R, G, B)` ; zones 1 avant, 2 logo, 3 indicateur DPI, 4 molette, 5 côté | OK (relu par `0e 13 1N 00`, mémoire inchangée). Sans `07 05 02`, un effet animé écrase aussitôt les zones qu'il anime ; une zone fixe du profil garde la couleur jusqu'au prochain `07 04 01` |
 | Routage des boutons (logiciel) | `07 40 14 00` + 20 × `(index 1–20, route)` ; route `80` HID, `40` Corsair | OK. Index = bit du rapport Corsair + 1 |
 
-Non utilisées : `07 13 xx 01` (mémoire : format des paliers incohérent à la lecture, X = 0 / Y = `0xBCBC`, alors que les valeurs actives d'origine sont correctes — les réglages d'origine viennent d'ailleurs), `07 22`/`07 13 1N 01` (couleurs).
+Non utilisées : `07 13 xx 01` (mémoire : format des paliers incohérent à la lecture, X = 0 / Y = `0xBCBC`, alors que les valeurs actives d'origine sont correctes — les réglages d'origine viennent d'ailleurs), `07 13 1N 01` (couleurs stockées), `07 13 1N 00` (sans effet visible : l'effet du profil l'écrase).
 **Interdits** : `07 02` (reset), `07 0c`/`07 0d` (firmware).
 
 ## Mode logiciel (`07 04 02`)
@@ -60,6 +62,12 @@ Non utilisées : `07 13 xx 01` (mémoire : format des paliers incohérent à la 
 - Routage par défaut observé : clics, molette, précédent/suivant en HID, le reste en Corsair. Molette routée `40` : plus de `BTN_MIDDLE`, bit 2 du rapport `0x03`.
 - Tout router en HID est inutilisable : DPI avant/arrière et latéraux deviennent `BTN_FORWARD`, `BTN_BACK`, `BTN_8`… **sur le pointeur** (non capturable, D15).
 - hidraw0 reçoit aussi chaque rapport de mouvement (`0x01`, 1000/s) : le lire coûte ~1 % d'un cœur souris en mouvement (0 au repos).
+
+## Éclairage
+- 5 zones (ordre ckb-next, confirmé par relecture) : avant, logo, indicateur DPI, molette, côté. L'indicateur DPI n'est pas lisible ; il suit la couleur du palier courant `[hypothèse]` tant que `07 22` ne l'écrit pas.
+- Profil « Adam » (iCUE) : arc-en-ciel animé sur avant/logo/molette, côté rouge fixe. Les couleurs stockées `0e 13 1N 01` (`#e01b24`) ne sont **pas** celles affichées : l'effet vient d'une partie du profil non lue. Aucune commande connue pour écrire un effet animé.
+- Prendre la main : `07 05 02` puis `07 22`. Rendre l'éclairage du profil : `07 04 01` (qui remet aussi les DPI actifs, cf. mode des boutons). `07 04 02` garde l'éclairage tel quel.
+- Impossible de garder l'effet du profil sur certaines zones et de fixer les autres (D62).
 
 ## Boutons DPI en mode matériel (firmware 3.20, profil enregistré « Adam »)
 Observé en traçant le palier courant : **arrière** = palier suivant, 5 → 1 (boucle), un appui maintenu ne compte qu'une fois ; **avant** = retour au palier 1 (5 → 1, 3 → 1, 1 → 1). `[hypothèse]` comportement défini par le profil enregistré (iCUE) plutôt que par le firmware. ADDR le reproduit en mode logiciel pour les boutons DPI sans binding.

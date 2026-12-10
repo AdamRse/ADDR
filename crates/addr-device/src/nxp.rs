@@ -39,6 +39,10 @@ pub mod field {
     pub const PROFILE_ID: u8 = 0x15;
     /// Nom du profil stocké (UTF-16LE).
     pub const PROFILE_NAME: u8 = 0x16;
+    /// Mode d'éclairage : effet du profil ou couleurs fixées par ADDR (écriture seule).
+    pub const LIGHTING_MODE: u8 = 0x05;
+    /// Couleurs actives des zones (écriture seule, volatile).
+    pub const COLORS: u8 = 0x22;
 }
 
 /// Entrée du profil stocké lue par `PROFILE_NAME` (octet 3).
@@ -60,7 +64,8 @@ pub mod mouse {
     pub const SNAP: u8 = 0x04;
     /// Masque des paliers DPI activés.
     pub const DPI_MASK: u8 = 0x05;
-    /// Couleur stockée de la zone 0 (zones suivantes : +1).
+    /// Couleur de la zone 0 (zones suivantes : +1), active ou stockée selon l'octet 3.
+    /// Ordre : avant, logo, molette, côté (l'indicateur DPI n'est pas lisible).
     pub const HW_COLOR: u8 = 0x10;
     /// Palier DPI 0 (sniper) ; paliers suivants : +1.
     pub const DPI_STAGE: u8 = 0xD0;
@@ -78,8 +83,24 @@ pub enum Storage {
 /// Nombre de paliers DPI (0 = sniper, 1 à 5 = paliers normaux).
 pub const DPI_STAGES: u8 = 6;
 
-/// Nombre de zones de couleur stockées (avant, logo, molette, côté).
+/// Nombre de zones de couleur lisibles (avant, logo, molette, côté).
 pub const HW_COLOR_ZONES: u8 = 4;
+
+/// Numéros des zones lumineuses dans [`set_colors`] (vérifiés, cf. `protocol.md`).
+pub mod led {
+    /// Bande avant.
+    pub const FRONT: u8 = 1;
+    /// Logo.
+    pub const LOGO: u8 = 2;
+    /// Indicateur DPI.
+    pub const DPI: u8 = 3;
+    /// Molette.
+    pub const WHEEL: u8 = 4;
+    /// Bloc des boutons latéraux.
+    pub const SIDE: u8 = 5;
+    /// Nombre de zones.
+    pub const COUNT: u8 = 5;
+}
 
 /// Délai d'attente maximal d'une réponse.
 pub const RESPONSE_TIMEOUT: Duration = Duration::from_millis(1000);
@@ -518,15 +539,65 @@ fn set_request(field: u8, sub: u8, storage: Storage, data: &[u8]) -> Packet {
 
 /// Lit les couleurs stockées des zones (hors indicateur DPI).
 pub fn read_hw_colors<T: Transport + ?Sized>(t: &mut T) -> Result<Vec<Rgb>, Error> {
+    read_colors(t, Storage::Stored)
+}
+
+/// Lit les couleurs des zones avant, logo, molette et côté. `Current` = couleurs affichées
+/// (elles changent sans cesse pendant un effet animé du profil).
+pub fn read_colors<T: Transport + ?Sized>(t: &mut T, storage: Storage) -> Result<Vec<Rgb>, Error> {
     (0..HW_COLOR_ZONES)
         .map(|i| {
             let p = query(
                 t,
-                &get_request(field::MOUSE, mouse::HW_COLOR + i, Storage::Stored as u8),
+                &get_request(field::MOUSE, mouse::HW_COLOR + i, storage as u8),
             )?;
             Ok(Rgb(p[4], p[5], p[6]))
         })
         .collect()
+}
+
+/// Qui pilote l'éclairage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LightingMode {
+    /// Effet du profil enregistré. Attention : ne relance pas un effet figé ; seul
+    /// `set_button_mode(Hardware)` le relance.
+    Hardware = 0x01,
+    /// Effet du profil figé : seules les couleurs de [`set_colors`] s'affichent.
+    Software = 0x02,
+}
+
+/// Change le mode d'éclairage. Paquet : `07 05 MM`. Volatile, aucune réponse.
+pub fn set_lighting_mode<T: Transport + ?Sized>(
+    t: &mut T,
+    mode: LightingMode,
+) -> Result<(), Error> {
+    let mut p = [0u8; PACKET_LEN];
+    p[0] = CMD_SET;
+    p[1] = field::LIGHTING_MODE;
+    p[2] = mode as u8;
+    t.send(&p)
+}
+
+/// Affiche des couleurs (valeurs actives, volatiles). Paquet :
+/// `07 22 n 01` + n × `(zone, R, G, B)` ; zones de [`led`]. Sans [`LightingMode::Software`],
+/// un effet animé du profil écrase aussitôt les zones qu'il anime.
+pub fn set_colors<T: Transport + ?Sized>(t: &mut T, zones: &[(u8, Rgb)]) -> Result<(), Error> {
+    if zones.is_empty()
+        || zones.len() > usize::from(led::COUNT)
+        || zones.iter().any(|(z, _)| !(1..=led::COUNT).contains(z))
+    {
+        return Err(Error::Invalid(format!("zones de couleur : {zones:?}")));
+    }
+    let mut p = [0u8; PACKET_LEN];
+    p[0] = CMD_SET;
+    p[1] = field::COLORS;
+    // `zones.len()` ≤ 5 : vérifié ci-dessus.
+    p[2] = zones.len() as u8;
+    p[3] = 0x01;
+    for (i, (zone, Rgb(r, g, b))) in zones.iter().enumerate() {
+        p[4 + i * 4..8 + i * 4].copy_from_slice(&[*zone, *r, *g, *b]);
+    }
+    t.send(&p)
 }
 
 /// Lit le nom du profil ou du mode stocké dans la souris.
@@ -601,6 +672,31 @@ mod tests {
         assert!(set_current_dpi_stage(&mut m, 6).is_err());
         let bad = DpiStage { x: 50, ..v };
         assert!(set_current_dpi_stage_value(&mut m, 1, &bad).is_err());
+        assert_eq!(m.sent.len(), 2);
+    }
+
+    #[test]
+    fn lighting_packets() {
+        let mut m = Mock {
+            sent: Vec::new(),
+            replies: VecDeque::new(),
+        };
+        set_lighting_mode(&mut m, LightingMode::Software).unwrap();
+        set_colors(
+            &mut m,
+            &[(led::FRONT, Rgb(1, 2, 3)), (led::SIDE, Rgb(4, 5, 6))],
+        )
+        .unwrap();
+        assert_eq!(&m.sent[0][..4], &[0x07, 0x05, 0x02, 0x00]);
+        assert_eq!(
+            &m.sent[1][..13],
+            &[0x07, 0x22, 0x02, 0x01, 1, 1, 2, 3, 5, 4, 5, 6, 0]
+        );
+        // Refus sans rien envoyer : liste vide, zone 0 ou inconnue, trop de zones.
+        assert!(set_colors(&mut m, &[]).is_err());
+        assert!(set_colors(&mut m, &[(0, Rgb(0, 0, 0))]).is_err());
+        assert!(set_colors(&mut m, &[(6, Rgb(0, 0, 0))]).is_err());
+        assert!(set_colors(&mut m, &[(1, Rgb(0, 0, 0)); 6]).is_err());
         assert_eq!(m.sent.len(), 2);
     }
 

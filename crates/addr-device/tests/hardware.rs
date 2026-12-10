@@ -133,3 +133,32 @@ fn changes_active_sensor_settings_and_restores_them() {
     assert_eq!(nxp::read_dpi(&mut t, Storage::Current).unwrap(), before);
     assert_eq!(nxp::read_dpi(&mut t, Storage::Stored).unwrap(), stored);
 }
+
+#[test]
+#[ignore = "nécessite la souris et la règle udev (affiche des couleurs puis rend l'éclairage d'origine)"]
+fn shows_colors_and_gives_lighting_back() {
+    use nxp::{ButtonMode, LightingMode, Rgb, Storage, led, mouse};
+    let (_lock, mut t) = open();
+    let stored = nxp::read_colors(&mut t, Storage::Stored).unwrap();
+    let stage = nxp::read_mouse_byte(&mut t, mouse::DPI_CURRENT, Storage::Current).unwrap();
+    nxp::set_lighting_mode(&mut t, LightingMode::Software).unwrap();
+    let wanted = [
+        (led::FRONT, Rgb(1, 2, 3)),
+        (led::LOGO, Rgb(4, 5, 6)),
+        (led::WHEEL, Rgb(7, 8, 9)),
+        (led::SIDE, Rgb(10, 11, 12)),
+    ];
+    nxp::set_colors(&mut t, &wanted).unwrap();
+    settle();
+    // Ordre de lecture : avant, logo, molette, côté. Stable : l'effet du profil est figé.
+    let expected: Vec<_> = wanted.iter().map(|(_, c)| *c).collect();
+    assert_eq!(nxp::read_colors(&mut t, Storage::Current).unwrap(), expected);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(nxp::read_colors(&mut t, Storage::Current).unwrap(), expected);
+    // Le mode matériel des boutons rend l'éclairage du profil (et remet les DPI actifs).
+    nxp::set_button_mode(&mut t, ButtonMode::Hardware).unwrap();
+    nxp::set_current_dpi_stage(&mut t, stage).unwrap();
+    settle();
+    assert_ne!(nxp::read_colors(&mut t, Storage::Current).unwrap(), expected);
+    assert_eq!(nxp::read_colors(&mut t, Storage::Stored).unwrap(), stored);
+}
