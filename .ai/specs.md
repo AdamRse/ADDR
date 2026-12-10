@@ -11,7 +11,8 @@
 - Interfaces et codes émis : voir `protocol.md`. Les boutons latéraux émettent `KEY_1`…`KEY_EQUAL` sur un nœud evdev « Keyboard » distinct du pointeur : on peut le grab sans bloquer le pointeur. DPI± n'émettent rien (gérés par le firmware ; les remapper demandera le mode logiciel, étape 5).
 
 ## Binding
-- `label` : texte libre (ex. « Grenade »), affiché dans l'UI.
+- Boutons (clés TOML et CLI) : `side_1`…`side_12`, `wheel_click`, `wheel_up`, `wheel_down`, `dpi_up`, `dpi_down` (`left`/`right` existent mais sont refusés à la validation). Bouton sans binding = comportement d'origine.
+- `label` : texte libre (ex. « Grenade »), 64 caractères max., affiché dans l'UI.
 - Actions (liste extensible) :
   - `Key` : une touche clavier, avec modificateurs éventuels (Ctrl, Shift, Alt, Super).
   - `MouseButton` : n'importe quel bouton souris, y compris clic gauche ou droit placé sur un autre bouton.
@@ -41,7 +42,24 @@
 - Changer de Loadout = recharger le moteur logiciel en mémoire (instantané). Les écritures en mémoire interne ne se font qu'au changement de Loadout, pas à chaque frappe, et seulement si les données diffèrent, pour limiter l'usure.
 
 ## Loadouts
-- CRUD, duplication, renommage, Loadout actif.
+- CRUD, duplication, renommage, Loadout actif. Nom unique (insensible à la casse), 64 caractères max. « Défaut » toujours présent, non supprimable.
+- Fichier (v1) :
+  ```toml
+  schema_version = 1
+  name = "Counter-Strike 2"
+  window_classes = ["cs2"]
+  [bindings.side_1]
+  label = "Grenade"
+  action = { type = "key", key = "KEY_G", modifiers = ["ctrl"] }   # ctrl shift alt alt_gr super
+  [bindings.side_2]
+  action = { type = "sequence", mode = "while_held", steps = [      # once while_held toggle { times = N }
+    { action = "tap", key = "KEY_E", delay_ms = 50 },                # press release tap ; key ou button
+  ] }
+  [bindings.dpi_down]
+  action = { type = "dpi_shift", dpi = 400 }                          # sans dpi : palier sniper
+  ```
+  Autres `type` : `default`, `disabled`, `mouse_button` (`button` = left right middle back forward wheel_up wheel_down wheel_left wheel_right), `dpi_up`, `dpi_down`, `dpi_cycle`, `loadout_next`, `loadout_prev` (ordre des identifiants), `loadout_set` (`id`).
+- Limites : 256 pas, délai ≤ 60 s, `times` 1–1000, DPI 100–18000 par 50, 64 classes de fenêtre.
 - Export/import : fichier `.toml` autonome (schema_version, sans chemin absolu). L'import valide le fichier et refuse proprement s'il est invalide. Il gère les conflits de nom.
 
 ## Extensibilité

@@ -22,6 +22,11 @@ Format : `D<n> — choix — raison`. Ajouter les nouvelles en bas, ne jamais su
 - D17 — La règle udev donne aussi `uaccess` sur les nœuds evdev de la souris — nécessaire pour lire/grab les boutons sans root. Limité à cette souris et à l'utilisateur de la session active.
 - D18 — Toute lecture du protocole passe par `nxp::query` (CMD_GET uniquement) ; chaque écriture sera ajoutée individuellement après vérification dans `protocol.md` — garde-fou contre l'écriture de commandes inconnues.
 - D19 — ckb-next doit être arrêté pendant l'usage d'ADDR (il met la souris en mode logiciel et lit les mêmes interfaces) — `sudo systemctl stop ckb-next-daemon` ; désactivation définitive laissée à l'humain une fois le remap d'ADDR disponible.
+- D20 — Identifiant de Loadout = slug du nom (`counter-strike-2`), aussi nom du fichier, non stocké dans le fichier et inchangé au renommage ; doublons `-2`, `-3`… — lisible et facile à taper (choix de l'humain, étape 2).
+- D21 — Loadout « Défaut » (`default.toml`) créé s'il manque, renommable, jamais supprimable ; il redevient actif si l'actif est supprimé — toujours un Loadout de repli (choix de l'humain).
+- D22 — Noms de Loadout uniques (insensible à la casse). Import en conflit : renommé « Nom (2) », `--replace` écrase en gardant l'identifiant existant (choix de l'humain).
+- D23 — `serde` + `toml` + `directories` dans `addr-core` ; table des keycodes générée depuis `linux/input-event-codes.h` et versionnée (`keycode_table.rs`) plutôt que dépendre d'`evdev` — `core` reste sans dépendance système.
+- D24 — Validation stricte : `deny_unknown_fields` partout (limite serde : champ en trop ignoré sur les actions sans paramètre), séquences équilibrées (tout `press` a son `release`), fichiers ≤ 1 Mio, écritures atomiques (temporaire + renommage). Un fichier plus récent que le binaire est refusé.
 
 ## À confirmer avec l'humain (le premier agent concerné pose la question)
 - (aucune)

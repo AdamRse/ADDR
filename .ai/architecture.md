@@ -53,5 +53,6 @@ Versions, licence et lints communs dans `[workspace.package]` / `[workspace.lint
 `lto = "fat"`, `codegen-units = 1`, `opt-level = 3`, `strip = true`, `panic = "abort"`.
 
 ## Fichiers utilisateur (XDG)
-- `~/.config/addr/config.toml` : réglages globaux et thème.
-- `~/.config/addr/loadouts/<id>.toml` : un fichier par Loadout (export = copie du fichier).
+- `~/.config/addr/config.toml` : réglages globaux (`active_loadout`, thème à venir).
+- `~/.config/addr/loadouts/<id>.toml` : un fichier par Loadout (export = version canonique du fichier). Accès uniquement via `addr_core::Store` (validation, écriture atomique, « Défaut » garanti).
+- Format versionné : `addr_core::format` (`SCHEMA_VERSION`, tableau `MIGRATIONS` vN → vN+1 sur la table TOML brute).

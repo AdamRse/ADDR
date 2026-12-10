@@ -1,0 +1,344 @@
+//! Loadout (configuration complète pour un jeu) et ses bindings.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::action::{Action, SequenceMode, StepInput, StepKind};
+use crate::button::Button;
+use crate::validate::{Limits, ValidationError};
+
+/// Configuration complète pour un jeu (1 jeu = 1 Loadout).
+///
+/// L'identifiant n'est pas stocké dedans : c'est le nom du fichier (cf. [`crate::LoadoutId`]).
+/// Nouveaux réglages (DPI, RGB…) : champ `#[serde(default)]` pour garder les vieux fichiers lisibles.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Loadout {
+    /// Nom affiché (« Counter-Strike 2 »).
+    pub name: String,
+    /// Classes de fenêtre qui activent ce Loadout (`steam_app_730`, `cs2`…).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub window_classes: Vec<String>,
+    /// Bouton physique → binding. Un bouton absent garde son comportement d'origine.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub bindings: BTreeMap<Button, Binding>,
+}
+
+/// Bouton physique → Action, avec un label.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Binding {
+    /// Texte libre affiché dans l'UI (« Grenade »).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    /// Action déclenchée.
+    pub action: Action,
+}
+
+impl Loadout {
+    /// Loadout vide nommé `name`.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            ..Self::default()
+        }
+    }
+
+    /// Vérifie toutes les règles et renvoie **toutes** les erreurs trouvées.
+    pub fn validate(&self) -> Result<(), Vec<ValidationError>> {
+        let mut errors = Vec::new();
+        check_text(&self.name, Limits::NAME_MAX, false, &mut errors, |reason| {
+            ValidationError::Name { reason }
+        });
+
+        if self.window_classes.len() > Limits::WINDOW_CLASSES_MAX {
+            errors.push(ValidationError::TooManyWindowClasses);
+        }
+        let mut seen = BTreeSet::new();
+        for class in &self.window_classes {
+            if class.trim().is_empty()
+                || class.len() > Limits::WINDOW_CLASS_MAX
+                || class.chars().any(char::is_control)
+            {
+                errors.push(ValidationError::WindowClass(class.clone()));
+            } else if !seen.insert(class.as_str()) {
+                errors.push(ValidationError::DuplicateWindowClass(class.clone()));
+            }
+        }
+
+        for (&button, binding) in &self.bindings {
+            if !button.is_remappable() {
+                errors.push(ValidationError::ProtectedButton(button));
+                continue;
+            }
+            check_text(
+                &binding.label,
+                Limits::LABEL_MAX,
+                true,
+                &mut errors,
+                |reason| ValidationError::Label { button, reason },
+            );
+            check_action(button, &binding.action, &mut errors);
+        }
+
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
+    }
+}
+
+/// Texte affiché : longueur bornée, sans caractère de contrôle ni espace en bordure.
+fn check_text(
+    text: &str,
+    max: usize,
+    allow_empty: bool,
+    errors: &mut Vec<ValidationError>,
+    make: impl Fn(&'static str) -> ValidationError,
+) {
+    if !allow_empty && text.trim().is_empty() {
+        errors.push(make("vide"));
+    } else if text.chars().count() > max {
+        errors.push(make("trop long"));
+    } else if text.chars().any(char::is_control) {
+        errors.push(make("caractère de contrôle"));
+    } else if text != text.trim() {
+        errors.push(make("espaces en début ou en fin"));
+    }
+}
+
+fn check_action(button: Button, action: &Action, errors: &mut Vec<ValidationError>) {
+    let invalid = |reason: String| ValidationError::Action { button, reason };
+    match action {
+        Action::Key { modifiers, .. } => {
+            let unique: BTreeSet<_> = modifiers.iter().collect();
+            if unique.len() != modifiers.len() {
+                errors.push(invalid("modificateur en double".into()));
+            }
+        }
+        Action::Sequence { mode, steps } => {
+            if steps.is_empty() {
+                errors.push(invalid("séquence vide".into()));
+            }
+            if steps.len() > Limits::STEPS_MAX {
+                errors.push(invalid(format!("plus de {} pas", Limits::STEPS_MAX)));
+            }
+            if let SequenceMode::Times(n) = mode {
+                if *n == 0 || *n > Limits::TIMES_MAX {
+                    errors.push(invalid(format!(
+                        "répétitions hors de 1..={}",
+                        Limits::TIMES_MAX
+                    )));
+                }
+            }
+            if steps.iter().any(|s| s.delay_ms > Limits::DELAY_MAX_MS) {
+                errors.push(invalid(format!("délai > {} ms", Limits::DELAY_MAX_MS)));
+            }
+            check_balanced(steps.iter().map(|s| (s.kind, s.input)), |r| {
+                errors.push(invalid(r))
+            });
+        }
+        Action::DpiShift { dpi: Some(d) }
+            if !(Limits::DPI_MIN..=Limits::DPI_MAX).contains(d) || d % Limits::DPI_STEP != 0 =>
+        {
+            errors.push(invalid(format!(
+                "DPI {d} hors de {}..={} par pas de {}",
+                Limits::DPI_MIN,
+                Limits::DPI_MAX,
+                Limits::DPI_STEP
+            )));
+        }
+        _ => {}
+    }
+}
+
+/// Chaque `press` doit être suivi d'un `release` de la même entrée, sinon elle resterait enfoncée.
+fn check_balanced(
+    steps: impl Iterator<Item = (StepKind, StepInput)>,
+    mut report: impl FnMut(String),
+) {
+    let mut held: Vec<StepInput> = Vec::new();
+    for (kind, input) in steps {
+        let pos = held.iter().position(|h| *h == input);
+        match (kind, pos) {
+            (StepKind::Press, Some(_)) => report(format!("{input} enfoncée deux fois")),
+            (StepKind::Press, None) => held.push(input),
+            (StepKind::Release, Some(i)) => {
+                held.remove(i);
+            }
+            (StepKind::Release, None) => report(format!("{input} relâchée sans être enfoncée")),
+            (StepKind::Tap, _) => {}
+        }
+    }
+    for input in held {
+        report(format!("{input} reste enfoncée à la fin"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::action::{Modifier, MouseButton, Step};
+    use crate::keycode::KeyCode;
+
+    fn key(name: &str) -> KeyCode {
+        name.parse().unwrap()
+    }
+
+    fn bind(action: Action) -> Binding {
+        Binding {
+            label: String::new(),
+            action,
+        }
+    }
+
+    fn with(button: Button, action: Action) -> Loadout {
+        let mut l = Loadout::new("Test");
+        l.bindings.insert(button, bind(action));
+        l
+    }
+
+    fn step(kind: StepKind, k: &str) -> Step {
+        Step {
+            kind,
+            input: StepInput::Key(key(k)),
+            delay_ms: 0,
+        }
+    }
+
+    #[test]
+    fn empty_loadout_is_valid() {
+        assert_eq!(Loadout::new("Défaut").validate(), Ok(()));
+    }
+
+    #[test]
+    fn left_and_right_clicks_cannot_be_remapped() {
+        for b in [Button::Left, Button::Right] {
+            let errs = with(b, Action::Disabled).validate().unwrap_err();
+            assert_eq!(errs, [ValidationError::ProtectedButton(b)]);
+        }
+    }
+
+    #[test]
+    fn left_click_can_be_placed_on_another_button() {
+        let l = with(
+            Button::Side1,
+            Action::MouseButton {
+                button: MouseButton::Left,
+            },
+        );
+        assert_eq!(l.validate(), Ok(()));
+    }
+
+    #[test]
+    fn name_rules() {
+        for bad in ["", "   ", " x", "a\nb", &"n".repeat(65)] {
+            assert!(Loadout::new(bad).validate().is_err(), "{bad:?}");
+        }
+        assert!(Loadout::new("n".repeat(64)).validate().is_ok());
+    }
+
+    #[test]
+    fn label_rules() {
+        let mut l = with(Button::Side2, Action::Disabled);
+        l.bindings.get_mut(&Button::Side2).unwrap().label = "x".repeat(65);
+        assert!(matches!(
+            l.validate().unwrap_err()[..],
+            [ValidationError::Label { .. }]
+        ));
+    }
+
+    #[test]
+    fn window_class_rules() {
+        let mut l = Loadout::new("x");
+        l.window_classes = vec!["cs2".into(), "cs2".into(), " ".into()];
+        assert_eq!(l.validate().unwrap_err().len(), 2);
+    }
+
+    #[test]
+    fn duplicate_modifiers_are_rejected() {
+        let l = with(
+            Button::Side3,
+            Action::Key {
+                key: key("KEY_A"),
+                modifiers: vec![Modifier::Ctrl, Modifier::Ctrl],
+            },
+        );
+        assert!(l.validate().is_err());
+    }
+
+    #[test]
+    fn sequence_rules() {
+        let seq = |mode, steps| with(Button::Side4, Action::Sequence { mode, steps });
+        assert!(seq(SequenceMode::Once, vec![]).validate().is_err());
+        assert!(
+            seq(SequenceMode::Times(0), vec![step(StepKind::Tap, "a")])
+                .validate()
+                .is_err()
+        );
+        let mut long = step(StepKind::Tap, "a");
+        long.delay_ms = 60_001;
+        assert!(seq(SequenceMode::Once, vec![long]).validate().is_err());
+        assert!(
+            seq(
+                SequenceMode::Once,
+                vec![step(StepKind::Tap, "a"); Limits::STEPS_MAX + 1]
+            )
+            .validate()
+            .is_err()
+        );
+        let ok = vec![
+            step(StepKind::Press, "leftshift"),
+            step(StepKind::Tap, "a"),
+            step(StepKind::Release, "leftshift"),
+        ];
+        assert_eq!(seq(SequenceMode::WhileHeld, ok).validate(), Ok(()));
+    }
+
+    #[test]
+    fn sequence_must_release_what_it_presses() {
+        let cases = [
+            vec![step(StepKind::Press, "a")],
+            vec![step(StepKind::Release, "a")],
+            vec![step(StepKind::Press, "a"), step(StepKind::Press, "a")],
+        ];
+        for steps in cases {
+            let l = with(
+                Button::Side5,
+                Action::Sequence {
+                    mode: SequenceMode::Once,
+                    steps,
+                },
+            );
+            assert!(l.validate().is_err());
+        }
+    }
+
+    #[test]
+    fn dpi_shift_range() {
+        for (dpi, ok) in [
+            (400, true),
+            (18_000, true),
+            (50, false),
+            (18_050, false),
+            (425, false),
+        ] {
+            let l = with(Button::Side6, Action::DpiShift { dpi: Some(dpi) });
+            assert_eq!(l.validate().is_ok(), ok, "{dpi}");
+        }
+        assert!(
+            with(Button::Side6, Action::DpiShift { dpi: None })
+                .validate()
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn reports_all_errors_at_once() {
+        let mut l = with(Button::Left, Action::Disabled);
+        l.name = String::new();
+        assert_eq!(l.validate().unwrap_err().len(), 2);
+    }
+}
