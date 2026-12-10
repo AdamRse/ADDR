@@ -38,7 +38,10 @@
 - Polling rate : réglage **global** (`config.toml`), 125/250/500/1000 Hz, `addr polling [show|set|unset]` ; un changement reconnecte la souris (~1 s, D47).
 
 ## RGB
-- Zones à confirmer (logo, molette, côté, DPI…). Effets : statique, respiration, spectre, éteint, extensibles.
+- Zones (`Zone`) : `front` (avant), `wheel` (molette), `dpi` (indicateur DPI), `side` (bloc latéral), `logo`. Effets (`Lighting`, extensible) : `static` (couleur) et `off`. Pas d'effet animé : la souris n'en expose aucun, et le démon n'anime pas (D62).
+- Section `[rgb]` optionnelle du Loadout. Absente ou vide : éclairage de la souris (effet de son profil). Présente : ADDR pilote tout ; zone absente = éteinte, sauf `dpi` = couleur du palier courant.
+- Appliqué en valeurs actives par le démon ; éclairage de la souris rendu pour un Loadout sans `[rgb]` et à l'arrêt. Un Loadout en mode logiciel (DPI± ou clic molette remappés) fige l'effet animé de la souris.
+- CLI : `addr rgb [show|set ZONE|all COULEUR|off|unset ZONE|all|reset] [--loadout ID]` ; `all` = toutes les zones sauf `dpi`.
 
 ## Détection de fenêtre (très important)
 - Chaque Loadout porte une liste de règles `window_classes` (D49) : texte comparé à la classe de la fenêtre (`resourceClass` ou `resourceName`), `match = "exact"` (défaut) ou `"contains"`, `case_sensitive` (faux par défaut). Quand la fenêtre active correspond, le Loadout est appliqué ; en la quittant (autre fenêtre sans règle, bureau vide), le Loadout choisi à la main revient (D51). Une règle exacte l'emporte sur « contient », puis l'ordre des identifiants.
@@ -69,6 +72,9 @@
   sniper = 400
   lift = 3                                                            # 1 (bas) à 5 (haut)
   angle_snap = false
+  [rgb]                                                               # optionnel (D62)
+  front = { effect = "static", color = "#ff6000" }                    # static ou off
+  side = { effect = "off" }                                           # zone absente : éteinte (dpi : couleur du palier)
   ```
   Autres `type` : `default`, `disabled`, `mouse_button` (`button` = left right middle back forward wheel_up wheel_down wheel_left wheel_right), `dpi_up`, `dpi_down`, `dpi_cycle`, `loadout_next`, `loadout_prev` (ordre des identifiants), `loadout_set` (`id`).
 - Limites : 256 pas, délai ≤ 60 s, `times` 1–1000, DPI 100–18000 par 50, 5 paliers, lift 1–5, 64 classes de fenêtre.

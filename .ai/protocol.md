@@ -61,6 +61,7 @@ Non utilisées : `07 13 xx 01` (mémoire : format des paliers incohérent à la 
 - Rapport `0x03` : octets 1–3 = bitmap little-endian, bit n = index de routage n+1 (ordre ckb-next) : 0 gauche, 1 droit, 2 molette, 3 précédent, 4 suivant, 5 **DPI avant** (`dpi_up`), 6 **DPI arrière** (`dpi_down`), 7 sniper (absent ici), 8–19 latéraux 1–12. Relevés : DPI avant `20`, DPI arrière `40`, latéral 1 `00 01`, molette `04`.
 - Routage par défaut observé : clics, molette, précédent/suivant en HID, le reste en Corsair. Molette routée `40` : plus de `BTN_MIDDLE`, bit 2 du rapport `0x03`.
 - Tout router en HID est inutilisable : DPI avant/arrière et latéraux deviennent `BTN_FORWARD`, `BTN_BACK`, `BTN_8`… **sur le pointeur** (non capturable, D15).
+- **L'effet animé du profil est figé** tant que la souris est en mode logiciel (relu : couleurs constantes) ; `07 04 01` le relance.
 - hidraw0 reçoit aussi chaque rapport de mouvement (`0x01`, 1000/s) : le lire coûte ~1 % d'un cœur souris en mouvement (0 au repos).
 
 ## Éclairage

@@ -184,8 +184,8 @@ component ZoneLine inherits Rectangle {
             horizontal-stretch: 0;
             border-color: root.bad ? Theme.danger : self.has-focus ? Theme.accent : Theme.border;
             edited(text) => {
-                // Écrit dès qu'une couleur complète est saisie.
-                root.bad = text.character-count >= 6 && !root.changed("static", text);
+                // Écrit dès qu'une couleur complète `#rrggbb` est saisie (sans `#` : Entrée).
+                root.bad = text.character-count >= 7 && !root.changed("static", text);
             }
             accepted(text) => { root.bad = !root.changed("static", text); }
         }
