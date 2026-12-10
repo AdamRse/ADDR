@@ -53,6 +53,8 @@ export component Button inherits Rectangle {
 export component StatusDot inherits HorizontalLayout {
     in property <color> color;
     in property <string> text;
+    // Vrai : le texte peut être raccourci (« … ») quand la place manque.
+    in property <bool> shrink;
     spacing: Theme.spacing * 0.75;
     alignment: start;
 
@@ -70,7 +72,7 @@ export component StatusDot inherits HorizontalLayout {
         font-size: Theme.font-size-small;
         vertical-alignment: center;
         overflow: elide;
-        min-width: Theme.font-size * 4;
+        min-width: root.shrink ? Theme.font-size * 4 : self.preferred-width;
     }
 }
 

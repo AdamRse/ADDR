@@ -163,6 +163,8 @@ component StatusBar inherits Rectangle {
         }
 
         if Status.daemon-running && Status.window-backend != "": StatusDot {
+            shrink: true;
+            horizontal-stretch: 1;
             color: Theme.accent;
             text: Status.window-class == "" ? @tr("Fenêtre : bureau") : @tr("Fenêtre : {}", Status.window-class);
         }

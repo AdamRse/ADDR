@@ -3,10 +3,14 @@
 //! - `ui/` : composants Slint ; `ui/pages/registry.slint` = registre des pages.
 //! - [`theme`] : `addr_core::Theme` → `global Theme` Slint.
 //! - [`i18n`] : langue (réglage `language`, sinon celle du système).
+//! - [`client`] : client D-Bus du démon (thread dédié), repli direct sur les fichiers ;
+//!   [`status`] le relie au `global Status`.
 //!
 //! Le processus ne vit que le temps de la fenêtre : la fermer quitte l'application.
 
+mod client;
 mod i18n;
+mod status;
 mod theme;
 
 /// Code généré depuis `ui/app.slint` (hors de nos règles : il n'est pas écrit à la main).
@@ -23,6 +27,7 @@ use slint::ComponentHandle;
 const APP_ID: &str = "io.github.adamrse.Addr";
 
 fn main() -> anyhow::Result<()> {
+    let started = std::time::Instant::now();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
 
     let store = Store::open_default().context("ouverture de ~/.config/addr")?;
@@ -43,6 +48,14 @@ fn main() -> anyhow::Result<()> {
     if let Some(language) = &config.language {
         i18n::select(language);
     }
+
+    status::connect(&window, store).context("démarrage du client du démon")?;
+
+    // Mesure du démarrage (budget 300 ms) : `RUST_LOG=addr_gui=debug addr-gui`. Le minuteur
+    // se déclenche au premier tour de la boucle d'événements, quand la fenêtre est affichée.
+    slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+        log::debug!("fenêtre prête en {} ms", started.elapsed().as_millis());
+    });
 
     window.run().context("boucle d'événements")?;
     Ok(())
