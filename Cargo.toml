@@ -16,6 +16,7 @@ authors = ["AdamRse"]
 addr-core = { path = "crates/addr-core" }
 addr-device = { path = "crates/addr-device" }
 addr-input = { path = "crates/addr-input" }
+addr-ipc = { path = "crates/addr-ipc" }
 anyhow = "1.0"
 clap = { version = "4.6", features = ["derive"] }
 directories = "6.0"

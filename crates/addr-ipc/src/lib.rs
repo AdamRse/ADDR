@@ -1,0 +1,93 @@
+//! Contrat D-Bus entre le démon `addrd` et ses clients (CLI, GUI, script KWin).
+//!
+//! Le démon publie un objet sur le bus de **session** :
+//! - service [`BUS_NAME`], objet [`OBJECT_PATH`], interface [`INTERFACE`] ;
+//! - propriétés `ActiveLoadout` (identifiant), `MouseConnected`, `Version`
+//!   (le signal standard `PropertiesChanged` annonce chaque changement) ;
+//! - méthodes `SetActiveLoadout(id)` et `Reload()`.
+//!
+//! Les clients utilisent [`AddrProxy`] via [`connect`], qui renvoie `None` si le démon
+//! ne tourne pas : ils travaillent alors directement sur les fichiers (`addr_core::Store`).
+
+use zbus::fdo::DBusProxy;
+use zbus::names::BusName;
+
+/// Nom de service D-Bus du démon.
+pub const BUS_NAME: &str = "io.github.adamrse.Addr";
+/// Chemin de l'objet principal.
+pub const OBJECT_PATH: &str = "/io/github/adamrse/Addr";
+/// Nom de l'interface (le suffixe `1` est la version : une rupture créera `Addr2`).
+pub const INTERFACE: &str = "io.github.adamrse.Addr1";
+
+// Les attributs du macro exigent des littéraux : ils doivent rester identiques aux constantes
+// ci-dessus (vérifié par le test `proxy_matches_constants`).
+/// Client de l'interface du démon.
+#[zbus::proxy(
+    interface = "io.github.adamrse.Addr1",
+    default_service = "io.github.adamrse.Addr",
+    default_path = "/io/github/adamrse/Addr"
+)]
+pub trait Addr {
+    /// Rend le Loadout `id` actif, l'enregistre et l'applique à la souris si elle est branchée.
+    fn set_active_loadout(&self, id: &str) -> zbus::Result<()>;
+
+    /// Relit les fichiers (Loadouts, configuration) et réapplique le Loadout actif.
+    fn reload(&self) -> zbus::Result<()>;
+
+    /// Identifiant du Loadout actif.
+    #[zbus(property)]
+    fn active_loadout(&self) -> zbus::Result<String>;
+
+    /// Vrai quand la souris est branchée et prête.
+    #[zbus(property)]
+    fn mouse_connected(&self) -> zbus::Result<bool>;
+
+    /// Version du démon.
+    #[zbus(property)]
+    fn version(&self) -> zbus::Result<String>;
+}
+
+/// Se connecte au démon s'il tourne sur ce bus. `Ok(None)` s'il est absent.
+pub async fn connect(conn: &zbus::Connection) -> zbus::Result<Option<AddrProxy<'static>>> {
+    if !daemon_running(conn).await? {
+        return Ok(None);
+    }
+    Ok(Some(AddrProxy::new(conn).await?))
+}
+
+/// Vrai si un processus possède le nom [`BUS_NAME`].
+pub async fn daemon_running(conn: &zbus::Connection) -> zbus::Result<bool> {
+    let name = BusName::try_from(BUS_NAME)?;
+    Ok(DBusProxy::new(conn).await?.name_has_owner(name).await?)
+}
+
+/// PID du démon (pour mesurer sa mémoire et son CPU via `/proc`).
+pub async fn daemon_pid(conn: &zbus::Connection) -> zbus::Result<u32> {
+    let name = BusName::try_from(BUS_NAME)?;
+    Ok(DBusProxy::new(conn)
+        .await?
+        .get_connection_unix_process_id(name)
+        .await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zbus::names::{InterfaceName, WellKnownName};
+    use zbus::ObjectPath;
+
+    #[test]
+    fn names_are_valid() {
+        WellKnownName::try_from(BUS_NAME).unwrap();
+        InterfaceName::try_from(INTERFACE).unwrap();
+        ObjectPath::try_from(OBJECT_PATH).unwrap();
+    }
+
+    #[test]
+    fn proxy_matches_constants() {
+        let src = include_str!("lib.rs");
+        assert!(src.contains(&format!("interface = \"{INTERFACE}\"")));
+        assert!(src.contains(&format!("default_service = \"{BUS_NAME}\"")));
+        assert!(src.contains(&format!("default_path = \"{OBJECT_PATH}\"")));
+    }
+}
