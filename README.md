@@ -45,6 +45,21 @@ addr probe --no-hid     # infos système seulement (aucune communication avec la
 addr probe --events 60  # affiche les boutons pressés pendant 60 s (la souris reste utilisable)
 ```
 
+### Loadouts (un par jeu)
+Rangés dans `~/.config/addr/loadouts/` (un fichier `.toml` par Loadout, format décrit dans `.ai/specs.md`). Le Loadout « Défaut » existe toujours.
+```sh
+addr loadout list                          # liste (* = actif)
+addr loadout new "Counter-Strike 2"        # crée (identifiant : counter-strike-2)
+addr loadout new "CS2 bis" --from counter-strike-2   # duplique
+addr loadout show [ID] [--toml]            # détail (Loadout actif par défaut)
+addr loadout rename counter-strike-2 "CS2" # renomme (l'identifiant ne change pas)
+addr loadout use counter-strike-2          # choisit le Loadout actif
+addr loadout export counter-strike-2 cs2.toml   # exporte (sans fichier : affiche)
+addr loadout import cs2.toml [--name N] [--replace]  # importe (renomme « Nom (2) » en cas de conflit)
+addr loadout rm counter-strike-2           # supprime
+```
+Les bindings ne sont pas encore appliqués à la souris (étape 5).
+
 ## Tests manuels
 _Procédures à suivre par l'utilisateur, ajoutées à chaque étape._
 
@@ -57,6 +72,25 @@ _Procédures à suivre par l'utilisateur, ajoutées à chaque étape._
 2. `cargo build --release && ./target/release/addr probe` : affiche la souris, ses interfaces, « Firmware : 3.20 », le polling, les paliers DPI et les couleurs, **sans sudo**.
 3. `./target/release/addr probe --events 30` : appuyer sur les boutons. Les latéraux affichent `KEY_1` à `KEY_EQUAL`, les clics `BTN_*`, la molette `REL_WHEEL`. Les boutons DPI n'affichent rien (c'est normal). Le pointeur reste utilisable.
 4. `cargo test --workspace -- --ignored` (souris branchée) : 2 tests matériels OK.
+
+### Étape 2 — Modèle Loadout
+Sans souris. Pour ne pas toucher à votre configuration, travaillez dans un dossier de test :
+```sh
+cargo build --release && export XDG_CONFIG_HOME=/tmp/addr-test && A=./target/release/addr
+```
+1. `$A loadout list` : affiche `* default  Défaut`.
+2. `$A loadout new "Counter-Strike 2"` puis `$A loadout use counter-strike-2` : `list` met l'étoile sur `counter-strike-2`.
+3. Ajouter à la fin de `/tmp/addr-test/addr/loadouts/counter-strike-2.toml` :
+   ```toml
+   [bindings.side_1]
+   label = "Grenade"
+   action = { type = "key", key = "KEY_G", modifiers = ["ctrl"] }
+   ```
+   `$A loadout show` affiche `side_1  Grenade  touche Ctrl+KEY_G`.
+4. `$A loadout export counter-strike-2 /tmp/cs2.toml` puis `$A loadout import /tmp/cs2.toml` : importé sous « Counter-Strike 2 (2) ».
+5. Remplacer `side_1` par `left` dans `/tmp/cs2.toml` : `$A loadout import /tmp/cs2.toml` est refusé (clic gauche protégé) et rien n'est créé.
+6. `$A loadout rm default` est refusé ; `$A loadout rm counter-strike-2` fonctionne et « Défaut » redevient actif.
+7. Nettoyage : `rm -r /tmp/addr-test /tmp/cs2.toml && unset XDG_CONFIG_HOME`.
 
 ## Désinstallation
 ```sh

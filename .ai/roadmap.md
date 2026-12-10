@@ -11,8 +11,8 @@ Livrable : `cargo build/test/clippy` OK, premier push.
 Étudier les sources de référence, identifier les interfaces hidraw, lire firmware et état. Règle udev (uaccess) et installation dans `scripts/install.sh`. `addr probe` : détecte la souris (VID:PID via sysfs, pas d'énumération lente), affiche les infos. Déterminer les capacités de la mémoire interne et le mapping des 16 boutons (codes evdev émis). Remplir `protocol.md` et mettre D3 à jour si besoin.
 Livrable : `addr probe` fonctionne sur la vraie souris, sans sudo.
 
-## [ ] 2 — Modèle Loadout (`addr-core`)
-Types Loadout/Binding/Action (cf. specs), sérialisation TOML versionnée, validation (clics G/D interdits), stockage XDG, import/export, CRUD. CLI `addr loadout list|new|show|export|import|rm`.
+## [x] 2 — Modèle Loadout (`stage/02-loadout-model`)
+Types Loadout/Binding/Action (cf. specs), sérialisation TOML versionnée, validation (clics G/D interdits), stockage XDG, import/export, CRUD. CLI `addr loadout list|new|show|rename|use|export|import|rm`.
 Livrable : tests unitaires complets.
 
 ## [ ] 3 — Layouts clavier (`addr-input`)
