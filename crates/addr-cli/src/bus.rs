@@ -1,7 +1,10 @@
 //! Accès au bus D-Bus de session et au démon `addrd`.
 
+use std::pin::Pin;
+
 use addr_ipc::AddrProxy;
 use anyhow::Context;
+use zbus::export::futures_core::Stream;
 
 /// Runtime async minimal (un seul thread) pour les appels D-Bus de la CLI.
 pub fn runtime() -> anyhow::Result<tokio::runtime::Runtime> {
@@ -54,4 +57,9 @@ pub fn message(e: &zbus::Error) -> String {
         },
         other => other.to_string(),
     }
+}
+
+/// Prochain élément d'un flux D-Bus (signaux, changements de propriété).
+pub async fn next<S: Stream + Unpin>(stream: &mut S) -> Option<S::Item> {
+    std::future::poll_fn(|cx| Pin::new(&mut *stream).poll_next(cx)).await
 }
