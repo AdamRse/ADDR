@@ -5,7 +5,9 @@
 
 use std::sync::{Arc, Mutex};
 
-use addr_core::{Action, Button, Loadout, LoadoutId};
+use std::time::{Duration, Instant};
+
+use addr_core::{Action, Button, Loadout, LoadoutId, PollingRate};
 use addr_device::hid::HidrawTransport;
 use addr_device::nxp::{self, ButtonMode, Route, Storage, mouse};
 use addr_device::sysfs::DetectedDevice;
@@ -27,6 +29,13 @@ use crate::remap::{Engine, Request};
 pub trait Applier: Send + Sync {
     /// La souris vient d'être branchée et ses nœuds sont prêts (droits posés par udev).
     fn attach(&mut self, device: &DetectedDevice) -> anyhow::Result<()>;
+    /// Impose le polling rate global (`None` : celui de la souris). Appelé avant chaque
+    /// [`apply`](Applier::apply). Renvoie `true` si la souris va se reconnecter pour l'adopter :
+    /// le Loadout sera appliqué au rebranchement.
+    fn set_polling_rate(&mut self, rate: Option<PollingRate>) -> anyhow::Result<bool> {
+        let _ = rate;
+        Ok(false)
+    }
     /// Applique un Loadout (déjà validé) à la souris attachée.
     fn apply(&mut self, id: &LoadoutId, loadout: &Loadout) -> anyhow::Result<()>;
     /// Exécute une requête matérielle émise par le remap (DPI). Les requêtes de Loadout sont
@@ -100,7 +109,13 @@ pub struct RemapApplier {
     side_reader: Option<AbortHandle>,
     software: Option<Software>,
     dpi: Dpi,
+    /// Dernière écriture du polling rate (conservée d'un branchement à l'autre : garde-fou
+    /// contre une boucle de reconnexions si la souris refusait la valeur).
+    polling_written: Option<(PollingRate, Instant)>,
 }
+
+/// Délai avant de retenter le même polling rate qui n'a pas été adopté.
+const POLLING_RETRY: Duration = Duration::from_secs(30);
 
 impl RemapApplier {
     /// `requests` reçoit les actions DPI et Loadout déclenchées par les boutons.
@@ -112,6 +127,7 @@ impl RemapApplier {
             side_reader: None,
             software: None,
             dpi: Dpi::default(),
+            polling_written: None,
         }
     }
 
@@ -251,6 +267,28 @@ impl Applier for RemapApplier {
         self.device = Some(device.clone());
         self.dpi = Dpi::default();
         Ok(())
+    }
+
+    fn set_polling_rate(&mut self, rate: Option<PollingRate>) -> anyhow::Result<bool> {
+        let Some(rate) = rate else {
+            return Ok(false);
+        };
+        let mut t = self.transport()?;
+        let current = nxp::read_firmware(&mut t)?.poll_interval_ms;
+        if current == rate.interval_ms() {
+            return Ok(false);
+        }
+        if let Some((last, at)) = self.polling_written
+            && last == rate
+            && at.elapsed() < POLLING_RETRY
+        {
+            log::warn!("la souris n'a pas adopté le polling rate {rate} (intervalle {current} ms)");
+            return Ok(false);
+        }
+        nxp::set_poll_interval(&mut t, rate.interval_ms())?;
+        self.polling_written = Some((rate, Instant::now()));
+        log::info!("polling rate {rate} : la souris se reconnecte");
+        Ok(true)
     }
 
     fn apply(&mut self, id: &LoadoutId, loadout: &Loadout) -> anyhow::Result<()> {

@@ -151,9 +151,16 @@ impl Daemon {
             return Ok(());
         };
         let loadout = self.store.load(&self.active)?;
+        let polling = self.store.read_config()?.polling_rate;
         if !self.attached {
             self.applier.attach(device).map_err(DaemonError::Device)?;
             self.attached = true;
+        }
+        match self.applier.set_polling_rate(polling) {
+            Ok(true) => return Ok(()),
+            Ok(false) => {}
+            // Sans conséquence pour le reste : le Loadout est appliqué quand même.
+            Err(e) => log::warn!("polling rate : {e:#}"),
         }
         self.applier
             .apply(&self.active, &loadout)
@@ -176,7 +183,7 @@ fn device_key(d: &DetectedDevice) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use addr_core::Loadout;
+    use addr_core::{Loadout, PollingRate};
     use addr_device::sysfs::UsbInfo;
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
@@ -186,6 +193,7 @@ mod tests {
     struct Recorder {
         calls: Arc<Mutex<Vec<String>>>,
         fail_attach: Arc<Mutex<bool>>,
+        polling_done: Arc<Mutex<bool>>,
     }
 
     impl Recorder {
@@ -204,6 +212,15 @@ mod tests {
                 anyhow::bail!("accès refusé");
             }
             Ok(())
+        }
+        fn set_polling_rate(&mut self, rate: Option<PollingRate>) -> anyhow::Result<bool> {
+            let Some(rate) = rate else { return Ok(false) };
+            self.calls.lock().unwrap().push(format!("polling {rate}"));
+            // Première fois : la souris « se reconnecte ».
+            Ok(!std::mem::replace(
+                &mut *self.polling_done.lock().unwrap(),
+                true,
+            ))
         }
         fn apply(&mut self, id: &LoadoutId, _: &Loadout) -> anyhow::Result<()> {
             self.calls.lock().unwrap().push(format!("apply {id}"));
@@ -342,6 +359,29 @@ mod tests {
         // Requête matérielle : transmise à l'applicateur.
         d.handle_request(&Request::DpiUp).unwrap();
         assert_eq!(rec.take(), ["request DpiUp"]);
+    }
+
+    #[test]
+    fn polling_rate_change_defers_the_loadout_to_the_reconnection() {
+        let (dir, mut d, rec) = daemon("polling");
+        Store::open(&dir.0)
+            .unwrap()
+            .set_polling_rate(Some(PollingRate::Hz500))
+            .unwrap();
+        d.on_scan(Some(mouse("001:004")));
+        assert_eq!(rec.take(), ["attach 001:004", "polling 500 Hz"]);
+        // La souris revient sous un autre numéro : polling déjà bon, Loadout appliqué.
+        d.on_scan(None);
+        d.on_scan(Some(mouse("001:005")));
+        assert_eq!(
+            rec.take(),
+            [
+                "detach",
+                "attach 001:005",
+                "polling 500 Hz",
+                "apply default"
+            ]
+        );
     }
 
     #[test]
