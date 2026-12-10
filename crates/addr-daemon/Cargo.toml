@@ -27,6 +27,7 @@ udev.workspace = true
 zbus = { workspace = true, features = ["service"] }
 
 [dev-dependencies]
+toml.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]

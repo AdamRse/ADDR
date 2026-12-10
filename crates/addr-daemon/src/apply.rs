@@ -199,11 +199,11 @@ impl RemapApplier {
         };
         sw.reader.abort();
         match self.transport() {
-            Ok(mut t) => {
-                if let Err(e) = hardware_mode_keeping_stage(&mut t) {
-                    log::warn!("retour au mode matériel : {e}");
-                }
-            }
+            Ok(mut t) => match hardware_mode_keeping_stage(&mut t) {
+                // Le mode matériel a remis les réglages DPI d'origine.
+                Ok(()) => self.dpi.hardware_reset(),
+                Err(e) => log::warn!("retour au mode matériel : {e}"),
+            },
             // Souris débranchée : elle repartira d'elle-même en mode matériel.
             Err(e) => log::debug!("retour au mode matériel : {e:#}"),
         }
@@ -249,10 +249,15 @@ impl Applier for RemapApplier {
             ),
         }
         self.device = Some(device.clone());
+        self.dpi = Dpi::default();
         Ok(())
     }
 
     fn apply(&mut self, id: &LoadoutId, loadout: &Loadout) -> anyhow::Result<()> {
+        // Un sniper tenu pendant le changement de Loadout se termine d'abord.
+        if self.dpi.shifting() {
+            self.dpi.shift_end(&mut self.transport()?)?;
+        }
         let remapped = loadout
             .bindings
             .iter()
@@ -288,6 +293,20 @@ impl Applier for RemapApplier {
             }
             None => self.leave_software(),
         }
+        // Après le remap : un retour au mode matériel efface les réglages DPI actifs.
+        let dpi = loadout.dpi.as_ref();
+        if self.dpi.needs_io(dpi) {
+            self.dpi
+                .apply_loadout(&mut self.transport()?, dpi)
+                .context("réglages DPI")?;
+            if dpi.is_some_and(|d| !d.is_empty()) {
+                log::info!("réglages DPI du Loadout appliqués");
+            } else {
+                log::info!("réglages DPI d'origine rétablis");
+            }
+        } else {
+            self.dpi.set_sniper(dpi);
+        }
         log::info!(
             "Loadout « {} » ({id}) appliqué : {remapped} bouton(s) remappé(s)",
             loadout.name
@@ -312,11 +331,11 @@ impl Applier for RemapApplier {
     fn detach(&mut self) {
         self.release_side();
         self.leave_software();
-        // Arrêt du démon pendant un sniper : on remet le palier d'avant (la souris peut
+        // Arrêt du démon : sniper terminé et réglages DPI d'origine rétablis (la souris peut
         // déjà être débranchée, l'échec est alors sans conséquence).
-        if self.dpi.shifting()
+        if self.dpi.modified()
             && let Ok(mut t) = self.transport()
-            && let Err(e) = self.dpi.shift_end(&mut t)
+            && let Err(e) = self.dpi.apply_loadout(&mut t, None)
         {
             log::debug!("restauration du DPI : {e}");
         }
