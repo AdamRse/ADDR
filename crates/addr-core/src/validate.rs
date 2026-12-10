@@ -26,6 +26,12 @@ impl Limits {
     pub const DPI_MAX: u32 = 18_000;
     /// Pas des valeurs DPI.
     pub const DPI_STEP: u32 = 50;
+    /// Nombre max. de paliers DPI (hors sniper).
+    pub const DPI_STAGES_MAX: usize = 5;
+    /// Hauteur de décollage minimale.
+    pub const LIFT_MIN: u8 = 1;
+    /// Hauteur de décollage maximale.
+    pub const LIFT_MAX: u8 = 5;
 }
 
 /// Règle non respectée par un Loadout.
@@ -63,6 +69,9 @@ pub enum ValidationError {
     /// Classe de fenêtre en double.
     #[error("classe de fenêtre en double : {0}")]
     DuplicateWindowClass(String),
+    /// Réglages DPI invalides.
+    #[error("DPI : {0}")]
+    Dpi(String),
     /// Trop de classes de fenêtre.
     #[error("plus de {} classes de fenêtre", Limits::WINDOW_CLASSES_MAX)]
     TooManyWindowClasses,

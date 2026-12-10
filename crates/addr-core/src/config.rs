@@ -17,7 +17,111 @@ pub struct Config {
     /// Layout clavier fixé à la main ; prioritaire sur la détection automatique (D26).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keyboard_layout: Option<KeyboardLayout>,
+    /// Polling rate imposé à la souris ; absent = celui de la souris. Global et non par
+    /// Loadout : le changer reconnecte la souris (D47).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub polling_rate: Option<PollingRate>,
 }
 
 /// Version courante du format de `config.toml`.
 pub const CONFIG_SCHEMA_VERSION: u32 = 1;
+
+/// Fréquence d'interrogation USB de la souris, écrite en Hz (`polling_rate = 1000`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u32", into = "u32")]
+pub enum PollingRate {
+    /// 125 Hz (8 ms).
+    Hz125,
+    /// 250 Hz (4 ms).
+    Hz250,
+    /// 500 Hz (2 ms).
+    Hz500,
+    /// 1000 Hz (1 ms).
+    Hz1000,
+}
+
+impl PollingRate {
+    /// Toutes les valeurs, de la plus lente à la plus rapide.
+    pub const ALL: [Self; 4] = [Self::Hz125, Self::Hz250, Self::Hz500, Self::Hz1000];
+
+    /// Fréquence en Hz.
+    pub const fn hz(self) -> u32 {
+        match self {
+            Self::Hz125 => 125,
+            Self::Hz250 => 250,
+            Self::Hz500 => 500,
+            Self::Hz1000 => 1000,
+        }
+    }
+
+    /// Intervalle entre deux rapports, en ms.
+    pub const fn interval_ms(self) -> u8 {
+        match self {
+            Self::Hz125 => 8,
+            Self::Hz250 => 4,
+            Self::Hz500 => 2,
+            Self::Hz1000 => 1,
+        }
+    }
+
+    /// Fréquence correspondant à un intervalle en ms.
+    pub fn from_interval_ms(ms: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|r| r.interval_ms() == ms)
+    }
+}
+
+/// Fréquence non prise en charge.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("polling rate {0} Hz non pris en charge (125, 250, 500 ou 1000)")]
+pub struct InvalidPollingRate(pub u32);
+
+impl TryFrom<u32> for PollingRate {
+    type Error = InvalidPollingRate;
+    fn try_from(hz: u32) -> Result<Self, Self::Error> {
+        Self::ALL
+            .into_iter()
+            .find(|r| r.hz() == hz)
+            .ok_or(InvalidPollingRate(hz))
+    }
+}
+
+impl From<PollingRate> for u32 {
+    fn from(r: PollingRate) -> Self {
+        r.hz()
+    }
+}
+
+impl std::str::FromStr for PollingRate {
+    type Err = InvalidPollingRate;
+    /// `1000` ou `1000hz`.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let n = s.trim().trim_end_matches(['h', 'H', 'z', 'Z']).trim();
+        n.parse::<u32>()
+            .map_err(|_| InvalidPollingRate(0))
+            .and_then(Self::try_from)
+    }
+}
+
+impl std::fmt::Display for PollingRate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} Hz", self.hz())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn polling_rate_conversions() {
+        assert_eq!("500".parse(), Ok(PollingRate::Hz500));
+        assert_eq!("125Hz".parse(), Ok(PollingRate::Hz125));
+        assert!("300".parse::<PollingRate>().is_err());
+        assert_eq!(PollingRate::from_interval_ms(1), Some(PollingRate::Hz1000));
+        assert_eq!(PollingRate::from_interval_ms(3), None);
+        let c: Config = toml::from_str("polling_rate = 250").unwrap();
+        assert_eq!(c.polling_rate, Some(PollingRate::Hz250));
+        assert!(toml::to_string(&c).unwrap().contains("polling_rate = 250"));
+        assert!(toml::from_str::<Config>("polling_rate = 300").is_err());
+    }
+}

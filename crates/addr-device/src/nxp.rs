@@ -6,7 +6,8 @@
 //!
 //! Lectures : [`query`] (`CMD_GET`). Écritures (`CMD_SET`) : **uniquement** les fonctions
 //! `set_*` de ce module, chacune vérifiée sur la souris et documentée dans `protocol.md` (D18).
-//! Aucune n'écrit dans la mémoire interne pour l'instant.
+//! Aucune n'écrit dans la mémoire interne pour l'instant (le polling rate tient après une
+//! reconnexion : voir [`set_poll_interval`]).
 
 use std::time::Duration;
 
@@ -30,6 +31,8 @@ pub mod field {
     pub const BUTTON_ROUTING: u8 = 0x40;
     /// Identification du firmware.
     pub const IDENT: u8 = 0x01;
+    /// Intervalle d'interrogation USB (écriture seule ; la souris se reconnecte).
+    pub const POLL_INTERVAL: u8 = 0x0A;
     /// Sous-commandes souris (DPI, couleurs stockées…).
     pub const MOUSE: u8 = 0x13;
     /// Identifiant (GUID) du profil stocké.
@@ -330,6 +333,66 @@ pub fn set_current_dpi_stage_value<T: Transport + ?Sized>(
     ))
 }
 
+/// Hauteur de décollage minimale (valeur brute).
+pub const LIFT_MIN: u8 = 1;
+/// Hauteur de décollage maximale (valeur brute).
+pub const LIFT_MAX: u8 = 5;
+
+/// Change le masque **actif** des paliers DPI 1 à 5 (bit n = palier n ; le bit 0, sniper,
+/// est conservé tel quel). Paquet : `07 13 05 00 MM`. Aucune réponse.
+pub fn set_current_dpi_mask<T: Transport + ?Sized>(t: &mut T, mask: u8) -> Result<(), Error> {
+    if mask >> DPI_STAGES != 0 || mask & 0b11_1110 == 0 {
+        return Err(Error::Invalid(format!("masque de paliers {mask:#04x}")));
+    }
+    t.send(&set_request(
+        field::MOUSE,
+        mouse::DPI_MASK,
+        Storage::Current,
+        &[mask],
+    ))
+}
+
+/// Change la hauteur de décollage **active** (1 à 5). Paquet : `07 13 03 00 v`. Aucune réponse.
+pub fn set_current_lift<T: Transport + ?Sized>(t: &mut T, lift: u8) -> Result<(), Error> {
+    if !(LIFT_MIN..=LIFT_MAX).contains(&lift) {
+        return Err(Error::Invalid(format!("lift {lift}")));
+    }
+    t.send(&set_request(
+        field::MOUSE,
+        mouse::LIFT,
+        Storage::Current,
+        &[lift],
+    ))
+}
+
+/// Active ou non la correction d'angle (valeur **active**). Paquet : `07 13 04 00 v 05`
+/// (octet `05` repris de ckb-next). Aucune réponse.
+pub fn set_current_angle_snap<T: Transport + ?Sized>(t: &mut T, on: bool) -> Result<(), Error> {
+    t.send(&set_request(
+        field::MOUSE,
+        mouse::SNAP,
+        Storage::Current,
+        &[u8::from(on), 0x05],
+    ))
+}
+
+/// Intervalles d'interrogation USB acceptés (ms) : 1000, 500, 250 et 125 Hz.
+pub const POLL_INTERVALS_MS: [u8; 4] = [1, 2, 4, 8];
+
+/// Change l'intervalle d'interrogation USB. Paquet : `07 0a 00 00 ms`. Aucune réponse :
+/// **la souris se déconnecte puis se reconnecte** (~1 s sans pointeur) avec le nouvel
+/// intervalle, qui tient après la reconnexion (D47).
+pub fn set_poll_interval<T: Transport + ?Sized>(t: &mut T, ms: u8) -> Result<(), Error> {
+    if !POLL_INTERVALS_MS.contains(&ms) {
+        return Err(Error::Invalid(format!("intervalle de polling {ms} ms")));
+    }
+    let mut p = [0u8; PACKET_LEN];
+    p[0] = CMD_SET;
+    p[1] = field::POLL_INTERVAL;
+    p[4] = ms;
+    t.send(&p)
+}
+
 /// Qui traite les boutons DPI± et où vont les boutons non HID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonMode {
@@ -341,7 +404,8 @@ pub enum ButtonMode {
 }
 
 /// Change le mode des boutons. Paquet : `07 04 MM`. Aucune réponse.
-/// Attention : quitter le mode logiciel remet le palier DPI enregistré en mémoire.
+/// Attention : `Hardware` remet **tous** les réglages actifs (paliers, valeurs, masque, lift,
+/// snap) à ceux de la souris, même si elle y était déjà ; `Software` les conserve.
 pub fn set_button_mode<T: Transport + ?Sized>(t: &mut T, mode: ButtonMode) -> Result<(), Error> {
     let mut p = [0u8; PACKET_LEN];
     p[0] = CMD_SET;
@@ -538,6 +602,29 @@ mod tests {
         let bad = DpiStage { x: 50, ..v };
         assert!(set_current_dpi_stage_value(&mut m, 1, &bad).is_err());
         assert_eq!(m.sent.len(), 2);
+    }
+
+    #[test]
+    fn sensor_and_polling_packets() {
+        let mut m = Mock {
+            sent: Vec::new(),
+            replies: VecDeque::new(),
+        };
+        set_current_dpi_mask(&mut m, 0b00_1110).unwrap();
+        set_current_lift(&mut m, 2).unwrap();
+        set_current_angle_snap(&mut m, true).unwrap();
+        set_poll_interval(&mut m, 2).unwrap();
+        assert_eq!(&m.sent[0][..6], &[0x07, 0x13, 0x05, 0x00, 0x0E, 0x00]);
+        assert_eq!(&m.sent[1][..6], &[0x07, 0x13, 0x03, 0x00, 0x02, 0x00]);
+        assert_eq!(&m.sent[2][..7], &[0x07, 0x13, 0x04, 0x00, 0x01, 0x05, 0x00]);
+        assert_eq!(&m.sent[3][..6], &[0x07, 0x0A, 0x00, 0x00, 0x02, 0x00]);
+        // Refus sans rien envoyer : aucun palier normal, bit hors plage, lift, intervalle.
+        assert!(set_current_dpi_mask(&mut m, 0b00_0001).is_err());
+        assert!(set_current_dpi_mask(&mut m, 0b100_0010).is_err());
+        assert!(set_current_lift(&mut m, 0).is_err());
+        assert!(set_current_lift(&mut m, 6).is_err());
+        assert!(set_poll_interval(&mut m, 3).is_err());
+        assert_eq!(m.sent.len(), 4);
     }
 
     #[test]

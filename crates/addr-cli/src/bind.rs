@@ -52,7 +52,8 @@ Actions :
                            ex. `seq tap:e:50 tap:r --mode while_held`
   text \"TEXTE\"             tape un texte selon le layout actif (ex. `text \"gg ez\" --delay 20`)
   dpi up|down|cycle        palier DPI
-  dpi shift [DPI]          DPI temporaire tant que le bouton est maintenu (palier sniper sans valeur)
+  dpi shift [DPI]          DPI temporaire tant que le bouton est maintenu (sans valeur :
+                           sniper du Loadout, `addr dpi sniper`, sinon palier sniper de la souris)
   loadout next|prev|ID     change de Loadout
   disabled                 le bouton ne fait plus rien
   default                  comportement d'origine (comme `addr unbind`)

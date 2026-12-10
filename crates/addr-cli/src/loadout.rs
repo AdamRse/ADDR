@@ -197,6 +197,9 @@ fn show(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
     if !l.window_classes.is_empty() {
         println!("Fenêtres : {}", l.window_classes.join(", "));
     }
+    for line in crate::dpi::describe(l.dpi.as_ref()) {
+        println!("{line}");
+    }
     if l.bindings.is_empty() {
         println!("Aucun binding : tous les boutons gardent leur comportement d'origine.");
         return Ok(());

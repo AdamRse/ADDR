@@ -27,18 +27,21 @@ pub async fn daemon() -> Option<(zbus::Connection, AddrProxy<'static>)> {
 
 /// Prévient le démon que les fichiers ont changé (sans effet s'il ne tourne pas).
 /// Un échec n'empêche pas la commande de réussir : il est seulement signalé.
-pub fn notify_reload() {
-    let Ok(rt) = runtime() else { return };
+/// Renvoie `true` si le démon tourne.
+pub fn notify_reload() -> bool {
+    let Ok(rt) = runtime() else { return false };
     rt.block_on(async {
-        if let Some((_, proxy)) = daemon().await
-            && let Err(e) = proxy.reload().await
-        {
+        let Some((_, proxy)) = daemon().await else {
+            return false;
+        };
+        if let Err(e) = proxy.reload().await {
             eprintln!(
                 "Attention : le démon n'a pas pu recharger : {}",
                 message(&e)
             );
         }
-    });
+        true
+    })
 }
 
 /// Message lisible d'une erreur D-Bus (sans le nom technique de l'erreur).

@@ -3,8 +3,10 @@
 mod bind;
 mod bus;
 mod daemon;
+mod dpi;
 mod layout;
 mod loadout;
+mod polling;
 mod probe;
 
 use clap::{Parser, Subcommand};
@@ -33,6 +35,13 @@ enum Command {
     Bind(bind::BindArgs),
     /// Rend son comportement d'origine à un bouton.
     Unbind(bind::UnbindArgs),
+    /// Réglages DPI du Loadout actif (ou --loadout ID) : show, stages, start, sniper, lift, snap, reset.
+    Dpi(dpi::Args),
+    /// Polling rate global : show (défaut), set, unset.
+    Polling {
+        #[command(subcommand)]
+        command: Option<polling::Command>,
+    },
     /// Démon addrd : status, reload.
     #[command(subcommand)]
     Daemon(daemon::Command),
@@ -46,6 +55,8 @@ fn main() -> anyhow::Result<()> {
         Command::Layout { command } => layout::run(command),
         Command::Bind(args) => bind::bind(args),
         Command::Unbind(args) => bind::unbind(args),
+        Command::Dpi(args) => dpi::run(args),
+        Command::Polling { command } => polling::run(command),
         Command::Daemon(cmd) => daemon::run(cmd),
     }
 }

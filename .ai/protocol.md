@@ -44,10 +44,14 @@ Seules celles-ci existent dans ADDR (`nxp::set_*`, D18). Vérifiées sur la sour
 |---|---|---|
 | Palier DPI courant (actif) | `07 13 02 00 n` | OK, relu aussitôt |
 | Valeur d'un palier (actif) | `07 13 dN 00 F XL XH YL YH R G B` (F = 1 si X ≠ Y) | OK pour les paliers 1–5, courant ou non. **Ignorée pour le sniper (N = 0)**, en mode matériel comme logiciel |
-| Mode des boutons | `07 04 MM` (01 matériel, 02 logiciel) | OK. Volatile. Entrer en logiciel garde le palier ; **revenir en matériel remet le palier enregistré** (à restaurer) |
+| Masque des paliers (actif) | `07 13 05 00 MM` | OK, relu aussitôt. Un palier hors masque reste sélectionnable par `07 13 02` |
+| Lift (actif) | `07 13 03 00 v` (1–5) | OK |
+| Angle snap (actif) | `07 13 04 00 v 05` (octet `05` repris de ckb-next) | OK |
+| Mode des boutons | `07 04 MM` (01 matériel, 02 logiciel) | OK. Volatile. `02` garde tous les réglages actifs ; **`01` remet tous les réglages actifs (palier courant, valeurs et couleurs des paliers, masque, lift, snap) à ceux de la souris, même s'il y était déjà** |
+| Polling rate | `07 0a 00 00 ms` (1, 2, 4, 8) | OK. **La souris se déconnecte et se reconnecte** (~1 s, nouveau numéro USB) ; la valeur tient après la reconnexion (`IDENT` [16]). Persistance après débranchement physique : `[hypothèse]` |
 | Routage des boutons (logiciel) | `07 40 14 00` + 20 × `(index 1–20, route)` ; route `80` HID, `40` Corsair | OK. Index = bit du rapport Corsair + 1 |
 
-Non utilisées : `07 13 xx 01` (mémoire), `07 13 05`/`03`/`04` (masque, lift, snap), `07 22`/`07 13 1N 01` (couleurs), `07 0a 00 00 ms` (polling, la souris se reconnecte).
+Non utilisées : `07 13 xx 01` (mémoire : format des paliers incohérent à la lecture, X = 0 / Y = `0xBCBC`, alors que les valeurs actives d'origine sont correctes — les réglages d'origine viennent d'ailleurs), `07 22`/`07 13 1N 01` (couleurs).
 **Interdits** : `07 02` (reset), `07 0c`/`07 0d` (firmware).
 
 ## Mode logiciel (`07 04 02`)

@@ -5,7 +5,9 @@
 
 use std::sync::{Arc, Mutex};
 
-use addr_core::{Action, Button, Loadout, LoadoutId};
+use std::time::{Duration, Instant};
+
+use addr_core::{Action, Button, Loadout, LoadoutId, PollingRate};
 use addr_device::hid::HidrawTransport;
 use addr_device::nxp::{self, ButtonMode, Route, Storage, mouse};
 use addr_device::sysfs::DetectedDevice;
@@ -27,6 +29,13 @@ use crate::remap::{Engine, Request};
 pub trait Applier: Send + Sync {
     /// La souris vient d'être branchée et ses nœuds sont prêts (droits posés par udev).
     fn attach(&mut self, device: &DetectedDevice) -> anyhow::Result<()>;
+    /// Impose le polling rate global (`None` : celui de la souris). Appelé avant chaque
+    /// [`apply`](Applier::apply). Renvoie `true` si la souris va se reconnecter pour l'adopter :
+    /// le Loadout sera appliqué au rebranchement.
+    fn set_polling_rate(&mut self, rate: Option<PollingRate>) -> anyhow::Result<bool> {
+        let _ = rate;
+        Ok(false)
+    }
     /// Applique un Loadout (déjà validé) à la souris attachée.
     fn apply(&mut self, id: &LoadoutId, loadout: &Loadout) -> anyhow::Result<()>;
     /// Exécute une requête matérielle émise par le remap (DPI). Les requêtes de Loadout sont
@@ -100,7 +109,13 @@ pub struct RemapApplier {
     side_reader: Option<AbortHandle>,
     software: Option<Software>,
     dpi: Dpi,
+    /// Dernière écriture du polling rate (conservée d'un branchement à l'autre : garde-fou
+    /// contre une boucle de reconnexions si la souris refusait la valeur).
+    polling_written: Option<(PollingRate, Instant)>,
 }
+
+/// Délai avant de retenter le même polling rate qui n'a pas été adopté.
+const POLLING_RETRY: Duration = Duration::from_secs(30);
 
 impl RemapApplier {
     /// `requests` reçoit les actions DPI et Loadout déclenchées par les boutons.
@@ -112,6 +127,7 @@ impl RemapApplier {
             side_reader: None,
             software: None,
             dpi: Dpi::default(),
+            polling_written: None,
         }
     }
 
@@ -199,11 +215,11 @@ impl RemapApplier {
         };
         sw.reader.abort();
         match self.transport() {
-            Ok(mut t) => {
-                if let Err(e) = hardware_mode_keeping_stage(&mut t) {
-                    log::warn!("retour au mode matériel : {e}");
-                }
-            }
+            Ok(mut t) => match hardware_mode_keeping_stage(&mut t) {
+                // Le mode matériel a remis les réglages DPI d'origine.
+                Ok(()) => self.dpi.hardware_reset(),
+                Err(e) => log::warn!("retour au mode matériel : {e}"),
+            },
             // Souris débranchée : elle repartira d'elle-même en mode matériel.
             Err(e) => log::debug!("retour au mode matériel : {e:#}"),
         }
@@ -249,10 +265,37 @@ impl Applier for RemapApplier {
             ),
         }
         self.device = Some(device.clone());
+        self.dpi = Dpi::default();
         Ok(())
     }
 
+    fn set_polling_rate(&mut self, rate: Option<PollingRate>) -> anyhow::Result<bool> {
+        let Some(rate) = rate else {
+            return Ok(false);
+        };
+        let mut t = self.transport()?;
+        let current = nxp::read_firmware(&mut t)?.poll_interval_ms;
+        if current == rate.interval_ms() {
+            return Ok(false);
+        }
+        if let Some((last, at)) = self.polling_written
+            && last == rate
+            && at.elapsed() < POLLING_RETRY
+        {
+            log::warn!("la souris n'a pas adopté le polling rate {rate} (intervalle {current} ms)");
+            return Ok(false);
+        }
+        nxp::set_poll_interval(&mut t, rate.interval_ms())?;
+        self.polling_written = Some((rate, Instant::now()));
+        log::info!("polling rate {rate} : la souris se reconnecte");
+        Ok(true)
+    }
+
     fn apply(&mut self, id: &LoadoutId, loadout: &Loadout) -> anyhow::Result<()> {
+        // Un sniper tenu pendant le changement de Loadout se termine d'abord.
+        if self.dpi.shifting() {
+            self.dpi.shift_end(&mut self.transport()?)?;
+        }
         let remapped = loadout
             .bindings
             .iter()
@@ -288,6 +331,20 @@ impl Applier for RemapApplier {
             }
             None => self.leave_software(),
         }
+        // Après le remap : un retour au mode matériel efface les réglages DPI actifs.
+        let dpi = loadout.dpi.as_ref();
+        if self.dpi.needs_io(dpi) {
+            self.dpi
+                .apply_loadout(&mut self.transport()?, dpi)
+                .context("réglages DPI")?;
+            if dpi.is_some_and(|d| !d.is_empty()) {
+                log::info!("réglages DPI du Loadout appliqués");
+            } else {
+                log::info!("réglages DPI d'origine rétablis");
+            }
+        } else {
+            self.dpi.set_sniper(dpi);
+        }
         log::info!(
             "Loadout « {} » ({id}) appliqué : {remapped} bouton(s) remappé(s)",
             loadout.name
@@ -312,11 +369,11 @@ impl Applier for RemapApplier {
     fn detach(&mut self) {
         self.release_side();
         self.leave_software();
-        // Arrêt du démon pendant un sniper : on remet le palier d'avant (la souris peut
+        // Arrêt du démon : sniper terminé et réglages DPI d'origine rétablis (la souris peut
         // déjà être débranchée, l'échec est alors sans conséquence).
-        if self.dpi.shifting()
+        if self.dpi.modified()
             && let Ok(mut t) = self.transport()
-            && let Err(e) = self.dpi.shift_end(&mut t)
+            && let Err(e) = self.dpi.apply_loadout(&mut t, None)
         {
             log::debug!("restauration du DPI : {e}");
         }

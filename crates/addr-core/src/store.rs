@@ -7,7 +7,7 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use crate::config::{CONFIG_SCHEMA_VERSION, Config};
+use crate::config::{CONFIG_SCHEMA_VERSION, Config, PollingRate};
 use crate::format::{self, FormatError, MAX_FILE_SIZE};
 use crate::id::{InvalidId, LoadoutId};
 use crate::keyboard_layout::KeyboardLayout;
@@ -316,6 +316,13 @@ impl Store {
     pub fn set_keyboard_layout(&self, layout: Option<KeyboardLayout>) -> Result<()> {
         let mut config = self.read_config()?;
         config.keyboard_layout = layout;
+        self.write_config(config)
+    }
+
+    /// Impose un polling rate à la souris, ou laisse le sien (`None`).
+    pub fn set_polling_rate(&self, rate: Option<PollingRate>) -> Result<()> {
+        let mut config = self.read_config()?;
+        config.polling_rate = rate;
         self.write_config(config)
     }
 
