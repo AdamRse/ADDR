@@ -18,7 +18,7 @@
 | Async (démon) | `tokio`, runtime `current_thread`, features minimales |
 | Hotplug | `udev` (moniteur netlink dans un `AsyncFd` tokio ; déjà tiré par `hidapi`) |
 | Appels système | `libc` (constantes seulement, D45) |
-| GUI | `slint` (winit + rendu logiciel, D54), `slint-build` (compilation des `.slint`, traductions intégrées) |
+| GUI | `slint` (winit + rendu logiciel, D54), `slint-build` (compilation des `.slint`, traductions intégrées), `inotify` (surveillance des fichiers, D58) |
 | Erreurs | `thiserror` (libs), `anyhow` (bins) |
 | Logs | `log` + `env_logger` |
 | Chemins | `directories` (XDG) |
@@ -56,10 +56,11 @@ Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` �
 - Logs : `journalctl --user -u addrd` ; `RUST_LOG=debug` pour le détail.
 
 ## GUI `addr-gui`
-- Thread principal : boucle d'événements Slint (redessin seulement sur événement). Thread `addr-gui-client` : runtime tokio qui écoute le bus et exécute les commandes (D57).
-- `ui/app.slint` : fenêtre, `global Status` (état partagé avec Rust : bus, démon, souris, Loadouts, fenêtre, erreur), barre latérale, barre d'état, bandeaux. `ui/theme.slint` : `global Theme`. `ui/widgets.slint` : composants de base (Button, Icon, Select, StatusDot). `ui/pages/registry.slint` : registre des pages (`Pages.all` + `PageHost`).
-- `src/theme.rs` (`addr_core::Theme` → `global Theme`), `src/i18n.rs` (langue), `src/client.rs` (client D-Bus, repli `Store`, `Snapshot`/`Update`/`Command`), `src/status.rs` (client ↔ `global Status`).
-- Nouvelle page : composant dans `ui/pages/`, entrée dans `Pages.all`, ligne dans `PageHost`. Nouveau texte : `@tr("…")` en français + entrée dans `lang/en/LC_MESSAGES/addr-gui.po` (test `english_translation_is_complete`). Nouvelle valeur de thème : champ + `Theme::KEYS` (core), propriété Slint, ligne dans `theme::apply` (test `every_key_is_applied_and_declared`).
+- Thread principal : boucle d'événements Slint (redessin seulement sur événement). Thread `addr-gui-client` : runtime tokio, une seule boucle `select!` (bus s'il existe, inotify, layout KDE, dialogue de fichiers, commandes) ; toute écriture de fichier passe par lui (D57, D59).
+- `ui/state.slint` : globals partagés avec Rust (`Status`, `Loadouts`, `Buttons`, `Editor`, `Keyboard`) et leurs structures. `ui/app.slint` : fenêtre, barre latérale, barre d'état, bandeaux (erreur, information) ; réexporte les globals. `ui/theme.slint` : `global Theme`. `ui/widgets.slint` : composants de base (Button, Icon, Select, StatusDot, TextField, CheckBox, IconButton, Modal…). `ui/pages/registry.slint` : registre des pages (`Pages.all` + `PageHost`) ; `pages/loadouts.slint`, `pages/buttons.slint` (+ `mouse.slint` schéma, `editor.slint` éditeur, `keyboard.slint` clavier visuel, `names.slint` textes partagés).
+- `src/theme.rs` (`addr_core::Theme` → `global Theme`), `src/i18n.rs` (langue), `src/client.rs` (client D-Bus, repli `Store`, `Snapshot`/`Update`/`Command`), `src/status.rs` (mises à jour → `Status`, puis `pages`), `src/pages.rs` (globals des pages ↔ commandes, état du thread Slint), `src/edit.rs` (modifications de Loadouts, testées), `src/editor.rs` (brouillon d'un binding ↔ `Action`), `src/capture.rs` (texte de touche → keycode), `src/keyboard.rs` (géométrie ISO + libellés), `src/portal.rs` (dialogue de fichiers XDG), `src/watch.rs` (inotify).
+- Données affichées : Rust fournit des identifiants et des détails (`kind = "dpi_shift"`, détail `400`), les phrases sont composées et traduites dans Slint (`names.slint`). Variables de développement : `ADDR_GUI_PAGE`, `ADDR_GUI_EDIT` (D61).
+- Nouvelle page : composant dans `ui/pages/`, entrée dans `Pages.all`, ligne dans `PageHost`. Nouveau texte : `@tr("…")` en français + entrée dans `lang/en/LC_MESSAGES/addr-gui.po` (test `english_translation_is_complete`, qui liste les fichiers `.slint` : y ajouter tout nouveau fichier). Nouvelle action : variante dans `editor::Kind` (+ `IDS`), entrée dans `names.slint` (`kind`, `summary`, `kinds`), section dans `editor.slint`. Nouvelle valeur de thème : champ + `Theme::KEYS` (core), propriété Slint, ligne dans `theme::apply` (test `every_key_is_applied_and_declared`).
 - Code généré par Slint exempté des lints du workspace (module `ui`).
 
 ## Conventions
