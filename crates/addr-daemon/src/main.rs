@@ -13,6 +13,7 @@ mod dpi;
 mod hotplug;
 mod presence;
 mod remap;
+mod rgb;
 mod window;
 
 use std::process::ExitCode;
