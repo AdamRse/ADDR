@@ -618,7 +618,7 @@ mod tests {
 
         // Remplacement : garde l'identifiant existant.
         let mut changed = s.load(&cs).unwrap();
-        changed.window_classes = vec!["cs2".into()];
+        changed.window_classes = vec![crate::window::WindowRule::exact("cs2")];
         let changed_text = format::to_toml(&changed).unwrap();
         let opts = ImportOptions {
             name: None,

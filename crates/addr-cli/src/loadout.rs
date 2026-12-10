@@ -195,7 +195,8 @@ fn show(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
     println!("{} ({id}){active}", l.name);
     println!("Fichier  : {}", store.path_of(id).display());
     if !l.window_classes.is_empty() {
-        println!("Fenêtres : {}", l.window_classes.join(", "));
+        let rules: Vec<String> = l.window_classes.iter().map(ToString::to_string).collect();
+        println!("Fenêtres : {}", rules.join(", "));
     }
     for line in crate::dpi::describe(l.dpi.as_ref()) {
         println!("{line}");

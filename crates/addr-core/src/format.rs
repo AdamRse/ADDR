@@ -10,13 +10,18 @@ use crate::loadout::Loadout;
 use crate::validate::ValidationErrors;
 
 /// Version courante du format.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 /// Taille maximale d'un fichier de Loadout (garde-fou à l'import).
 pub const MAX_FILE_SIZE: u64 = 1024 * 1024;
 
-/// Migration `n` : table au format `n + 1` → format `n + 2`. Vide tant qu'il n'y a qu'une version.
-/// Pour ajouter la v2 : incrémenter [`SCHEMA_VERSION`] et ajouter `migrate_v1_to_v2` ici.
-const MIGRATIONS: [fn(&mut Table); SCHEMA_VERSION as usize - 1] = [];
+/// Migration `n` : table au format `n + 1` → format `n + 2`.
+/// Pour ajouter la v3 : incrémenter [`SCHEMA_VERSION`] et ajouter `migrate_v2_to_v3` ici.
+const MIGRATIONS: [fn(&mut Table); SCHEMA_VERSION as usize - 1] = [migrate_v1_to_v2];
+
+/// v2 : les règles de fenêtre acceptent aussi la forme longue `{ class, match, case_sensitive }`.
+/// Une chaîne v1 garde son sens (règle exacte, insensible à la casse) : rien à convertir. La
+/// version change pour qu'un ADDR v1 refuse proprement un fichier qui utilise la forme longue.
+fn migrate_v1_to_v2(_: &mut Table) {}
 
 /// Fichier de Loadout illisible ou invalide.
 #[derive(Debug, thiserror::Error)]
@@ -152,7 +157,14 @@ mod tests {
             },
         ];
         let mut l = Loadout::new("Counter-Strike 2");
-        l.window_classes = vec!["cs2".into(), "steam_app_730".into()];
+        l.window_classes = vec![
+            crate::window::WindowRule::exact("cs2"),
+            crate::window::WindowRule {
+                class: "steam_app_".into(),
+                match_kind: crate::window::MatchKind::Contains,
+                case_sensitive: true,
+            },
+        ];
         let buttons = Button::ALL.into_iter().filter(|b| b.is_remappable());
         for (button, action) in buttons.zip(actions) {
             let label = format!("label {button}");
@@ -166,7 +178,7 @@ mod tests {
         let l = full();
         assert_eq!(l.bindings.len(), 14);
         let text = to_toml(&l).unwrap();
-        assert!(text.contains("\nschema_version = 1\n"), "{text}");
+        assert!(text.contains("\nschema_version = 2\n"), "{text}");
         assert_eq!(parse(&text).unwrap(), l);
     }
 
@@ -217,10 +229,17 @@ action = { type = "mouse_button", button = "back" }
             Err(FormatError::MissingVersion)
         ));
         assert!(matches!(
-            parse("schema_version = 2\nname = \"x\""),
-            Err(FormatError::TooNew { found: 2 })
+            parse("schema_version = 3\nname = \"x\""),
+            Err(FormatError::TooNew { found: 3 })
         ));
         assert!(parse("schema_version = 1\nname = \"x\"").is_ok());
+        assert!(parse("schema_version = 2\nname = \"x\"").is_ok());
+    }
+
+    #[test]
+    fn v1_window_classes_keep_their_meaning() {
+        let l = parse("schema_version = 1\nname = \"x\"\nwindow_classes = [\"cs2\"]").unwrap();
+        assert_eq!(l.window_classes, [crate::window::WindowRule::exact("cs2")]);
     }
 
     #[test]
