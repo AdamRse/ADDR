@@ -73,8 +73,8 @@ pub async fn daemon_pid(conn: &zbus::Connection) -> zbus::Result<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zbus::names::{InterfaceName, WellKnownName};
     use zbus::ObjectPath;
+    use zbus::names::{InterfaceName, WellKnownName};
 
     #[test]
     fn names_are_valid() {
