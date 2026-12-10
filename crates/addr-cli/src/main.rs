@@ -8,6 +8,7 @@ mod layout;
 mod loadout;
 mod polling;
 mod probe;
+mod rgb;
 mod window;
 
 use clap::{Parser, Subcommand};
@@ -38,6 +39,8 @@ enum Command {
     Unbind(bind::UnbindArgs),
     /// Réglages DPI du Loadout actif (ou --loadout ID) : show, stages, start, sniper, lift, snap, reset.
     Dpi(dpi::Args),
+    /// Éclairage du Loadout actif (ou --loadout ID) : show, set, unset, reset.
+    Rgb(rgb::Args),
     /// Polling rate global : show (défaut), set, unset.
     Polling {
         #[command(subcommand)]
@@ -62,6 +65,7 @@ fn main() -> anyhow::Result<()> {
         Command::Bind(args) => bind::bind(args),
         Command::Unbind(args) => bind::unbind(args),
         Command::Dpi(args) => dpi::run(args),
+        Command::Rgb(args) => rgb::run(args),
         Command::Polling { command } => polling::run(command),
         Command::Window { command } => window::run(command),
         Command::Daemon(cmd) => daemon::run(cmd),
