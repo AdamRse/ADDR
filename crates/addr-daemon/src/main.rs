@@ -9,17 +9,16 @@ mod daemon;
 mod dbus;
 mod hotplug;
 mod presence;
-// Branché sur le démon au commit suivant.
-#[allow(dead_code, unused_imports)]
 mod remap;
 
 use std::process::ExitCode;
 
 use addr_core::Store;
 use tokio::signal::unix::{SignalKind, signal};
+use tokio::sync::mpsc;
 use zbus::object_server::InterfaceRef;
 
-use crate::apply::DeviceApplier;
+use crate::apply::RemapApplier;
 use crate::daemon::Daemon;
 use crate::dbus::Service;
 use crate::hotplug::Hotplug;
@@ -31,6 +30,7 @@ fn main() -> ExitCode {
         .init();
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_io()
+        .enable_time()
         .build()
     {
         Ok(rt) => rt,
@@ -52,7 +52,12 @@ async fn run() -> anyhow::Result<()> {
     log::info!("addrd {} démarre", env!("CARGO_PKG_VERSION"));
     // Abonnement udev avant la première lecture : aucun branchement ne peut être manqué.
     let mut hotplug = Hotplug::new()?;
-    let daemon = Daemon::new(Store::open_default()?, Box::<DeviceApplier>::default())?;
+    // Actions DPI et Loadout déclenchées par les boutons : traitées par cette boucle.
+    let (request_tx, mut requests) = mpsc::unbounded_channel();
+    let daemon = Daemon::new(
+        Store::open_default()?,
+        Box::new(RemapApplier::new(request_tx)),
+    )?;
 
     // Un seul démon à la fois : zbus remplace le propriétaire du nom par défaut, on l'interdit
     // (sinon deux démons piloteraient la souris). Le nom est pris **avant** de toucher à la
@@ -88,6 +93,7 @@ async fn run() -> anyhow::Result<()> {
                 }
                 on_hotplug(&service).await;
             }
+            Some(request) = requests.recv() => on_request(&service, &request).await,
             _ = sighup.recv() => on_reload(&service).await,
             _ = sigterm.recv() => break Ok(()),
             _ = sigint.recv() => break Ok(()),
@@ -103,6 +109,19 @@ async fn on_hotplug(service: &InterfaceRef<Service>) {
     let mut s = service.get_mut().await;
     if s.daemon.on_scan(hotplug::scan())
         && let Err(e) = s.mouse_connected_changed(service.signal_emitter()).await
+    {
+        log::warn!("signal D-Bus : {e}");
+    }
+}
+
+async fn on_request(service: &InterfaceRef<Service>, request: &remap::Request) {
+    let mut s = service.get_mut().await;
+    let before = s.daemon.active().clone();
+    if let Err(e) = s.daemon.handle_request(request) {
+        log::warn!("{request:?} : {e}");
+    }
+    if *s.daemon.active() != before
+        && let Err(e) = s.active_loadout_changed(service.signal_emitter()).await
     {
         log::warn!("signal D-Bus : {e}");
     }
