@@ -13,6 +13,14 @@ name = "addr-gui"
 path = "src/main.rs"
 
 [dependencies]
+addr-core.workspace = true
+anyhow.workspace = true
+env_logger.workspace = true
+log.workspace = true
+slint.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
 
 [lints]
 workspace = true

@@ -1,0 +1,77 @@
+# Traduction anglaise de l'interface ADDR (les textes source sont en français).
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+
+msgid "Loadouts"
+msgstr "Loadouts"
+
+msgid "Boutons"
+msgstr "Buttons"
+
+msgid "RGB"
+msgstr "RGB"
+
+msgid "Création, import, export et règles de fenêtre de vos Loadouts : bientôt ici. En attendant, utilisez la commande « addr loadout »."
+msgstr "Create, import, export your Loadouts and set their window rules: coming soon. Meanwhile, use the “addr loadout” command."
+
+msgid "Schéma de la souris et éditeur de bindings : bientôt ici. En attendant, utilisez la commande « addr bind »."
+msgstr "Mouse layout and binding editor: coming soon. Meanwhile, use the “addr bind” command."
+
+msgid "Couleurs et effets lumineux de la souris : bientôt ici."
+msgstr "Mouse colors and lighting effects: coming soon."
+
+msgid "Scimitar RGB Elite"
+msgstr "Scimitar RGB Elite"
+
+msgid "Démon {}"
+msgstr "Daemon {}"
+
+msgid "Souris : état inconnu"
+msgstr "Mouse: unknown state"
+
+msgid "Souris branchée"
+msgstr "Mouse connected"
+
+msgid "Souris absente"
+msgstr "Mouse disconnected"
+
+msgid "Démon actif"
+msgstr "Daemon running"
+
+msgid "Démon arrêté"
+msgstr "Daemon stopped"
+
+msgid "Fenêtre : bureau"
+msgstr "Window: desktop"
+
+msgid "Fenêtre : {}"
+msgstr "Window: {}"
+
+msgid "Loadout actif"
+msgstr "Active Loadout"
+
+msgid "Bus D-Bus de session introuvable : l'interface modifie directement vos fichiers, sans le démon."
+msgstr "No D-Bus session bus: the interface edits your files directly, without the daemon."
+
+msgid "Le démon addrd est arrêté : vos modifications sont enregistrées, mais les remaps, les DPI des Loadouts et le changement selon la fenêtre sont inactifs."
+msgstr "The addrd daemon is stopped: your changes are saved, but remaps, Loadout DPI settings and window-based switching are inactive."
+
+msgid "Démarrage…"
+msgstr "Starting…"
+
+msgid "Démarrer le démon"
+msgstr "Start the daemon"
+
+msgid "Fermer"
+msgstr "Close"
+
+msgid "Impossible de démarrer le démon ({}). Est-il installé ? Voir scripts/install-user.sh."
+msgstr "Could not start the daemon ({}). Is it installed? See scripts/install-user.sh."
+
+msgid "Impossible de changer de Loadout : {}"
+msgstr "Could not change the Loadout: {}"
+
+msgid "Impossible de lire les Loadouts : {}"
+msgstr "Could not read the Loadouts: {}"

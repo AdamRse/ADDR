@@ -1,0 +1,46 @@
+// Registre des pages. Ajouter une page :
+//   1. créer son composant dans `pages/` ;
+//   2. ajouter une entrée dans `Pages.all` (identifiant, titre traduisible, icône) ;
+//   3. ajouter la ligne `if root.current == "<id>": <Composant> {}` dans `PageHost`.
+// L'ordre de `Pages.all` est l'ordre de la barre latérale ; la première page s'ouvre au démarrage.
+
+import { PlaceholderPage } from "placeholder.slint";
+
+// Description d'une page pour la navigation.
+export struct PageInfo {
+    // Identifiant stable (non traduit).
+    id: string,
+    // Titre affiché dans la barre latérale.
+    title: string,
+    // Tracé de l'icône (syntaxe SVG `d`, carré 24×24).
+    icon: string,
+}
+
+export global Pages {
+    out property <[PageInfo]> all: [
+        { id: "loadouts", title: @tr("Loadouts"),
+          icon: "M4 6 H20 M4 12 H20 M4 18 H14" },
+        { id: "buttons", title: @tr("Boutons"),
+          icon: "M12 3 C7 3 6 7 6 11 V15 C6 19 9 21 12 21 C15 21 18 19 18 15 V11 C18 7 17 3 12 3 Z M12 3 V10 M6 10 H18" },
+        { id: "rgb", title: @tr("RGB"),
+          icon: "M12 3 C8 8 6 11 6 14 A6 6 0 0 0 18 14 C18 11 16 8 12 3 Z" },
+    ];
+}
+
+// Affiche la page `current`.
+export component PageHost inherits Rectangle {
+    in property <string> current;
+
+    if root.current == "loadouts": PlaceholderPage {
+        title: @tr("Loadouts");
+        description: @tr("Création, import, export et règles de fenêtre de vos Loadouts : bientôt ici. En attendant, utilisez la commande « addr loadout ».");
+    }
+    if root.current == "buttons": PlaceholderPage {
+        title: @tr("Boutons");
+        description: @tr("Schéma de la souris et éditeur de bindings : bientôt ici. En attendant, utilisez la commande « addr bind ».");
+    }
+    if root.current == "rgb": PlaceholderPage {
+        title: @tr("RGB");
+        description: @tr("Couleurs et effets lumineux de la souris : bientôt ici.");
+    }
+}

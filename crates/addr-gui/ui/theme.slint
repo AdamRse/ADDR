@@ -1,0 +1,26 @@
+// Thème : l'équivalent des variables CSS. Les valeurs sont posées au démarrage par
+// `src/theme.rs` depuis `addr_core::Theme` (palette + `[theme]` de config.toml).
+// Aucun composant ne doit contenir de couleur ni de taille en dur : tout passe par ici.
+
+export global Theme {
+    in property <color> bg: #16181d;
+    in property <color> surface: #1f2229;
+    in property <color> surface-alt: #2a2e37;
+    in property <color> border: #353a45;
+    in property <color> text: #e6e8ec;
+    in property <color> text-muted: #9aa1ad;
+    in property <color> accent: #4f8cff;
+    in property <color> accent-text: #ffffff;
+    in property <color> success: #3fb97a;
+    in property <color> warning: #e0a43a;
+    in property <color> danger: #e5534b;
+    in property <length> radius: 6px;
+    in property <length> spacing: 8px;
+    in property <length> font-size: 14px;
+
+    // Valeurs dérivées (proportionnelles, pour qu'une seule valeur règle tout).
+    out property <length> font-size-small: self.font-size * 0.86;
+    out property <length> font-size-title: self.font-size * 1.6;
+    out property <length> icon-size: self.font-size * 1.4;
+    out property <length> sidebar-width: self.font-size * 14;
+}
