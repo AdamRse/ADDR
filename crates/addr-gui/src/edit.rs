@@ -3,7 +3,7 @@
 //! (`Reload`) : la GUI modifie les fichiers exactement comme la CLI.
 
 use addr_core::store::{ImportOptions, Imported};
-use addr_core::{Binding, Button, LoadoutId, Store, StoreError, WindowRule};
+use addr_core::{Binding, Button, Lighting, LoadoutId, Store, StoreError, WindowRule, Zone};
 
 /// Une modification de Loadout.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,6 +64,21 @@ pub enum Edit {
         button: Button,
         /// Nouveau binding ; `None` = comportement d'origine.
         binding: Option<Binding>,
+    },
+    /// Règle l'éclairage de zones (`None` : retire leur réglage). Une section `[rgb]` qui
+    /// devient vide est supprimée : le Loadout reprend l'éclairage de la souris.
+    SetLighting {
+        /// Loadout modifié.
+        id: String,
+        /// Zones réglées.
+        zones: Vec<Zone>,
+        /// Effet ; `None` = zone non réglée.
+        lighting: Option<Lighting>,
+    },
+    /// Rend au Loadout l'éclairage de la souris (section `[rgb]` supprimée).
+    ClearLighting {
+        /// Loadout modifié.
+        id: String,
     },
 }
 
@@ -142,6 +157,31 @@ pub fn apply(store: &Store, edit: Edit) -> Result<Done, EditError> {
                     Some(b) => l.bindings.insert(button, b),
                     None => l.bindings.remove(&button),
                 };
+                Ok(())
+            })?;
+            Done::Saved
+        }
+        Edit::SetLighting {
+            id,
+            zones,
+            lighting,
+        } => {
+            modify(store, &id, |l| {
+                let mut rgb = l.rgb.take().unwrap_or_default();
+                for zone in zones {
+                    match lighting {
+                        Some(x) => rgb.zones.insert(zone, x),
+                        None => rgb.zones.remove(&zone),
+                    };
+                }
+                l.rgb = (!rgb.is_empty()).then_some(rgb);
+                Ok(())
+            })?;
+            Done::Saved
+        }
+        Edit::ClearLighting { id } => {
+            modify(store, &id, |l| {
+                l.rgb = None;
                 Ok(())
             })?;
             Done::Saved
@@ -361,6 +401,32 @@ pub(crate) mod tests {
             }),
         };
         assert!(apply(&s, left).is_err());
+    }
+
+    #[test]
+    fn lighting_is_set_and_given_back_to_the_mouse() {
+        let (_t, s) = store();
+        let set = |zones: &[Zone], lighting| Edit::SetLighting {
+            id: "default".into(),
+            zones: zones.to_vec(),
+            lighting,
+        };
+        apply(&s, set(&[Zone::Front, Zone::Logo], Some(Lighting::Off))).unwrap();
+        assert_eq!(load(&s, "default").rgb.unwrap().zones.len(), 2);
+        apply(&s, set(&[Zone::Front], None)).unwrap();
+        assert_eq!(load(&s, "default").rgb.unwrap().zones.len(), 1);
+        // Dernière zone retirée : section supprimée.
+        apply(&s, set(&[Zone::Logo], None)).unwrap();
+        assert!(load(&s, "default").rgb.is_none());
+        apply(&s, set(&[Zone::Side], Some(Lighting::Off))).unwrap();
+        apply(
+            &s,
+            Edit::ClearLighting {
+                id: "default".into(),
+            },
+        )
+        .unwrap();
+        assert!(load(&s, "default").rgb.is_none());
     }
 
     #[test]

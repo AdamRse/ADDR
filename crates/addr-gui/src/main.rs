@@ -17,6 +17,7 @@ mod edit;
 mod editor;
 mod i18n;
 mod keyboard;
+mod lighting;
 mod pages;
 mod portal;
 mod status;

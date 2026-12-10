@@ -216,3 +216,40 @@ export global Keyboard {
     in property <float> width-units: 22.5;
     in property <float> height-units: 6.5;
 }
+
+// Zone lumineuse du Loadout ouvert (page RGB), dans l'ordre de `Zone::ALL` :
+// 0 avant, 1 molette, 2 indicateur DPI, 3 côté, 4 logo.
+export struct ZoneRow {
+    // Identifiant (`front`, `wheel`, `dpi`, `side`, `logo`).
+    id: string,
+    // `static` (couleur fixe), `off` (éteinte) ou `stage` (indicateur DPI : couleur du palier).
+    effect: string,
+    color: color,
+    // Couleur en texte `#rrggbb`.
+    hex: string,
+}
+
+// Couleur de la palette.
+export struct Swatch {
+    color: color,
+    hex: string,
+}
+
+export global Rgb {
+    // Vrai si le Loadout fixe ses couleurs (section `[rgb]`) ; faux : éclairage de la souris.
+    in property <bool> custom;
+    // Zones (vide si `custom` est faux).
+    in property <[ZoneRow]> zones;
+    in property <[Swatch]> presets;
+    // Zone choisie (palette, « toutes les zones »).
+    in-out property <int> selected: 0;
+
+    // Personnalise l'éclairage du Loadout (toutes les zones en couleur fixe).
+    callback customize(id: string);
+    // Rend au Loadout l'éclairage de la souris.
+    callback reset(id: string);
+    // Règle une zone ; faux si la couleur est invalide (rien n'est écrit).
+    callback set-zone(id: string, zone: string, effect: string, hex: string) -> bool;
+    // Même couleur fixe pour toutes les zones sauf l'indicateur DPI ; faux si invalide.
+    callback set-all(id: string, hex: string) -> bool;
+}

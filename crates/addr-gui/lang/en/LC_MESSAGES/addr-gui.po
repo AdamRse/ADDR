@@ -13,9 +13,6 @@ msgstr "Buttons"
 msgid "RGB"
 msgstr "RGB"
 
-msgid "Couleurs et effets lumineux de la souris : bientôt ici."
-msgstr "Mouse colors and lighting effects: coming soon."
-
 msgid "Scimitar RGB Elite"
 msgstr "Scimitar RGB Elite"
 
@@ -465,3 +462,54 @@ msgstr "Release"
 
 msgid "Taper"
 msgstr "Tap"
+
+msgid "Avant"
+msgstr "Front"
+
+msgid "Molette"
+msgstr "Wheel"
+
+msgid "Indicateur DPI"
+msgstr "DPI indicator"
+
+msgid "Côté"
+msgstr "Side"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Couleur fixe"
+msgstr "Static color"
+
+msgid "Éteinte"
+msgstr "Off"
+
+msgid "Couleur du palier DPI"
+msgstr "DPI stage color"
+
+msgid "Éclairage de la souris"
+msgstr "Mouse lighting"
+
+msgid "Couleurs fixes"
+msgstr "Static colors"
+
+msgid "Couleurs appliquées par le démon addrd, sans rien écrire dans la mémoire de la souris. Quand le démon s'arrête, la souris reprend son propre éclairage."
+msgstr "Colors are applied by the addrd daemon, without writing anything to the mouse memory. When the daemon stops, the mouse goes back to its own lighting."
+
+msgid "La souris garde l'éclairage de son profil enregistré (animé ou non). Remarque : un Loadout qui remappe DPI± ou le clic molette fige l'effet animé."
+msgstr "The mouse keeps the lighting of its stored profile (animated or not). Note: a Loadout that remaps DPI± or the wheel click freezes the animated effect."
+
+msgid "Le démon est arrêté : l'éclairage sera appliqué à son démarrage."
+msgstr "The daemon is stopped: the lighting will be applied when it starts."
+
+msgid "Zones"
+msgstr "Zones"
+
+msgid "Palette : {}"
+msgstr "Palette: {}"
+
+msgid "Appliquer à toutes les zones"
+msgstr "Apply to all zones"
+
+msgid "« Toutes les zones » laisse l'indicateur DPI de côté : il garde son propre réglage."
+msgstr "“All zones” leaves the DPI indicator out: it keeps its own setting."
