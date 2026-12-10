@@ -32,9 +32,11 @@ version = "0.1.0"
 dependencies = [
  "addr-core",
  "addr-device",
+ "addr-input",
  "addr-ipc",
  "anyhow",
  "env_logger",
+ "libc",
  "log",
  "thiserror",
  "tokio",
@@ -327,6 +329,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "nix 0.29.0",
+ "tokio",
 ]
 
 [[package]]

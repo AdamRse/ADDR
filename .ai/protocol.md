@@ -37,12 +37,28 @@ Octet 3 des sous-commandes `0x13` : `00` = valeur active, `01` = mémoire intern
 | GUID du profil stocké | `0e 15 01 0E` (E = 0 profil, 1 mode) | [4..20] | lecture oui (vide ici) |
 | Nom du profil stocké | `0e 16 01 0E` | [4..64] UTF-16LE terminé par 0 (« Adam » / « Default ») | oui |
 
-Écritures connues par ckb-next, **non encore utilisées ni testées** par ADDR (à vérifier avant usage, étapes 5–6–10) :
-- `07 04 MM` mode des boutons spéciaux (01 matériel, 02 logiciel) ; `07 40 ...` routage HID/Corsair par bouton (`0x80` HID, `0x40` Corsair).
-- `07 13 dN SS 00 XL XH YL YH R G B` palier DPI (SS : 00 actif, 01 mémoire) ; `07 13 05 SS mask` ; `07 13 02 SS n` ; `07 13 03 SS lift` ; `07 13 04 SS snap 05`.
-- `07 22 NN 01 [zone R G B]…` couleurs en direct ; `07 13 1N 01 R G B` couleurs en mémoire.
-- `07 0a 00 00 ms` polling (la souris se reconnecte).
-- **Interdits** : `07 02` (reset), `07 0c`/`07 0d` (firmware).
+## Écritures (`07`) — aucune réponse, aucune n'écrit en mémoire interne
+Seules celles-ci existent dans ADDR (`nxp::set_*`, D18). Vérifiées sur la souris (`tests/hardware.rs` : écrit, relit, restaure, mémoire inchangée).
+
+| But | Paquet (hex) | Constat |
+|---|---|---|
+| Palier DPI courant (actif) | `07 13 02 00 n` | OK, relu aussitôt |
+| Valeur d'un palier (actif) | `07 13 dN 00 F XL XH YL YH R G B` (F = 1 si X ≠ Y) | OK pour les paliers 1–5, courant ou non. **Ignorée pour le sniper (N = 0)**, en mode matériel comme logiciel |
+| Mode des boutons | `07 04 MM` (01 matériel, 02 logiciel) | OK. Volatile. Entrer en logiciel garde le palier ; **revenir en matériel remet le palier enregistré** (à restaurer) |
+| Routage des boutons (logiciel) | `07 40 14 00` + 20 × `(index 1–20, route)` ; route `80` HID, `40` Corsair | OK. Index = bit du rapport Corsair + 1 |
+
+Non utilisées : `07 13 xx 01` (mémoire), `07 13 05`/`03`/`04` (masque, lift, snap), `07 22`/`07 13 1N 01` (couleurs), `07 0a 00 00 ms` (polling, la souris se reconnecte).
+**Interdits** : `07 02` (reset), `07 0c`/`07 0d` (firmware).
+
+## Mode logiciel (`07 04 02`)
+- Le firmware ne traite plus DPI± : ils arrivent, avec les 12 latéraux, dans le **rapport Corsair `0x03`** de hidraw0 (64 o). Les latéraux n'émettent plus `KEY_*`.
+- Rapport `0x03` : octets 1–3 = bitmap little-endian, bit n = index de routage n+1 (ordre ckb-next) : 0 gauche, 1 droit, 2 molette, 3 précédent, 4 suivant, 5 **DPI avant** (`dpi_up`), 6 **DPI arrière** (`dpi_down`), 7 sniper (absent ici), 8–19 latéraux 1–12. Relevés : DPI avant `20`, DPI arrière `40`, latéral 1 `00 01`, molette `04`.
+- Routage par défaut observé : clics, molette, précédent/suivant en HID, le reste en Corsair. Molette routée `40` : plus de `BTN_MIDDLE`, bit 2 du rapport `0x03`.
+- Tout router en HID est inutilisable : DPI avant/arrière et latéraux deviennent `BTN_FORWARD`, `BTN_BACK`, `BTN_8`… **sur le pointeur** (non capturable, D15).
+- hidraw0 reçoit aussi chaque rapport de mouvement (`0x01`, 1000/s) : le lire coûte ~1 % d'un cœur souris en mouvement (0 au repos).
+
+## Boutons DPI en mode matériel (firmware 3.20, profil enregistré « Adam »)
+Observé en traçant le palier courant : **arrière** = palier suivant, 5 → 1 (boucle), un appui maintenu ne compte qu'une fois ; **avant** = retour au palier 1 (5 → 1, 3 → 1, 1 → 1). `[hypothèse]` comportement défini par le profil enregistré (iCUE) plutôt que par le firmware. ADDR le reproduit en mode logiciel pour les boutons DPI sans binding.
 
 ## Boutons (mode matériel, par défaut)
 Vérifié par `addr probe --events`, sans ckb-next.
@@ -52,11 +68,9 @@ Vérifié par `addr probe --events`, sans ckb-next.
 | Clic gauche / droit / molette | pointeur | `BTN_LEFT` / `BTN_RIGHT` / `BTN_MIDDLE` |
 | Molette haut / bas | pointeur | `REL_WHEEL` +1 / −1 |
 | Latéraux 1 à 12 | « Keyboard » (séparé du pointeur) | `KEY_1`…`KEY_0`, `KEY_MINUS`, `KEY_EQUAL` |
-| DPI + / DPI − | aucun | traité par le firmware |
-
-En mode logiciel (`07 04 02`, ckb-next), les boutons non-HID arrivent dans le rapport `0x03` (bitmap) au lieu des touches `[hypothèse]` (source ckb-next).
+| DPI avant / arrière | aucun | traité par le firmware (voir plus haut) |
 
 ## Capacités de la mémoire interne
 - 1 profil (nom + GUID) avec 1 mode. Contenu : 6 paliers DPI (X/Y + couleur de l'indicateur), masque, palier courant, lift, angle snap, couleur de 4 zones.
-- **Aucune commande publique pour stocker des remaps de boutons ou des macros.** Les remaps passent donc par `addrd` (D15).
+- **Aucune commande publique pour stocker des remaps de boutons ou des macros.** Les remaps passent donc par `addrd` (D15, D38).
 - Sauvegarde de l'état lu (avant toute future écriture) : `.tmp/backup/scimitar-state-*.txt`.

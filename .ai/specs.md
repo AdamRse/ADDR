@@ -7,17 +7,19 @@
 
 ## Matériel
 - 19 entrées physiques : clic gauche, clic droit (**jamais remappables**), et 17 remappables : 12 boutons latéraux, molette haut/bas/clic, DPI+/DPI−. Pas de bouton de profil (vérifié étape 1).
+- `dpi_up` = bouton DPI **avant** (le plus proche de la molette), `dpi_down` = bouton **arrière**. Molette haut/bas : acceptées par le format mais non appliquées (pointeur jamais capturé, D38) ; la CLI les refuse.
 - Key Slider : bloc latéral déplaçable mécaniquement, aucun impact logiciel.
-- Interfaces et codes émis : voir `protocol.md`. Les boutons latéraux émettent `KEY_1`…`KEY_EQUAL` sur un nœud evdev « Keyboard » distinct du pointeur : on peut le grab sans bloquer le pointeur. DPI± n'émettent rien (gérés par le firmware ; les remapper demandera le mode logiciel, étape 5).
+- Interfaces et codes émis : voir `protocol.md`. Les boutons latéraux émettent `KEY_1`…`KEY_EQUAL` sur un nœud evdev « Keyboard » distinct du pointeur : on peut le grab sans bloquer le pointeur. DPI± et le clic molette passent par le mode logiciel quand ils sont remappés (D38). Un bouton sans binding garde son comportement d'origine, rejoué par ADDR s'il est intercepté.
 
 ## Binding
 - Boutons (clés TOML et CLI) : `side_1`…`side_12`, `wheel_click`, `wheel_up`, `wheel_down`, `dpi_up`, `dpi_down` (`left`/`right` existent mais sont refusés à la validation). Bouton sans binding = comportement d'origine.
 - `label` : texte libre (ex. « Grenade »), 64 caractères max., affiché dans l'UI.
+- CLI : `addr bind <bouton> <action> [--label] [--loadout] [--mode] [--delay]`, `addr unbind <bouton>` (syntaxe : `addr bind --help`).
 - Actions (liste extensible) :
   - `Key` : une touche clavier, avec modificateurs éventuels (Ctrl, Shift, Alt, Super).
   - `MouseButton` : n'importe quel bouton souris, y compris clic gauche ou droit placé sur un autre bouton.
   - `Sequence` : liste de pas `{press|release|tap, key|button, delay_ms}`. Modes : une fois, répéter tant que le bouton est maintenu, bascule on/off, N fois.
-  - `DpiUp`, `DpiDown`, `DpiCycle`, `DpiShift` (sniper, DPI temporaire tant que le bouton est maintenu).
+  - `DpiUp`, `DpiDown` (bornés), `DpiCycle` (boucle), `DpiShift` (sniper, DPI temporaire tant que le bouton est maintenu). Valeurs actives seulement : la souris retrouve ses réglages enregistrés au rebranchement.
   - `LoadoutNext`, `LoadoutPrev`, `LoadoutSet(id)`.
   - `Disabled`, `Default` (comportement d'origine).
 

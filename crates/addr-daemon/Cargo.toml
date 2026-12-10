@@ -15,14 +15,19 @@ path = "src/main.rs"
 [dependencies]
 addr-core.workspace = true
 addr-device.workspace = true
+addr-input.workspace = true
 addr-ipc.workspace = true
 anyhow.workspace = true
 env_logger.workspace = true
+libc.workspace = true
 log.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["net", "signal", "macros"] }
+tokio = { workspace = true, features = ["net", "signal", "macros", "sync", "time"] }
 udev.workspace = true
 zbus = { workspace = true, features = ["service"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

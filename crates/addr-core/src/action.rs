@@ -202,6 +202,19 @@ impl From<Step> for StepRepr {
     }
 }
 
+impl Modifier {
+    /// Touche physique du modificateur (côté gauche ; AltGr = Alt droit).
+    pub fn key(self) -> KeyCode {
+        KeyCode::known(match self {
+            Modifier::Ctrl => 29,   // KEY_LEFTCTRL
+            Modifier::Shift => 42,  // KEY_LEFTSHIFT
+            Modifier::Alt => 56,    // KEY_LEFTALT
+            Modifier::AltGr => 100, // KEY_RIGHTALT
+            Modifier::Super => 125, // KEY_LEFTMETA
+        })
+    }
+}
+
 impl fmt::Display for Modifier {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {

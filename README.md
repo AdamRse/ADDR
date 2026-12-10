@@ -47,6 +47,7 @@ systemctl --user restart addrd     # redémarrage (stop / start / reload aussi)
 **ckb-next** : il prend le contrôle de la même souris. Arrêtez-le avant d'utiliser ADDR :
 ```sh
 sudo systemctl stop ckb-next-daemon      # relance : sudo systemctl start ckb-next-daemon
+sudo systemctl disable ckb-next-daemon   # facultatif : ne plus le lancer au démarrage
 ```
 
 ## Utilisation
@@ -69,7 +70,24 @@ addr loadout export counter-strike-2 cs2.toml   # exporte (sans fichier : affich
 addr loadout import cs2.toml [--name N] [--replace]  # importe (renomme « Nom (2) » en cas de conflit)
 addr loadout rm counter-strike-2           # supprime
 ```
-Si le démon tourne, `addr loadout use` lui transmet le choix et il l'applique aussitôt ; les autres modifications lui sont signalées. Les bindings ne sont pas encore appliqués à la souris (étape 5).
+Si le démon tourne, `addr loadout use` lui transmet le choix et il l'applique aussitôt ; les autres modifications lui sont signalées.
+
+### Remap des boutons
+Boutons : `side_1` à `side_12` (latéraux), `wheel_click`, `dpi_up` (bouton DPI avant), `dpi_down` (bouton DPI arrière). Les clics gauche et droit sont protégés ; la molette haut/bas ne se remappe pas. Sans `--loadout`, c'est le Loadout actif qui est modifié, et le démon applique le changement aussitôt.
+```sh
+addr bind side_1 key g --label "Grenade"   # une touche (« g » selon votre layout)
+addr bind side_2 key ctrl+shift+a          # avec modificateurs ; KEY_Q = position physique
+addr bind side_3 mouse back                # bouton souris (left right middle back forward wheel_up…)
+addr bind side_4 text "gg ez" --delay 20   # tape un texte
+addr bind side_5 seq tap:e:50 tap:r --mode while_held   # séquence (once, while_held, toggle, N)
+addr bind dpi_down dpi shift 400           # DPI temporaire tant que le bouton est maintenu
+addr bind dpi_up dpi cycle                 # dpi up | down | cycle | shift [DPI]
+addr bind wheel_click loadout next         # loadout next | prev | ID
+addr bind side_6 disabled                  # le bouton ne fait plus rien
+addr unbind side_6                         # comportement d'origine
+addr bind --help                           # toute la syntaxe
+```
+Fonctionnement : les boutons latéraux sont interceptés sans rien changer à la souris. Remapper DPI± ou le clic molette fait passer la souris en « mode logiciel » : ADDR gère alors aussi DPI± (y compris leur comportement d'origine s'ils ne sont pas remappés). Ce mode coûte environ 1 % d'un cœur quand la souris bouge (0 au repos), et la souris revient à la normale dès que le Loadout n'en a plus besoin, à l'arrêt du démon ou au débranchement. Les changements de DPI ne sont jamais enregistrés dans la souris.
 
 ### Démon
 ```sh
@@ -145,6 +163,25 @@ Souris branchée, ckb-next arrêté, règle udev installée (étape 1).
 6. Une seule instance : `addrd` lancé à la main répond « un autre addrd tourne déjà » et s'arrête.
 7. `systemctl --user stop addrd` : le journal affiche « souris libérée » puis « arrêt ». `addr daemon status` répond « addrd ne tourne pas ». `systemctl --user start addrd` pour le relancer.
 8. Redémarrage de session (facultatif) : après reconnexion, `systemctl --user status addrd` est `active` sans action de votre part.
+
+### Étape 5 — Remap des boutons
+Souris branchée, ckb-next arrêté, `scripts/install-user.sh` relancé. Ouvrez un document vide dans Kate pour voir les frappes.
+1. Loadout de test :
+   ```sh
+   addr loadout new "Test" && addr loadout use test
+   addr bind side_1 key a && addr bind side_2 text "Été ê" && addr bind side_3 seq tap:z:150 --mode while_held
+   addr bind side_4 dpi shift 400 && addr bind side_5 mouse back && addr bind side_6 disabled
+   ```
+   `journalctl --user -u addrd -n 5` affiche « boutons latéraux capturés » puis « 6 bouton(s) remappé(s) ».
+2. Latéral 1 tape « a » (aussi en AZERTY) ; 2 tape « Été ê » ; 3 maintenu tape « z » en boucle et s'arrête au relâchement ; 4 maintenu ralentit le pointeur (400 DPI) jusqu'au relâchement ; 5 = page précédente dans un navigateur ; 6 ne fait rien ; 7 à 12 gardent leur comportement d'origine (« è_çà)= » en AZERTY). Clics et molette normaux, aucune latence perceptible.
+3. Mode logiciel : `addr bind wheel_click text "molette" && addr bind dpi_down dpi shift` ; le journal affiche « mode logiciel activé ». Clic molette tape « molette » ; DPI arrière maintenu = sniper ; DPI avant (sans binding) ramène au premier palier comme d'origine ; les latéraux du point 2 fonctionnent toujours.
+4. `addr loadout use default` : le journal affiche « mode matériel rétabli » et « boutons latéraux relâchés » ; tous les boutons retrouvent leur comportement d'origine, le palier DPI est conservé.
+5. `addr loadout use test`, puis `systemctl --user stop addrd` : souris redevenue normale. `systemctl --user start addrd`.
+6. Débranchez la souris en mode logiciel, rebranchez-la : le Loadout est réappliqué, le journal ne montre aucune erreur.
+7. `addr bind wheel_up mouse back` est refusé ; `addr bind left disabled` est refusé.
+8. `addr daemon status --sample 30` sans toucher la souris : RSS < 5 Mo, 1 thread, 0.00 %.
+9. `cargo test --workspace -- --ignored` (souris branchée, démon arrêté) : tests matériels OK (dont 2 qui écrivent puis restaurent le DPI actif).
+10. Nettoyage : `addr loadout use default && addr loadout rm test`.
 
 ## Désinstallation
 ```sh

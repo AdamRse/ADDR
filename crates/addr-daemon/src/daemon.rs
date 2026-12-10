@@ -7,6 +7,7 @@ use addr_device::sysfs::DetectedDevice;
 
 use crate::apply::Applier;
 use crate::presence::{Presence, Transition};
+use crate::remap::Request;
 
 /// Erreur renvoyée aux clients D-Bus.
 #[derive(Debug, thiserror::Error)]
@@ -104,6 +105,40 @@ impl Daemon {
         self.apply_active()
     }
 
+    /// Exécute une requête émise par un bouton : changement de Loadout (traité ici) ou
+    /// commande matérielle (transmise à l'applicateur).
+    pub fn handle_request(&mut self, request: &Request) -> Result<(), DaemonError> {
+        let target = match request {
+            Request::LoadoutSet(id) => id.clone(),
+            Request::LoadoutNext => self.neighbour(1)?,
+            Request::LoadoutPrev => self.neighbour(-1)?,
+            other => {
+                if self.attached {
+                    self.applier.request(other).map_err(DaemonError::Device)?;
+                }
+                return Ok(());
+            }
+        };
+        if target == self.active {
+            return Ok(());
+        }
+        self.set_active(target.as_str())
+    }
+
+    /// Loadout voisin de l'actif dans l'ordre des identifiants (en boucle).
+    fn neighbour(&self, step: isize) -> Result<LoadoutId, DaemonError> {
+        let ids = self.store.ids()?;
+        let Some(pos) = ids.iter().position(|i| *i == self.active) else {
+            return Ok(self.active.clone());
+        };
+        let len = ids.len().cast_signed();
+        let next = (pos.cast_signed() + step).rem_euclid(len).cast_unsigned();
+        Ok(ids
+            .get(next)
+            .cloned()
+            .unwrap_or_else(|| self.active.clone()))
+    }
+
     /// Libère la souris (arrêt du démon).
     pub fn shutdown(&mut self) {
         self.release();
@@ -172,6 +207,10 @@ mod tests {
         }
         fn apply(&mut self, id: &LoadoutId, _: &Loadout) -> anyhow::Result<()> {
             self.calls.lock().unwrap().push(format!("apply {id}"));
+            Ok(())
+        }
+        fn request(&mut self, r: &Request) -> anyhow::Result<()> {
+            self.calls.lock().unwrap().push(format!("request {r:?}"));
             Ok(())
         }
         fn detach(&mut self) {
@@ -281,6 +320,28 @@ mod tests {
             .unwrap();
         d.reload().unwrap();
         assert_eq!(rec.take(), ["apply counter-strike-2"]);
+    }
+
+    #[test]
+    fn loadout_requests_cycle_in_id_order() {
+        let (dir, mut d, rec) = daemon("cycle");
+        Store::open(&dir.0).unwrap().create("Apex").unwrap();
+        d.on_scan(Some(mouse("001:004")));
+        rec.take();
+        // Ordre : apex, counter-strike-2, default.
+        d.handle_request(&Request::LoadoutNext).unwrap();
+        assert_eq!(d.active().as_str(), "apex");
+        d.handle_request(&Request::LoadoutPrev).unwrap();
+        assert_eq!(d.active().as_str(), "default");
+        d.handle_request(&Request::LoadoutSet("counter-strike-2".parse().unwrap()))
+            .unwrap();
+        assert_eq!(
+            rec.take(),
+            ["apply apex", "apply default", "apply counter-strike-2"]
+        );
+        // Requête matérielle : transmise à l'applicateur.
+        d.handle_request(&Request::DpiUp).unwrap();
+        assert_eq!(rec.take(), ["request DpiUp"]);
     }
 
     #[test]
