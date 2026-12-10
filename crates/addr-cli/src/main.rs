@@ -1,5 +1,6 @@
 //! Interface en ligne de commande ADDR.
 
+mod layout;
 mod loadout;
 mod probe;
 
@@ -20,6 +21,11 @@ enum Command {
     /// Gère les Loadouts (un par jeu) : list, new, show, rename, use, export, import, rm.
     #[command(subcommand)]
     Loadout(loadout::Command),
+    /// Layout clavier : show (défaut), set, keys, label, type, watch.
+    Layout {
+        #[command(subcommand)]
+        command: Option<layout::Command>,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -27,5 +33,6 @@ fn main() -> anyhow::Result<()> {
     match cli.command {
         Command::Probe(args) => probe::run(&args),
         Command::Loadout(cmd) => loadout::run(cmd),
+        Command::Layout { command } => layout::run(command),
     }
 }

@@ -11,6 +11,8 @@ dependencies = [
  "addr-input",
  "anyhow",
  "clap",
+ "tokio",
+ "zbus",
 ]
 
 [[package]]

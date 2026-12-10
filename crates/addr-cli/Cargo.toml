@@ -18,6 +18,8 @@ addr-device.workspace = true
 addr-input.workspace = true
 anyhow.workspace = true
 clap.workspace = true
+tokio = { workspace = true, features = ["time"] }
+zbus.workspace = true
 
 [lints]
 workspace = true
