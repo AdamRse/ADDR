@@ -184,10 +184,10 @@ impl Store {
     /// Enregistre un Loadout existant ou nouveau sous `id` (validation + nom unique).
     pub fn save(&self, id: &LoadoutId, loadout: &Loadout) -> Result<()> {
         loadout.validate().map_err(ValidationErrors)?;
-        if let Some(other) = self.find_by_name(&loadout.name)? {
-            if &other != id {
-                return Err(StoreError::NameTaken(loadout.name.clone()));
-            }
+        if let Some(other) = self.find_by_name(&loadout.name)?
+            && &other != id
+        {
+            return Err(StoreError::NameTaken(loadout.name.clone()));
         }
         self.write(id, loadout)
     }
@@ -345,10 +345,10 @@ impl Store {
     pub fn find_by_name(&self, name: &str) -> Result<Option<LoadoutId>> {
         let wanted = name.trim().to_lowercase();
         for entry in self.list()? {
-            if let (Ok(l), Ok(id)) = (&entry.loadout, entry.id.parse::<LoadoutId>()) {
-                if l.name.to_lowercase() == wanted {
-                    return Ok(Some(id));
-                }
+            if let (Ok(l), Ok(id)) = (&entry.loadout, entry.id.parse::<LoadoutId>())
+                && l.name.to_lowercase() == wanted
+            {
+                return Ok(Some(id));
             }
         }
         Ok(None)
@@ -400,10 +400,10 @@ impl Store {
             let path = entry.map_err(io_err)?.path();
             let is_toml = path.extension().is_some_and(|e| e == "toml");
             let stem = path.file_stem().and_then(|s| s.to_str());
-            if let (true, Some(stem)) = (is_toml && path.is_file(), stem) {
-                if !stem.starts_with('.') {
-                    stems.push(stem.to_owned());
-                }
+            if let (true, Some(stem)) = (is_toml && path.is_file(), stem)
+                && !stem.starts_with('.')
+            {
+                stems.push(stem.to_owned());
             }
         }
         Ok(stems)

@@ -81,10 +81,10 @@ pub(super) fn label(
     if let Some((_, l)) = SPECIAL.iter().find(|(n, _)| *n == name) {
         return Some((*l).to_owned());
     }
-    if key.name().starts_with("KEY_KP") {
-        if let Some(c) = level_chars.iter().find(|c| !c.is_control()) {
-            return Some(format!("Pavé {c}"));
-        }
+    if key.name().starts_with("KEY_KP")
+        && let Some(c) = level_chars.iter().find(|c| !c.is_control())
+    {
+        return Some(format!("Pavé {c}"));
     }
     if is_dead(sym) {
         let known = DEAD.iter().find(|(n, _)| *n == name).map(|(_, c)| *c);
@@ -95,10 +95,10 @@ pub(super) fn label(
     }
     let text = xkb::keysym_to_utf8(sym);
     let mut chars = text.chars();
-    if let (Some(c), None) = (chars.next(), chars.next()) {
-        if !c.is_control() {
-            return Some(display_upper(c));
-        }
+    if let (Some(c), None) = (chars.next(), chars.next())
+        && !c.is_control()
+    {
+        return Some(display_upper(c));
     }
     // Touche de fonction ou multimédia : le nom evdev (`VOLUMEUP`) est plus clair que le
     // nom XKB (`XF86AudioRaiseVolume`).

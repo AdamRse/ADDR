@@ -10,9 +10,14 @@ authors.workspace = true
 
 [dependencies]
 addr-core.workspace = true
+directories.workspace = true
 evdev.workspace = true
 thiserror.workspace = true
 xkbcommon.workspace = true
+zbus.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
 
 [lints]
 workspace = true

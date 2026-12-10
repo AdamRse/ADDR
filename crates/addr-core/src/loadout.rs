@@ -125,13 +125,13 @@ fn check_action(button: Button, action: &Action, errors: &mut Vec<ValidationErro
             if steps.len() > Limits::STEPS_MAX {
                 errors.push(invalid(format!("plus de {} pas", Limits::STEPS_MAX)));
             }
-            if let SequenceMode::Times(n) = mode {
-                if *n == 0 || *n > Limits::TIMES_MAX {
-                    errors.push(invalid(format!(
-                        "répétitions hors de 1..={}",
-                        Limits::TIMES_MAX
-                    )));
-                }
+            if let SequenceMode::Times(n) = mode
+                && (*n == 0 || *n > Limits::TIMES_MAX)
+            {
+                errors.push(invalid(format!(
+                    "répétitions hors de 1..={}",
+                    Limits::TIMES_MAX
+                )));
             }
             if steps.iter().any(|s| s.delay_ms > Limits::DELAY_MAX_MS) {
                 errors.push(invalid(format!("délai > {} ms", Limits::DELAY_MAX_MS)));
