@@ -45,10 +45,11 @@ Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` �
 - Un thread : `main` attend avec `select!` la socket udev, les signaux (SIGHUP = reload, SIGTERM/SIGINT = arrêt) et les `Request` du remap ; zbus, les lecteurs de boutons et les séquences sont des tâches du même runtime (timers tokio activés).
 - `hotplug` : chaque événement hidraw/`eventN` relit sysfs ; souris **prête** = nœuds commande, réponse et « Keyboard » présents **et** initialisés par udev (droits posés). `presence` ne retient que les transitions (clé = bus:numéro USB + série).
 - `daemon::Daemon` : Loadout actif, attache/applique/libère ; `dbus::Service` le possède et l'expose ; la boucle d'événements y accède via `InterfaceRef::get_mut`.
-- `apply::Applier` : `attach` → `apply` (n fois) → `detach` (doit tout libérer, appelé au débranchement et à l'arrêt) ; `request` exécute les actions DPI. Implémenté par `RemapApplier` : choisit le mode d'interception (`Plan`, D38), crée le moteur et les périphériques virtuels à la demande. Étapes 6 et 10 l'étendront.
+- `apply::Applier` : `attach` → (`set_polling_rate` → `apply`) n fois → `detach` (doit tout libérer et rétablir les réglages d'origine, appelé au débranchement et à l'arrêt) ; `request` exécute les actions DPI. Implémenté par `RemapApplier` : choisit le mode d'interception (`Plan`, D38), crée le moteur et les périphériques virtuels à la demande, puis applique les DPI. L'étape 10 l'étendra (RGB).
 - `remap::Engine` (logique pure, testée avec un faux `InputSink` et une horloge simulée) : bouton appuyé/relâché → touches, clics, séquences (`remap::sequence`), ou `Request` (DPI, Loadout) renvoyée par canal à la boucle principale. `remap::native` : codes émis par la souris et comportement d'origine de chaque bouton.
 - Sources des boutons : `addr_input::remap::GrabbedKeys` (nœud « Keyboard », mode matériel) ou `corsair::CorsairReports` (rapport `0x03` de hidraw0, mode logiciel). Sortie : `addr_input::remap::VirtualInput` (uinput).
-- `dpi` : actions DPI sur les valeurs actives (`nxp::set_*`).
+- `dpi::Dpi` : réglages `[dpi]` du Loadout (relevé des réglages d'origine, écriture des seules différences, `hardware_reset` après `07 04 01`) et actions DPI des boutons ; valeurs actives uniquement (D46). Appliqué après le remap dans `RemapApplier::apply`.
+- Polling rate : `Applier::set_polling_rate` avant chaque `apply` ; `true` = la souris se reconnecte, le Loadout attend le rebranchement (D47).
 - API D-Bus (session) : service `io.github.adamrse.Addr`, objet `/io/github/adamrse/Addr`, interface `io.github.adamrse.Addr1` : `SetActiveLoadout(s)`, `Reload()`, propriétés `ActiveLoadout`, `MouseConnected`, `Version` (`PropertiesChanged`). Nouvelle méthode = ajout dans `addr-ipc` et `dbus.rs`.
 - Clients : `addr loadout use` passe par `SetActiveLoadout` si le démon tourne ; les autres modifications de fichiers appellent `Reload` (sans effet s'il est absent).
 - Logs : `journalctl --user -u addrd` ; `RUST_LOG=debug` pour le détail.
@@ -67,6 +68,6 @@ Versions, licence et lints communs dans `[workspace.package]` / `[workspace.lint
 `lto = "fat"`, `codegen-units = 1`, `opt-level = "s"` (D37), `strip = true`, `panic = "abort"`.
 
 ## Fichiers utilisateur (XDG)
-- `~/.config/addr/config.toml` : réglages globaux (`active_loadout`, `keyboard_layout` manuel, thème à venir).
+- `~/.config/addr/config.toml` : réglages globaux (`active_loadout`, `keyboard_layout` manuel, `polling_rate`, thème à venir).
 - `~/.config/addr/loadouts/<id>.toml` : un fichier par Loadout (export = version canonique du fichier). Accès uniquement via `addr_core::Store` (validation, écriture atomique, « Défaut » garanti).
 - Format versionné : `addr_core::format` (`SCHEMA_VERSION`, tableau `MIGRATIONS` vN → vN+1 sur la table TOML brute).

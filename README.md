@@ -89,6 +89,28 @@ addr bind --help                           # toute la syntaxe
 ```
 Fonctionnement : les boutons latéraux sont interceptés sans rien changer à la souris. Remapper DPI± ou le clic molette fait passer la souris en « mode logiciel » : ADDR gère alors aussi DPI± (y compris leur comportement d'origine s'ils ne sont pas remappés). Ce mode coûte environ 1 % d'un cœur quand la souris bouge (0 au repos), et la souris revient à la normale dès que le Loadout n'en a plus besoin, à l'arrêt du démon ou au débranchement. Les changements de DPI ne sont jamais enregistrés dans la souris.
 
+### DPI et capteur
+Chaque Loadout peut avoir ses paliers DPI (1 à 5, avec la couleur de l'indicateur), son palier de départ, son sniper, son lift et son angle snap. Ce qui n'est pas réglé garde la valeur de la souris. Sans `--loadout`, c'est le Loadout actif qui est modifié.
+```sh
+addr dpi                                   # réglages du Loadout + valeurs actuelles de la souris
+addr dpi stages 800 1600:#00ff00 3200x1600 # paliers : DPI, DPI X×Y, :couleur de l'indicateur
+addr dpi start 2                           # palier sélectionné quand le Loadout s'applique
+addr dpi sniper 400                        # DPI de `dpi shift` sans valeur
+addr dpi lift 2                            # hauteur de décollage, 1 (bas) à 5 (haut)
+addr dpi snap on                           # correction d'angle (on/off)
+addr dpi lift none                         # `none` : revient au réglage de la souris
+addr dpi reset                             # supprime tous les réglages DPI du Loadout
+```
+Rien n'est enregistré dans la souris : le démon applique ces réglages à chaque branchement et changement de Loadout, et rend à la souris ses propres réglages pour un Loadout sans DPI ou quand il s'arrête.
+
+### Polling rate
+Réglage global (pas par Loadout) : le changer fait se reconnecter la souris (environ 1 s sans pointeur).
+```sh
+addr polling                     # réglage enregistré et fréquence actuelle de la souris
+addr polling set 500             # 125, 250, 500 ou 1000 Hz
+addr polling unset               # ne plus imposer de fréquence
+```
+
 ### Démon
 ```sh
 addr daemon status               # Loadout actif, souris, mémoire, threads, temps CPU
@@ -182,6 +204,26 @@ Souris branchée, ckb-next arrêté, `scripts/install-user.sh` relancé. Ouvrez 
 8. `addr daemon status --sample 30` sans toucher la souris : RSS < 5 Mo, 1 thread, 0.00 %.
 9. `cargo test --workspace -- --ignored` (souris branchée, démon arrêté) : tests matériels OK (dont 2 qui écrivent puis restaurent le DPI actif).
 10. Nettoyage : `addr loadout use default && addr loadout rm test`.
+
+### Étape 6 — DPI et polling rate
+Souris branchée, ckb-next arrêté, `scripts/install-user.sh` relancé.
+1. `addr dpi` : affiche « DPI : réglages de la souris » puis les paliers actuels de la souris (le courant est marqué).
+2. Loadout de test :
+   ```sh
+   addr loadout new "Test" && addr loadout use test
+   addr dpi stages 400:#ff0000 1600:#00ff00 3200:#0000ff && addr dpi start 2
+   ```
+   L'indicateur DPI passe au vert, le pointeur est à 1600 DPI. `addr dpi` montre les paliers 4 et 5 « désactivé ».
+3. Bouton DPI arrière (sans binding) : palier suivant en boucle (vert → bleu → rouge → vert…), sans jamais passer par les paliers 4 et 5 ; DPI avant ramène au premier palier (rouge).
+4. `addr dpi lift 1 && addr dpi snap on` : `addr dpi` affiche « lift 1 · angle snap oui ». Soulevez légèrement la souris : le pointeur s'arrête dès qu'elle quitte le tapis ; un trait à main levée dans un logiciel de dessin est plus droit.
+5. Sniper du Loadout : `addr dpi sniper 200 && addr bind side_1 dpi shift`. Latéral 1 maintenu = pointeur très lent ; relâché = retour au palier d'avant.
+6. `addr loadout use default` : l'indicateur et les DPI redeviennent ceux d'origine (`addr dpi` affiche les valeurs du point 1). `addr loadout use test` : réglages du Loadout de retour.
+7. Avec le Loadout « Test » actif, `systemctl --user stop addrd` : la souris reprend ses réglages d'origine. `systemctl --user start addrd` : ceux du Loadout reviennent. Débranchez/rebranchez : idem.
+8. Polling : `addr polling set 500` (pointeur figé ~1 s), puis `addr polling` affiche « Souris : 500 Hz ». Débranchez/rebranchez la souris : toujours 500 Hz (et dites-moi si c'est encore le cas après un redémarrage du PC sans démon : ça indique si la souris l'enregistre). `addr polling set 1000` pour revenir.
+9. `addr dpi stages 125` et `addr dpi lift 9` sont refusés avec un message clair.
+10. `addr daemon status --sample 30` sans toucher la souris : RSS < 5 Mo, 1 thread, 0.00 %.
+11. `cargo test --workspace -- --ignored` (souris branchée) : 5 tests matériels OK (ils écrivent puis restaurent des valeurs actives).
+12. Nettoyage : `addr loadout use default && addr loadout rm test`.
 
 ## Désinstallation
 ```sh

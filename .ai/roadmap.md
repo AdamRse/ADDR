@@ -29,8 +29,9 @@ Implémenter le trait `Applier` du démon (`addr-daemon/src/apply.rs`). Intercep
 Livrable : remaps testés à la main par l'humain (procédure dans le README), latence non perceptible.
 Fait : latéraux (grab), DPI± et clic molette (mode logiciel), molette haut/bas non remappables (D38). Testé par l'humain, latence non perceptible. Release : RSS 4,7 Mo, 1 thread, 0 % CPU au repos ; ~1 % souris en mouvement en mode logiciel seulement.
 
-## [ ] 6 — DPI et polling rate
+## [x] 6 — DPI et polling rate (`stage/06-dpi-polling`)
 Commandes HID, paliers, sniper, couleur de l'indicateur, intégration au Loadout. CLI.
+Fait : section `[dpi]` du Loadout (paliers 1–5 + couleur, palier de départ, sniper, lift, angle snap) en valeurs actives (D46), réglages d'origine rétablis ; polling rate global (D47). CLI `addr dpi`, `addr polling`. Testé sur la souris (démon + CLI). Release : RSS 4,7 Mo, 1 thread, 0 % CPU au repos.
 
 ## [ ] 7 — Détection de fenêtre
 Script KWin (`packaging/kwin/`) → D-Bus `addrd`, règles `window_class`, retour au Loadout Défaut. Trait `WindowWatcher` pour les futurs backends. CLI `addr window current`.

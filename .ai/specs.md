@@ -19,7 +19,7 @@
   - `Key` : une touche clavier, avec modificateurs éventuels (Ctrl, Shift, Alt, Super).
   - `MouseButton` : n'importe quel bouton souris, y compris clic gauche ou droit placé sur un autre bouton.
   - `Sequence` : liste de pas `{press|release|tap, key|button, delay_ms}`. Modes : une fois, répéter tant que le bouton est maintenu, bascule on/off, N fois.
-  - `DpiUp`, `DpiDown` (bornés), `DpiCycle` (boucle), `DpiShift` (sniper, DPI temporaire tant que le bouton est maintenu). Valeurs actives seulement : la souris retrouve ses réglages enregistrés au rebranchement.
+  - `DpiUp`, `DpiDown` (bornés), `DpiCycle` (boucle), `DpiShift` (sniper, DPI temporaire tant que le bouton est maintenu ; sans valeur : `sniper` du Loadout, sinon palier sniper de la souris). Valeurs actives seulement.
   - `LoadoutNext`, `LoadoutPrev`, `LoadoutSet(id)`.
   - `Disabled`, `Default` (comportement d'origine).
 
@@ -31,9 +31,11 @@
 - Une séquence de type « texte » convertit chaque caractère en keycode + modificateurs selon le layout actif au moment de l'exécution ; un caractère sans touche directe passe par une touche morte (« ê » = `^` puis `e`, D27). Caractère impossible : erreur claire.
 - Tests obligatoires : AZERTY fr, QWERTY us, QWERTZ de.
 
-## DPI
-- Jusqu'à 5 paliers par Loadout (valeur 100 à 18000, par pas de 50 ou 100 selon le protocole), plus un palier sniper.
-- Couleur de l'indicateur par palier. Polling rate : 125/250/500/1000 Hz.
+## DPI et capteur
+- Section `[dpi]` optionnelle du Loadout ; tout réglage absent garde celui de la souris. Paliers 1 à 5 (100 à 18000 par 50, X et Y séparables), couleur de l'indicateur par palier (absente = celle de la souris), palier de départ, sniper (DPI de `dpi_shift` sans valeur), lift 1–5, angle snap.
+- Appliqué en valeurs actives par le démon à chaque branchement/changement de Loadout ; réglages d'origine rendus pour un Loadout sans `[dpi]` et à l'arrêt (D46).
+- CLI : `addr dpi [show|stages|start|sniper|lift|snap|reset] [--loadout ID]` ; `none` remet un réglage à celui de la souris.
+- Polling rate : réglage **global** (`config.toml`), 125/250/500/1000 Hz, `addr polling [show|set|unset]` ; un changement reconnecte la souris (~1 s, D47).
 
 ## RGB
 - Zones à confirmer (logo, molette, côté, DPI…). Effets : statique, respiration, spectre, éteint, extensibles.
@@ -58,10 +60,16 @@
     { action = "tap", key = "KEY_E", delay_ms = 50 },                # press release tap ; key ou button
   ] }
   [bindings.dpi_down]
-  action = { type = "dpi_shift", dpi = 400 }                          # sans dpi : palier sniper
+  action = { type = "dpi_shift", dpi = 400 }                          # sans dpi : sniper ci-dessous, sinon palier sniper
+  [dpi]                                                               # tout est optionnel
+  stages = [{ dpi = 800, color = "#ff0000" }, { dpi = 1600, dpi_y = 3200 }]   # 1 à 5 paliers
+  start_stage = 1                                                     # 1 = premier palier
+  sniper = 400
+  lift = 3                                                            # 1 (bas) à 5 (haut)
+  angle_snap = false
   ```
   Autres `type` : `default`, `disabled`, `mouse_button` (`button` = left right middle back forward wheel_up wheel_down wheel_left wheel_right), `dpi_up`, `dpi_down`, `dpi_cycle`, `loadout_next`, `loadout_prev` (ordre des identifiants), `loadout_set` (`id`).
-- Limites : 256 pas, délai ≤ 60 s, `times` 1–1000, DPI 100–18000 par 50, 64 classes de fenêtre.
+- Limites : 256 pas, délai ≤ 60 s, `times` 1–1000, DPI 100–18000 par 50, 5 paliers, lift 1–5, 64 classes de fenêtre.
 - Export/import : fichier `.toml` autonome (schema_version, sans chemin absolu). L'import valide le fichier et refuse proprement s'il est invalide. Il gère les conflits de nom.
 
 ## Extensibilité
