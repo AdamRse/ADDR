@@ -13,6 +13,7 @@ use crate::id::{InvalidId, LoadoutId};
 use crate::keyboard_layout::KeyboardLayout;
 use crate::loadout::Loadout;
 use crate::validate::{Limits, ValidationErrors};
+use crate::window::WindowRules;
 
 /// Nom du Loadout « Défaut » à sa création.
 pub const DEFAULT_NAME: &str = "Défaut";
@@ -155,6 +156,19 @@ impl Store {
             .collect();
         entries.sort_by(|a, b| a.id.cmp(&b.id));
         Ok(entries)
+    }
+
+    /// Règles de fenêtre de tous les Loadouts lisibles (les fichiers invalides sont ignorés).
+    pub fn window_rules(&self) -> Result<WindowRules> {
+        let entries = self
+            .list()?
+            .into_iter()
+            .filter_map(|e| {
+                let id = e.id.parse::<LoadoutId>().ok()?;
+                Some((id, e.loadout.ok()?.window_classes))
+            })
+            .collect();
+        Ok(WindowRules::new(entries))
     }
 
     /// Identifiants valides, triés.
@@ -708,6 +722,7 @@ mod tests {
         assert!(matches!(entries[0].loadout, Err(StoreError::InvalidId(_))));
         assert!(matches!(entries[1].loadout, Err(StoreError::Format { .. })));
         assert!(entries[2].loadout.is_ok());
+        assert!(s.window_rules().unwrap().is_empty());
         // Un fichier cassé n'empêche pas de créer d'autres Loadouts.
         s.create("Ok").unwrap();
     }
