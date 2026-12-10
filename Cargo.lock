@@ -327,6 +327,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "nix 0.29.0",
+ "tokio",
 ]
 
 [[package]]

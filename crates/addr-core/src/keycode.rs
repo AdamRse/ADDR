@@ -30,6 +30,11 @@ impl KeyCode {
             .map(|_| Self(code))
     }
 
+    /// Toutes les touches connues, par code croissant (ex. pour déclarer un clavier virtuel).
+    pub fn all() -> impl Iterator<Item = KeyCode> {
+        KEYS.iter().map(|&(_, c)| Self(c))
+    }
+
     /// Code evdev numérique.
     pub fn code(self) -> u16 {
         self.0
@@ -88,6 +93,12 @@ mod tests {
     #[test]
     fn table_is_sorted_and_unique() {
         assert!(KEYS.windows(2).all(|w| w[0].1 < w[1].1));
+    }
+
+    #[test]
+    fn all_lists_every_key() {
+        assert_eq!(KeyCode::all().count(), KEYS.len());
+        assert_eq!(KeyCode::all().next().map(KeyCode::name), Some("KEY_ESC"));
     }
 
     #[test]

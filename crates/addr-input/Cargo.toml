@@ -11,7 +11,7 @@ authors.workspace = true
 [dependencies]
 addr-core.workspace = true
 directories.workspace = true
-evdev.workspace = true
+evdev = { workspace = true, features = ["tokio"] }
 thiserror.workspace = true
 xkbcommon.workspace = true
 zbus.workspace = true
