@@ -13,6 +13,17 @@ name = "addr-gui"
 path = "src/main.rs"
 
 [dependencies]
+addr-core.workspace = true
+addr-ipc.workspace = true
+anyhow.workspace = true
+env_logger.workspace = true
+log.workspace = true
+slint.workspace = true
+tokio = { workspace = true, features = ["macros", "sync", "time"] }
+zbus.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
 
 [lints]
 workspace = true

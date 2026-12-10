@@ -1,0 +1,172 @@
+// Composants de base, stylés uniquement par `Theme`.
+
+import { Theme } from "theme.slint";
+
+// Icône vectorielle (tracé SVG dans un carré 24×24), colorée par `color`.
+export component Icon inherits Path {
+    in property <string> data;
+    in property <color> color: Theme.text;
+    width: Theme.icon-size;
+    height: Theme.icon-size;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: root.data;
+    stroke: root.color;
+    stroke-width: 1.8px;
+    fill: transparent;
+}
+
+// Bouton texte ; `primary` = fond d'accent.
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    border-radius: Theme.radius;
+    background: !root.enabled ? Theme.surface-alt
+        : root.primary ? (area.has-hover ? Theme.accent.brighter(10%) : Theme.accent)
+        : (area.has-hover ? Theme.border : Theme.surface-alt);
+    opacity: root.enabled ? 1 : 0.6;
+    min-height: label.preferred-height + Theme.spacing;
+    min-width: label.preferred-width + 2 * Theme.spacing;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { area.clicked(); }
+
+    label := Text {
+        text: root.text;
+        color: root.primary ? Theme.accent-text : Theme.text;
+        font-size: Theme.font-size;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Pastille d'état (rond coloré + texte).
+export component StatusDot inherits HorizontalLayout {
+    in property <color> color;
+    in property <string> text;
+    // Vrai : le texte peut être raccourci (« … ») quand la place manque.
+    in property <bool> shrink;
+    spacing: Theme.spacing * 0.75;
+    alignment: start;
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: Theme.font-size * 0.6;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.color;
+    }
+
+    Text {
+        text: root.text;
+        color: Theme.text;
+        font-size: Theme.font-size-small;
+        vertical-alignment: center;
+        overflow: elide;
+        min-width: root.shrink ? Theme.font-size * 4 : self.preferred-width;
+    }
+}
+
+// Élément de la liste déroulante.
+export struct SelectItem {
+    id: string,
+    text: string,
+}
+
+// Liste déroulante thémée (remplace la ComboBox standard, qui suit le style Slint et non `Theme`).
+export component Select inherits Rectangle {
+    in property <[SelectItem]> items;
+    in property <string> current-id;
+    // Texte affiché (fourni par l'appelant : Slint ne sait pas chercher dans un tableau).
+    in property <string> display-text;
+    in property <bool> enabled: true;
+    callback selected(id: string);
+
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: area.has-hover && root.enabled ? Theme.accent : Theme.border;
+    background: Theme.surface-alt;
+    opacity: root.enabled ? 1 : 0.6;
+    min-width: Theme.font-size * 12;
+    min-height: Theme.font-size + 2 * Theme.spacing;
+    accessible-role: combobox;
+    accessible-value: label.text;
+
+    HorizontalLayout {
+        padding-left: Theme.spacing;
+        padding-right: Theme.spacing;
+        spacing: Theme.spacing;
+
+        label := Text {
+            text: root.display-text;
+            color: Theme.text;
+            font-size: Theme.font-size;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+
+        Icon {
+            data: "M6 9 L12 15 L18 9";
+            color: Theme.text-muted;
+            width: Theme.font-size;
+            height: Theme.font-size;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { popup.show(); }
+    }
+
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 2px;
+        width: root.width;
+
+        Rectangle {
+            background: Theme.surface;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: Theme.spacing;
+            drop-shadow-color: #00000060;
+
+            VerticalLayout {
+                padding: Theme.spacing * 0.5;
+
+                for item in root.items: Rectangle {
+                    height: Theme.font-size + 2 * Theme.spacing;
+                    border-radius: Theme.radius * 0.75;
+                    background: item-area.has-hover ? Theme.surface-alt : transparent;
+
+                    Text {
+                        x: Theme.spacing;
+                        width: parent.width - 2 * Theme.spacing;
+                        text: item.text;
+                        color: item.id == root.current-id ? Theme.accent : Theme.text;
+                        font-size: Theme.font-size;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    item-area := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.selected(item.id); }
+                    }
+                }
+            }
+        }
+    }
+}

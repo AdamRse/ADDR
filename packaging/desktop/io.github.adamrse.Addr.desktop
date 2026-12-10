@@ -1,0 +1,15 @@
+[Desktop Entry]
+# @BINDIR@ est remplacé à l'installation (scripts/install-user.sh : ~/.local/bin).
+Type=Application
+Name=ADDR
+GenericName=Mouse configurator
+GenericName[fr]=Configuration de la souris
+Comment=Configure the Corsair Scimitar RGB Elite: buttons, DPI, Loadouts
+Comment[fr]=Configurer la Corsair Scimitar RGB Elite : boutons, DPI, Loadouts
+Exec=@BINDIR@/addr-gui
+Icon=io.github.adamrse.Addr
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=mouse;corsair;scimitar;dpi;remap;gaming;souris;
+StartupWMClass=io.github.adamrse.Addr
+SingleMainWindow=true

@@ -49,14 +49,7 @@ pub fn notify_reload() -> bool {
 
 /// Message lisible d'une erreur D-Bus (sans le nom technique de l'erreur).
 pub fn message(e: &zbus::Error) -> String {
-    match e {
-        zbus::Error::MethodError(_, Some(msg), _) => msg.clone(),
-        zbus::Error::FDO(fdo) => match fdo.as_ref() {
-            zbus::fdo::Error::InvalidArgs(m) | zbus::fdo::Error::Failed(m) => m.clone(),
-            other => other.to_string(),
-        },
-        other => other.to_string(),
-    }
+    addr_ipc::error_message(e)
 }
 
 /// Prochain élément d'un flux D-Bus (signaux, changements de propriété).

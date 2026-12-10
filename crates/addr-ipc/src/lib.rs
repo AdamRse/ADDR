@@ -83,6 +83,18 @@ pub async fn daemon_pid(conn: &zbus::Connection) -> zbus::Result<u32> {
         .await?)
 }
 
+/// Message lisible d'une erreur D-Bus (sans le nom technique de l'erreur).
+pub fn error_message(e: &zbus::Error) -> String {
+    match e {
+        zbus::Error::MethodError(_, Some(msg), _) => msg.clone(),
+        zbus::Error::FDO(fdo) => match fdo.as_ref() {
+            zbus::fdo::Error::InvalidArgs(m) | zbus::fdo::Error::Failed(m) => m.clone(),
+            other => other.to_string(),
+        },
+        other => other.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

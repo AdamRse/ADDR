@@ -17,6 +17,7 @@ Configurateur Linux léger pour la souris **Corsair Scimitar RGB Elite** : remap
    - `libudev-dev` : détection de la souris (hidapi, hotplug).
    - `libxkbcommon-dev` : layouts clavier (étape 3) et GUI. Les données `xkb-data` et `libx11-data` (tables de composition des touches mortes), installées d'office sur un bureau, servent aussi aux tests.
    - `libfontconfig-dev` : polices de la GUI (Slint).
+   - Rust ≥ 1.95 (exigé par Slint) : `rustup update` si besoin.
 
 ## Compilation et vérifications
 ```sh
@@ -33,11 +34,11 @@ sudo scripts/install.sh
 ```
 Elle installe `/etc/udev/rules.d/70-addr.rules`. Pour vérifier : `ls -l /dev/hidraw*` doit afficher un `+` sur les nœuds de la souris.
 
-Puis le démon `addrd` et la commande `addr`, **sans sudo**, pour votre utilisateur (à relancer après chaque mise à jour du code) :
+Puis le démon `addrd`, la commande `addr` et l'interface graphique `addr-gui`, **sans sudo**, pour votre utilisateur (à relancer après chaque mise à jour du code) :
 ```sh
 scripts/install-user.sh
 ```
-Il compile, copie `addr` et `addrd` dans `~/.local/bin`, installe le service `~/.config/systemd/user/addrd.service`, l'active (il démarre à chaque connexion) et le lance. Le démon dort tant que rien ne se passe (0 % CPU, < 5 Mo de mémoire) et applique le Loadout actif dès que la souris est branchée.
+Il compile, copie `addr`, `addrd` et `addr-gui` dans `~/.local/bin`, ajoute **ADDR** au menu des applications, installe le service `~/.config/systemd/user/addrd.service`, l'active (il démarre à chaque connexion) et le lance. Le démon dort tant que rien ne se passe (0 % CPU, < 5 Mo de mémoire) et applique le Loadout actif dès que la souris est branchée.
 ```sh
 systemctl --user status addrd      # état du service
 journalctl --user -u addrd -f      # journal en direct
@@ -110,6 +111,20 @@ addr polling                     # réglage enregistré et fréquence actuelle d
 addr polling set 500             # 125, 250, 500 ou 1000 Hz
 addr polling unset               # ne plus imposer de fréquence
 ```
+
+### Interface graphique
+Lancez **ADDR** depuis le menu des applications (ou `addr-gui`). Elle n'existe que le temps de la fenêtre : la fermer quitte le programme, le démon fait le reste. La barre du haut montre en direct la souris, le démon, la fenêtre active, et permet de changer de Loadout actif. Si le démon est arrêté, un bandeau propose de le démarrer. Les pages Loadouts, Boutons et RGB arrivent aux étapes suivantes.
+
+Langue et thème, dans `~/.config/addr/config.toml` (relancer l'interface pour les appliquer) :
+```toml
+language = "en"          # fr ou en ; absent = langue du système (français par défaut)
+
+[theme]
+base = "light"           # dark (défaut) ou light
+accent = "#e05a2f"       # remplace une valeur du thème
+radius = 10
+```
+Valeurs modifiables : couleurs `bg`, `surface`, `surface_alt`, `border`, `text`, `text_muted`, `accent`, `accent_text`, `success`, `warning`, `danger` (`"#rrggbb"`) ; tailles `radius` (0–32), `spacing` (2–32), `font_size` (8–32). Une valeur invalide est ignorée et signalée (`addr-gui` lancé dans un terminal), les autres s'appliquent.
 
 ### Loadout selon la fenêtre active (KDE Plasma)
 Un Loadout s'applique tout seul quand la fenêtre d'un jeu prend le focus. Quand vous la quittez, le Loadout choisi à la main (`addr loadout use`, souvent « Défaut ») revient. Rien à installer : le démon charge un petit script dans KWin à son démarrage et le retire à son arrêt. Il ne réagit qu'aux changements de focus, sans polling.
@@ -259,9 +274,27 @@ KDE Plasma, souris branchée, `scripts/install-user.sh` relancé.
 9. `addr daemon status --sample 30` sans toucher à rien : RSS < 5 Mo, 1 thread, 0.00 %.
 10. Nettoyage : `addr loadout rm test`.
 
+### Étape 8 — Socle de l'interface graphique
+KDE Plasma, souris branchée, `scripts/install-user.sh` relancé.
+1. Ouvrez le menu des applications et cherchez « ADDR » : l'entrée a son icône (souris bleue). Lancez-la : la fenêtre s'ouvre presque instantanément, et la barre des tâches affiche la même icône.
+2. Barre du haut : « Souris branchée », « Démon actif », « Fenêtre : io.github.adamrse.Addr » (la fenêtre d'ADDR elle-même), « Loadout actif : Défaut ». En bas à gauche : « Démon 0.1.0 ».
+3. Cliquez sur Loadouts, Boutons et RGB dans la barre latérale : chaque page s'affiche et l'entrée choisie est surlignée.
+4. Changement de Loadout dans les deux sens :
+   ```sh
+   addr loadout new "Test"
+   addr loadout use test       # la liste du haut affiche « Test » tout de suite
+   ```
+   Puis choisissez « Défaut » dans la liste du haut : `addr loadout list` met l'étoile sur « Défaut ».
+5. Cliquez sur un terminal, puis revenez sur ADDR : la classe de fenêtre change (ex. `org.kde.konsole`).
+6. `systemctl --user stop addrd` : un bandeau orange « Le démon addrd est arrêté… » apparaît, la souris passe à « état inconnu ». Changez de Loadout dans la liste : ça marche (fichiers modifiés directement, `addr loadout list` le confirme). Cliquez sur **Démarrer le démon** : le bouton affiche « Démarrage… », puis le bandeau disparaît et « Démon actif » revient.
+7. Anglais et thème clair : ajoutez à `~/.config/addr/config.toml` les lignes `language = "en"`, puis `[theme]` et `base = "light"`, et relancez ADDR : textes en anglais, thème clair. Ajoutez `accent = "#e05a2f"` : l'accent devient orange. Ajoutez `oops = 1` puis lancez `addr-gui` dans un terminal : un avertissement « [theme] oops ignoré : clé inconnue » s'affiche, et le reste s'applique. Retirez ces lignes ensuite.
+8. Au repos, fenêtre ouverte : `top -p $(pidof addr-gui)` affiche 0 % CPU ; `RUST_LOG=addr_gui=debug addr-gui` affiche « fenêtre prête en … ms » (moins de 300).
+9. Fermez la fenêtre : `pidof addr-gui` ne renvoie plus rien, et le démon tourne toujours.
+10. Nettoyage : `addr loadout use default && addr loadout rm test`.
+
 ## Désinstallation
 ```sh
-scripts/uninstall-user.sh      # démon et commande addr (vos Loadouts sont conservés)
+scripts/uninstall-user.sh      # démon, commandes, interface graphique et entrée du menu (vos Loadouts sont conservés)
 sudo scripts/uninstall.sh      # règle udev
 ```
 

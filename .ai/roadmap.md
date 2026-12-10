@@ -37,8 +37,9 @@ Fait : section `[dpi]` du Loadout (paliers 1–5 + couleur, palier de départ, s
 Script KWin (`packaging/kwin/`) → D-Bus `addrd`, règles `window_class`, retour au Loadout Défaut. Trait `WindowWatcher` pour les futurs backends. CLI `addr window current`.
 Fait : règles inspirées de KWin (exact/contient, casse) en format v2 (D49), script chargé par le démon via `org.kde.kwin.Scripting` (D50), Loadout de base et Loadout actif (D51). CLI `addr window current|watch|list|add|rm`. Testé sous Plasma 6.7 (Wayland). Release : RSS 4,9 Mo, 1 thread, 0 % CPU au repos.
 
-## [ ] 8 — Socle GUI
+## [x] 8 — Socle GUI (`stage/08-gui-foundation`)
 `addr-gui` : Slint, registre de pages, navigation, `global Theme` chargé depuis la config, i18n, client D-Bus avec fallback direct. Fichier `.desktop`.
+Fait : barre latérale (registre `ui/pages/registry.slint`), pages vides, barre d'état en direct (souris, démon, fenêtre, sélecteur de Loadout actif), bandeau « démon arrêté » avec démarrage par systemd (D57), thèmes sombre/clair + `[theme]` tolérant (D56), français + anglais selon le système ou `language` (D55), `.desktop` + icône installés par `install-user.sh`. Release, rendu logiciel (D54) : fenêtre prête en ~20 ms, RSS 21 Mo, 0 % CPU au repos.
 
 ## [ ] 9 — Pages Loadouts et Boutons
 Cf. `ui.md` : gestion des Loadouts (import/export, règles de fenêtre), éditeur de bindings (capture de touche, clavier visuel selon le layout, séquences).

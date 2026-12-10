@@ -1,0 +1,25 @@
+// Page pas encore construite : titre et texte d'attente.
+
+import { Theme } from "../theme.slint";
+
+export component PlaceholderPage inherits VerticalLayout {
+    in property <string> title;
+    in property <string> description;
+    padding: Theme.spacing * 3;
+    spacing: Theme.spacing * 1.5;
+    alignment: start;
+
+    Text {
+        text: root.title;
+        color: Theme.text;
+        font-size: Theme.font-size-title;
+        font-weight: 600;
+    }
+
+    Text {
+        text: root.description;
+        color: Theme.text-muted;
+        font-size: Theme.font-size;
+        wrap: word-wrap;
+    }
+}
