@@ -19,6 +19,8 @@ pub enum Direction {
     Down,
     /// Palier supérieur, puis retour au premier.
     Cycle,
+    /// Premier palier activé.
+    First,
 }
 
 /// Palier suivant parmi les paliers 1 à 5 activés dans `mask` (bit n = palier n).
@@ -34,6 +36,7 @@ pub fn next_stage(current: u8, mask: u8, dir: Direction) -> u8 {
         return first;
     }
     match dir {
+        Direction::First => first,
         Direction::Up => enabled
             .iter()
             .copied()
@@ -171,6 +174,7 @@ mod tests {
         assert_eq!(next_stage(4, some, Direction::Cycle), 2);
         assert_eq!(next_stage(0, some, Direction::Down), 2);
         assert_eq!(next_stage(3, 0, Direction::Up), 3);
+        assert_eq!(next_stage(4, some, Direction::First), 2);
     }
 
     /// Souris simulée : état DPI actif, répond aux lectures et applique les écritures.

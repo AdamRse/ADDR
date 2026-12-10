@@ -5,17 +5,18 @@
 
 use std::sync::{Arc, Mutex};
 
-use addr_core::{Action, Loadout, LoadoutId};
+use addr_core::{Action, Button, Loadout, LoadoutId};
 use addr_device::hid::HidrawTransport;
-use addr_device::nxp;
+use addr_device::nxp::{self, ButtonMode, Route, Storage, mouse};
 use addr_device::sysfs::DetectedDevice;
 use addr_input::remap::{GrabbedKeys, VirtualInput};
 use anyhow::Context;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::AbortHandle;
 
+use crate::corsair::CorsairReports;
 use crate::dpi::{Direction, Dpi};
-use crate::remap::native::{is_side, side_button};
+use crate::remap::native::{corsair_bits, is_side, side_button};
 use crate::remap::{Engine, Request};
 
 /// Applique les Loadouts à une souris branchée.
@@ -40,11 +41,56 @@ pub trait Applier: Send + Sync {
 
 type SharedEngine = Arc<Mutex<Engine<VirtualInput>>>;
 
-/// Applicateur réel : remap logiciel des boutons latéraux (grab du nœud « Keyboard » +
-/// périphériques virtuels uinput).
+/// Ce qu'il faut intercepter pour appliquer un Loadout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct Plan {
+    /// Capturer le nœud « Keyboard » (latéraux remappés, mode matériel).
+    side: bool,
+    /// Mode logiciel : DPI± ou clic molette remappés (les latéraux passent alors aussi par
+    /// le rapport Corsair).
+    software: bool,
+    /// Router le clic molette vers le rapport Corsair (il est remappé).
+    wheel_click: bool,
+}
+
+impl Plan {
+    fn of(loadout: &Loadout) -> Self {
+        let remapped = |b: Button| {
+            loadout
+                .bindings
+                .get(&b)
+                .is_some_and(|x| x.action != Action::Default)
+        };
+        let side = loadout
+            .bindings
+            .iter()
+            .any(|(&b, x)| is_side(b) && x.action != Action::Default);
+        let wheel_click = remapped(Button::WheelClick);
+        let software = wheel_click || remapped(Button::DpiUp) || remapped(Button::DpiDown);
+        Self {
+            side: side && !software,
+            software,
+            wheel_click,
+        }
+    }
+}
+
+/// Mode logiciel actif.
+struct Software {
+    /// Tâche qui lit les rapports Corsair.
+    reader: AbortHandle,
+    /// Routage courant du clic molette.
+    wheel_click: bool,
+}
+
+/// Applicateur réel. Deux modes d'interception, choisis selon le Loadout :
+/// - **matériel** (latéraux seulement) : grab du nœud « Keyboard », rien n'est écrit à la souris ;
+/// - **logiciel** (DPI± ou clic molette remappés) : la souris envoie ces boutons et les
+///   latéraux dans un rapport Corsair lu par le démon (D38).
 ///
-/// Rien n'est capturé ni créé tant que le Loadout ne remappe aucun bouton : avec « Défaut »
-/// vide, la souris fonctionne exactement comme sans ADDR.
+/// Les actions sortent par des périphériques virtuels uinput. Rien n'est capturé ni créé tant
+/// que le Loadout ne remappe aucun bouton : avec « Défaut » vide, la souris fonctionne
+/// exactement comme sans ADDR.
 pub struct RemapApplier {
     requests: UnboundedSender<Request>,
     device: Option<DetectedDevice>,
@@ -52,6 +98,7 @@ pub struct RemapApplier {
     engine: Option<SharedEngine>,
     /// Tâche qui lit le nœud capturé ; l'annuler relâche le grab.
     side_reader: Option<AbortHandle>,
+    software: Option<Software>,
     dpi: Dpi,
 }
 
@@ -63,6 +110,7 @@ impl RemapApplier {
             device: None,
             engine: None,
             side_reader: None,
+            software: None,
             dpi: Dpi::default(),
         }
     }
@@ -107,6 +155,77 @@ impl RemapApplier {
             log::info!("boutons latéraux relâchés");
         }
     }
+
+    /// Passe en mode logiciel (ou met à jour le routage du clic molette).
+    fn enter_software(&mut self, engine: SharedEngine, wheel_click: bool) -> anyhow::Result<()> {
+        if let Some(sw) = &self.software
+            && !sw.reader.is_finished()
+        {
+            if sw.wheel_click != wheel_click {
+                nxp::set_button_routing(&mut self.transport()?, &routing(wheel_click))?;
+                if let Some(sw) = &mut self.software {
+                    sw.wheel_click = wheel_click;
+                }
+            }
+            return Ok(());
+        }
+        let device = self.device.as_ref().context("souris non attachée")?;
+        let node = device
+            .response_node(nxp::CMD_GET)
+            .context("interface des rapports introuvable")?;
+        // Lecteur ouvert avant le changement de mode : aucun appui perdu, et en cas d'échec
+        // la souris n'est pas touchée.
+        let reports = CorsairReports::open(&node.dev_path)
+            .with_context(|| format!("lecture de {}", node.dev_path.display()))?;
+        let mut t = self.transport()?;
+        nxp::set_button_mode(&mut t, ButtonMode::Software)?;
+        if let Err(e) = nxp::set_button_routing(&mut t, &routing(wheel_click)) {
+            let _ = nxp::set_button_mode(&mut t, ButtonMode::Hardware);
+            return Err(e.into());
+        }
+        let task = tokio::spawn(read_corsair(reports, engine));
+        self.software = Some(Software {
+            reader: task.abort_handle(),
+            wheel_click,
+        });
+        log::info!("mode logiciel activé (DPI± et clic molette gérés par ADDR)");
+        Ok(())
+    }
+
+    /// Revient au mode matériel en gardant le palier DPI courant.
+    fn leave_software(&mut self) {
+        let Some(sw) = self.software.take() else {
+            return;
+        };
+        sw.reader.abort();
+        match self.transport() {
+            Ok(mut t) => {
+                if let Err(e) = hardware_mode_keeping_stage(&mut t) {
+                    log::warn!("retour au mode matériel : {e}");
+                }
+            }
+            // Souris débranchée : elle repartira d'elle-même en mode matériel.
+            Err(e) => log::debug!("retour au mode matériel : {e:#}"),
+        }
+        log::info!("mode matériel rétabli");
+    }
+}
+
+/// Routage du mode logiciel : celui d'origine, plus le clic molette s'il est remappé.
+fn routing(wheel_click: bool) -> [Route; nxp::ROUTED_BUTTONS] {
+    let mut r = nxp::default_routing();
+    if wheel_click {
+        r[usize::from(nxp::button_bit::MIDDLE)] = Route::Corsair;
+    }
+    r
+}
+
+/// Mode matériel, puis restauration du palier DPI (le changement de mode remet le palier
+/// enregistré en mémoire).
+fn hardware_mode_keeping_stage(t: &mut HidrawTransport) -> Result<(), nxp::Error> {
+    let stage = nxp::read_mouse_byte(t, mouse::DPI_CURRENT, Storage::Current)?;
+    nxp::set_button_mode(t, ButtonMode::Hardware)?;
+    nxp::set_current_dpi_stage(t, stage)
 }
 
 impl Applier for RemapApplier {
@@ -114,7 +233,16 @@ impl Applier for RemapApplier {
         // Simple vérification de l'accès : un échec (souris encore en démarrage, ckb-next
         // qui occupe l'interface…) est signalé sans empêcher d'appliquer le Loadout.
         match read_firmware(device) {
-            Ok(fw) => log::info!("souris prête ({}, firmware {fw})", device.usb.bus_dev),
+            Ok(fw) => {
+                log::info!("souris prête ({}, firmware {fw})", device.usb.bus_dev);
+                // Un démon précédent a pu s'arrêter brutalement en mode logiciel : on part
+                // toujours du mode matériel (commande volatile, sans usure).
+                if let Err(e) = open_transport(device)
+                    .and_then(|mut t| Ok(hardware_mode_keeping_stage(&mut t)?))
+                {
+                    log::warn!("remise en mode matériel : {e:#}");
+                }
+            }
             Err(e) => log::warn!(
                 "souris prête ({}), firmware illisible : {e:#}",
                 device.usb.bus_dev
@@ -130,27 +258,35 @@ impl Applier for RemapApplier {
             .iter()
             .filter(|(_, b)| b.action != Action::Default)
             .count();
-        let needs_side = loadout
-            .bindings
-            .iter()
-            .any(|(&b, x)| is_side(b) && x.action != Action::Default);
+        let plan = Plan::of(loadout);
 
-        if remapped > 0 {
+        let engine = if remapped > 0 {
             let engine = self.engine()?;
             engine
                 .lock()
                 .map_err(|_| anyhow::anyhow!("moteur de remap indisponible"))?
                 .load(loadout);
-            if needs_side {
-                self.grab_side(engine)?;
+            Some(engine)
+        } else {
+            if let Some(engine) = &self.engine
+                && let Ok(mut e) = engine.lock()
+            {
+                e.load(loadout);
             }
-        } else if let Some(engine) = &self.engine
-            && let Ok(mut e) = engine.lock()
-        {
-            e.load(loadout);
-        }
-        if !needs_side {
+            None
+        };
+        if !plan.side {
             self.release_side();
+        }
+        match engine {
+            Some(engine) if plan.software => self.enter_software(engine, plan.wheel_click)?,
+            Some(engine) => {
+                self.leave_software();
+                if plan.side {
+                    self.grab_side(engine)?;
+                }
+            }
+            None => self.leave_software(),
         }
         log::info!(
             "Loadout « {} » ({id}) appliqué : {remapped} bouton(s) remappé(s)",
@@ -165,6 +301,7 @@ impl Applier for RemapApplier {
             Request::DpiUp => self.dpi.step(&mut t, Direction::Up),
             Request::DpiDown => self.dpi.step(&mut t, Direction::Down),
             Request::DpiCycle => self.dpi.step(&mut t, Direction::Cycle),
+            Request::DpiFirst => self.dpi.step(&mut t, Direction::First),
             Request::DpiShift(dpi) => self.dpi.shift_start(&mut t, *dpi),
             Request::DpiShiftEnd => self.dpi.shift_end(&mut t),
             _ => Ok(()),
@@ -174,6 +311,7 @@ impl Applier for RemapApplier {
 
     fn detach(&mut self) {
         self.release_side();
+        self.leave_software();
         // Arrêt du démon pendant un sniper : on remet le palier d'avant (la souris peut
         // déjà être débranchée, l'échec est alors sans conséquence).
         if self.dpi.shifting()
@@ -214,6 +352,34 @@ async fn read_side(mut keys: GrabbedKeys, engine: SharedEngine) {
     }
 }
 
+/// Lit les boutons du rapport Corsair (mode logiciel) et transmet les changements au moteur.
+async fn read_corsair(mut reports: CorsairReports, engine: SharedEngine) {
+    let mut previous = 0u32;
+    loop {
+        match reports.next().await {
+            Ok(bits) => {
+                let changed = bits ^ previous;
+                previous = bits;
+                if changed == 0 {
+                    continue;
+                }
+                if let Ok(mut e) = engine.lock() {
+                    for (bit, button) in corsair_bits() {
+                        let mask = 1u32 << bit;
+                        if changed & mask != 0 {
+                            e.on_button(button, bits & mask != 0);
+                        }
+                    }
+                }
+            }
+            Err(e) => {
+                log::warn!("lecture des boutons (mode logiciel) interrompue : {e}");
+                return;
+            }
+        }
+    }
+}
+
 /// Lit la version du firmware (commande de lecture seule). Bloquant : < 10 ms d'ordinaire,
 /// ~0,5 s juste après un branchement (la souris démarre), 1 s au plus (timeout).
 fn read_firmware(device: &DetectedDevice) -> anyhow::Result<String> {
@@ -227,4 +393,68 @@ fn open_transport(device: &DetectedDevice) -> anyhow::Result<HidrawTransport> {
         anyhow::bail!("interfaces de commande introuvables");
     };
     Ok(HidrawTransport::open(&cmd.dev_path, &resp.dev_path)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use addr_core::Binding;
+
+    fn loadout(bindings: &[(Button, Action)]) -> Loadout {
+        let mut l = Loadout::new("t");
+        for (b, a) in bindings {
+            l.bindings.insert(
+                *b,
+                Binding {
+                    label: String::new(),
+                    action: a.clone(),
+                },
+            );
+        }
+        l
+    }
+
+    #[test]
+    fn plan_picks_the_lightest_interception() {
+        assert_eq!(Plan::of(&loadout(&[])), Plan::default());
+        // `default` explicite : rien à intercepter.
+        assert_eq!(
+            Plan::of(&loadout(&[(Button::DpiUp, Action::Default)])),
+            Plan::default()
+        );
+        let side = Plan::of(&loadout(&[(Button::Side3, Action::Disabled)]));
+        assert_eq!(
+            side,
+            Plan {
+                side: true,
+                ..Plan::default()
+            }
+        );
+        // DPI remappé : mode logiciel, qui prend aussi les latéraux (pas de grab).
+        let sw = Plan::of(&loadout(&[
+            (Button::Side3, Action::Disabled),
+            (Button::DpiDown, Action::DpiCycle),
+        ]));
+        assert_eq!(
+            sw,
+            Plan {
+                side: false,
+                software: true,
+                wheel_click: false
+            }
+        );
+        let wheel = Plan::of(&loadout(&[(Button::WheelClick, Action::Disabled)]));
+        assert!(wheel.software && wheel.wheel_click);
+    }
+
+    #[test]
+    fn routing_only_moves_the_wheel_click_when_remapped() {
+        let mid = usize::from(nxp::button_bit::MIDDLE);
+        assert_eq!(routing(false)[mid], Route::Hid);
+        assert_eq!(routing(true)[mid], Route::Corsair);
+        assert_eq!(
+            routing(true)[usize::from(nxp::button_bit::LEFT)],
+            Route::Hid
+        );
+    }
 }

@@ -5,6 +5,7 @@
 //! Au repos, le processus dort (0 % CPU).
 
 mod apply;
+mod corsair;
 mod daemon;
 mod dbus;
 mod dpi;

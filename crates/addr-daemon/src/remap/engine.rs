@@ -14,7 +14,7 @@ use addr_input::remap::InputSink;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::AbortHandle;
 
-use super::native::native_action;
+use super::native::{native_action, native_request};
 use super::sequence::{self, Rounds, emit};
 
 /// Action que le démon doit exécuter (hors injection d'entrées).
@@ -27,6 +27,8 @@ pub enum Request {
     DpiDown,
     /// Paliers DPI en boucle.
     DpiCycle,
+    /// Premier palier DPI (comportement d'origine du bouton avant).
+    DpiFirst,
     /// Début du DPI temporaire (`None` = palier sniper).
     DpiShift(Option<u32>),
     /// Fin du DPI temporaire : retour au palier précédent.
@@ -91,12 +93,15 @@ impl<S: InputSink + 'static> Engine<S> {
             .into_iter()
             .filter(|b| b.is_remappable())
             .map(|b| {
-                let action = match loadout.bindings.get(&b).map(|x| &x.action) {
-                    None | Some(Action::Default) => native_action(b),
-                    Some(a) => a.clone(),
+                let prepared = match loadout.bindings.get(&b).map(|x| &x.action) {
+                    None | Some(Action::Default) => match native_request(b) {
+                        Some(r) => Prepared::Request(r),
+                        None => prepare(&native_action(b)),
+                    },
+                    Some(a) => prepare(a),
                 };
                 let slot = Slot {
-                    prepared: prepare(&action),
+                    prepared,
                     down: false,
                     task: None,
                 };
@@ -366,7 +371,7 @@ mod tests {
             rx.try_recv(),
             Ok(Request::LoadoutSet("cs2".parse().unwrap()))
         );
-        assert_eq!(rx.try_recv(), Ok(Request::DpiUp));
+        assert_eq!(rx.try_recv(), Ok(Request::DpiFirst));
         assert!(rx.try_recv().is_err());
     }
 

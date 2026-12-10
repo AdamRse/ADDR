@@ -36,6 +36,7 @@ dependencies = [
  "addr-ipc",
  "anyhow",
  "env_logger",
+ "libc",
  "log",
  "thiserror",
  "tokio",

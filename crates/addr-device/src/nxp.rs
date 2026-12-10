@@ -22,8 +22,12 @@ pub const CMD_GET: u8 = 0x0E;
 /// Commande « écrire un champ » (jamais exposée telle quelle : voir les fonctions `set_*`).
 const CMD_SET: u8 = 0x07;
 
-/// Champs lisibles connus.
+/// Champs connus.
 pub mod field {
+    /// Mode des boutons spéciaux (écriture seule).
+    pub const BUTTON_MODE: u8 = 0x04;
+    /// Routage des boutons : HID ou rapport Corsair (écriture seule).
+    pub const BUTTON_ROUTING: u8 = 0x40;
     /// Identification du firmware.
     pub const IDENT: u8 = 0x01;
     /// Sous-commandes souris (DPI, couleurs stockées…).
@@ -326,6 +330,108 @@ pub fn set_current_dpi_stage_value<T: Transport + ?Sized>(
     ))
 }
 
+/// Qui traite les boutons DPI± et où vont les boutons non HID.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ButtonMode {
+    /// Par défaut : le firmware gère DPI±, les latéraux émettent `KEY_1`…`KEY_EQUAL`.
+    Hardware = 0x01,
+    /// Le firmware ignore DPI±, qui arrivent avec les latéraux dans le rapport Corsair
+    /// (`0x03`) de l'interface 0. Volatile : un rebranchement revient au mode matériel.
+    Software = 0x02,
+}
+
+/// Change le mode des boutons. Paquet : `07 04 MM`. Aucune réponse.
+/// Attention : quitter le mode logiciel remet le palier DPI enregistré en mémoire.
+pub fn set_button_mode<T: Transport + ?Sized>(t: &mut T, mode: ButtonMode) -> Result<(), Error> {
+    let mut p = [0u8; PACKET_LEN];
+    p[0] = CMD_SET;
+    p[1] = field::BUTTON_MODE;
+    p[2] = mode as u8;
+    t.send(&p)
+}
+
+/// Destination d'un bouton en mode logiciel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Route {
+    /// Rapport HID standard (`BTN_*` sur le nœud du pointeur).
+    Hid = 0x80,
+    /// Rapport Corsair `0x03` (invisible pour le système, lu par ADDR).
+    Corsair = 0x40,
+}
+
+/// Nombre de boutons du tableau de routage.
+pub const ROUTED_BUTTONS: usize = 20;
+
+/// Bits du rapport Corsair (et index − 1 du tableau de routage), ordre de ckb-next vérifié.
+pub mod button_bit {
+    /// Clic gauche.
+    pub const LEFT: u8 = 0;
+    /// Clic droit.
+    pub const RIGHT: u8 = 1;
+    /// Clic molette.
+    pub const MIDDLE: u8 = 2;
+    /// Précédent.
+    pub const BACK: u8 = 3;
+    /// Suivant.
+    pub const FORWARD: u8 = 4;
+    /// DPI +.
+    pub const DPI_UP: u8 = 5;
+    /// DPI −.
+    pub const DPI_DOWN: u8 = 6;
+    /// Bouton latéral 1 (les suivants : +1, jusqu'au 12).
+    pub const SIDE_1: u8 = 8;
+}
+
+/// Routage par défaut observé : clics, précédent/suivant en HID, le reste en Corsair.
+pub fn default_routing() -> [Route; ROUTED_BUTTONS] {
+    let mut r = [Route::Corsair; ROUTED_BUTTONS];
+    for b in [
+        button_bit::LEFT,
+        button_bit::RIGHT,
+        button_bit::MIDDLE,
+        button_bit::BACK,
+        button_bit::FORWARD,
+    ] {
+        r[usize::from(b)] = Route::Hid;
+    }
+    r
+}
+
+/// Écrit le tableau de routage (mode logiciel). Paquet : `07 40 14 00` puis 20 paires
+/// `(index 1…20, route)`. Les clics gauche et droit sont **toujours** envoyés en HID,
+/// quel que soit `routes` : le pointeur reste utilisable.
+pub fn set_button_routing<T: Transport + ?Sized>(
+    t: &mut T,
+    routes: &[Route; ROUTED_BUTTONS],
+) -> Result<(), Error> {
+    let mut data = [0u8; 2 * ROUTED_BUTTONS + 1];
+    for (i, route) in routes.iter().enumerate() {
+        let protected = i == usize::from(button_bit::LEFT) || i == usize::from(button_bit::RIGHT);
+        data[2 * i + 1] = u8::try_from(i + 1).unwrap_or(u8::MAX);
+        data[2 * i + 2] = if protected { Route::Hid } else { *route } as u8;
+    }
+    let mut p = [0u8; PACKET_LEN];
+    p[0] = CMD_SET;
+    p[1] = field::BUTTON_ROUTING;
+    p[2] = ROUTED_BUTTONS as u8;
+    p[3..3 + data.len()].copy_from_slice(&data);
+    t.send(&p)
+}
+
+/// Identifiant du rapport Corsair des boutons (interface 0, mode logiciel).
+pub const REPORT_CORSAIR_BUTTONS: u8 = 0x03;
+
+/// Boutons enfoncés d'un rapport Corsair : bit n = [`button_bit`] n. `None` pour un autre
+/// rapport.
+pub fn corsair_buttons(report: &[u8]) -> Option<u32> {
+    match report {
+        [REPORT_CORSAIR_BUTTONS, a, b, c, ..] => {
+            Some(u32::from_le_bytes([*a, *b, *c, 0]) & ((1 << ROUTED_BUTTONS) - 1))
+        }
+        _ => None,
+    }
+}
+
 fn check_stage(stage: u8) -> Result<(), Error> {
     if stage < DPI_STAGES {
         Ok(())
@@ -432,6 +538,38 @@ mod tests {
         let bad = DpiStage { x: 50, ..v };
         assert!(set_current_dpi_stage_value(&mut m, 1, &bad).is_err());
         assert_eq!(m.sent.len(), 2);
+    }
+
+    #[test]
+    fn button_mode_and_routing_packets() {
+        let mut m = Mock {
+            sent: Vec::new(),
+            replies: VecDeque::new(),
+        };
+        set_button_mode(&mut m, ButtonMode::Software).unwrap();
+        assert_eq!(&m.sent[0][..4], &[0x07, 0x04, 0x02, 0x00]);
+        // Tout en Corsair demandé : les clics gauche et droit restent en HID.
+        set_button_routing(&mut m, &[Route::Corsair; ROUTED_BUTTONS]).unwrap();
+        let p = m.sent[1];
+        assert_eq!(&p[..10], &[0x07, 0x40, 20, 0x00, 1, 0x80, 2, 0x80, 3, 0x40]);
+        assert_eq!(&p[42..46], &[20, 0x40, 0, 0]);
+        let d = default_routing();
+        assert_eq!(d[usize::from(button_bit::MIDDLE)], Route::Hid);
+        assert_eq!(d[usize::from(button_bit::DPI_UP)], Route::Corsair);
+    }
+
+    #[test]
+    fn parses_corsair_button_reports() {
+        // Relevés sur la souris : DPI+ (0x20), latéral 1 (octet 2, bit 0), clic molette (0x04).
+        assert_eq!(corsair_buttons(&packet(&[0x03, 0x20])), Some(1 << 5));
+        assert_eq!(corsair_buttons(&packet(&[0x03, 0x00, 0x01])), Some(1 << 8));
+        assert_eq!(corsair_buttons(&packet(&[0x03, 0x04])), Some(1 << 2));
+        assert_eq!(
+            corsair_buttons(&packet(&[0x03, 0, 0, 0xFF])),
+            Some(0x0F_0000)
+        );
+        assert_eq!(corsair_buttons(&packet(&[0x01, 0x20])), None);
+        assert_eq!(corsair_buttons(&[0x03]), None);
     }
 
     #[test]
