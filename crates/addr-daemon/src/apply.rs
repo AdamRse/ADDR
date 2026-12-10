@@ -32,18 +32,15 @@ pub struct DeviceApplier {
 impl Applier for DeviceApplier {
     fn attach(&mut self, device: &DetectedDevice) -> anyhow::Result<()> {
         self.attached = true;
-        let (Some(cmd), Some(resp)) = (device.command_node(), device.response_node(nxp::CMD_GET))
-        else {
-            anyhow::bail!("interfaces de commande introuvables");
-        };
-        // Lecture bloquante, < 10 ms en pratique (timeout 1 s), une seule fois par branchement.
-        let mut t = HidrawTransport::open(&cmd.dev_path, &resp.dev_path)?;
-        let fw = nxp::read_firmware(&mut t)?;
-        log::info!(
-            "souris prête ({}, firmware {})",
-            device.usb.bus_dev,
-            fw.firmware_string()
-        );
+        // Simple vérification de l'accès : un échec (souris encore en démarrage, ckb-next
+        // qui occupe l'interface…) est signalé sans empêcher d'appliquer le Loadout.
+        match read_firmware(device) {
+            Ok(fw) => log::info!("souris prête ({}, firmware {fw})", device.usb.bus_dev),
+            Err(e) => log::warn!(
+                "souris prête ({}), firmware illisible : {e:#}",
+                device.usb.bus_dev
+            ),
+        }
         Ok(())
     }
 
@@ -61,4 +58,15 @@ impl Applier for DeviceApplier {
             log::info!("souris libérée");
         }
     }
+}
+
+/// Lit la version du firmware (commande de lecture seule). Bloquant : < 10 ms d'ordinaire,
+/// ~0,5 s juste après un branchement (la souris démarre), 1 s au plus (timeout).
+fn read_firmware(device: &DetectedDevice) -> anyhow::Result<String> {
+    let (Some(cmd), Some(resp)) = (device.command_node(), device.response_node(nxp::CMD_GET))
+    else {
+        anyhow::bail!("interfaces de commande introuvables");
+    };
+    let mut t = HidrawTransport::open(&cmd.dev_path, &resp.dev_path)?;
+    Ok(nxp::read_firmware(&mut t)?.firmware_string())
 }
