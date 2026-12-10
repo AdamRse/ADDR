@@ -15,7 +15,7 @@ Configurateur Linux léger pour la souris **Corsair Scimitar RGB Elite** : remap
    sudo apt install build-essential pkg-config libudev-dev libxkbcommon-dev libfontconfig-dev
    ```
    - `libudev-dev` : détection de la souris (hidapi, hotplug).
-   - `libxkbcommon-dev` : layouts clavier (étape 3) et GUI.
+   - `libxkbcommon-dev` : layouts clavier (étape 3) et GUI. Les données `xkb-data` et `libx11-data` (tables de composition des touches mortes), installées d'office sur un bureau, servent aussi aux tests.
    - `libfontconfig-dev` : polices de la GUI (Slint).
 
 ## Compilation et vérifications
@@ -60,6 +60,18 @@ addr loadout rm counter-strike-2           # supprime
 ```
 Les bindings ne sont pas encore appliqués à la souris (étape 5).
 
+### Layout clavier
+Les touches sont enregistrées par position physique (`KEY_Q`) et affichées selon votre layout : `KEY_Q` s'affiche « A » en AZERTY. Le layout est détecté automatiquement (KDE, puis réglages système).
+```sh
+addr layout                      # layout utilisé et sa source
+addr layout set de               # fixe le layout à la main (prioritaire)
+addr layout set --auto           # revient à la détection automatique
+addr layout keys [--layout us]   # toutes les touches et leur libellé
+addr layout label KEY_Q KEY_W    # libellé de quelques touches
+addr layout type "Été ê"         # touches à frapper pour écrire un texte
+addr layout watch [--timeout 30] # affiche chaque changement de layout dans KDE
+```
+
 ## Tests manuels
 _Procédures à suivre par l'utilisateur, ajoutées à chaque étape._
 
@@ -86,11 +98,24 @@ cargo build --release && export XDG_CONFIG_HOME=/tmp/addr-test && A=./target/rel
    label = "Grenade"
    action = { type = "key", key = "KEY_G", modifiers = ["ctrl"] }
    ```
-   `$A loadout show` affiche `side_1  Grenade  touche Ctrl+KEY_G`.
+   `$A loadout show` affiche `side_1  Grenade  touche Ctrl+KEY_G  [KEY_G=G]`.
 4. `$A loadout export counter-strike-2 /tmp/cs2.toml` puis `$A loadout import /tmp/cs2.toml` : importé sous « Counter-Strike 2 (2) ».
 5. Remplacer `side_1` par `left` dans `/tmp/cs2.toml` : `$A loadout import /tmp/cs2.toml` est refusé (clic gauche protégé) et rien n'est créé.
 6. `$A loadout rm default` est refusé ; `$A loadout rm counter-strike-2` fonctionne et « Défaut » redevient actif.
 7. Nettoyage : `rm -r /tmp/addr-test /tmp/cs2.toml && unset XDG_CONFIG_HOME`.
+
+### Étape 3 — Layouts clavier
+Sans souris. Même dossier de test que l'étape 2 :
+```sh
+cargo build --release && export XDG_CONFIG_HOME=/tmp/addr-test && A=./target/release/addr
+```
+1. `$A layout` : affiche votre layout (`fr — source : KDE Plasma`) et `KEY_Q → A, KEY_W → Z`.
+2. `$A layout label KEY_Q KEY_Y --layout de` : `Q` et `Z` (QWERTZ).
+3. `$A layout type "Été ê @"` : `ê` = `KEY_LEFTBRACE [^] puis KEY_E`, `@` = `AltGr+KEY_0`. `$A layout type "ç" --layout us` échoue avec un message clair.
+4. Suivi à chaud : si vous avez au moins deux layouts dans KDE (Configuration du système → Clavier → Dispositions), lancez `$A layout watch` puis changez de layout (raccourci ou applet) : chaque changement s'affiche. Ctrl+C pour quitter.
+5. `$A layout set de` puis `$A layout` : source « réglage manuel ». `$A layout set zz` est refusé. `$A layout set --auto` revient à KDE.
+6. `cargo test --workspace -- --ignored detects_session --nocapture` : affiche le layout détecté.
+7. Nettoyage : `rm -r /tmp/addr-test && unset XDG_CONFIG_HOME`.
 
 ## Désinstallation
 ```sh

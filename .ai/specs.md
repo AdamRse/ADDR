@@ -25,8 +25,8 @@
 - Les touches sont stockées en **position physique** (keycode evdev, ex. `KEY_Q`), jamais en caractère. Une touche de jeu correspond à une position (les jeux lisent les scancodes).
 - L'affichage traduit cette position dans le layout actif via `xkbcommon`. Exemple : `KEY_Q` s'affiche « A » en AZERTY et « Q » en QWERTY.
 - Saisie dans l'UI : « appuyer sur la touche » (capture du keycode) ou choix dans un clavier visuel rendu selon le layout actif.
-- Détection du layout : KDE (D-Bus `org.kde.keyboard` / `kxkbrc`), sinon `localectl`/`XKB_DEFAULT_*`, sinon réglage manuel. Suivre les changements de layout à chaud.
-- Une séquence de type « texte » convertit chaque caractère en keycode + modificateurs selon le layout actif au moment de l'exécution.
+- Détection du layout (D26) : réglage manuel s'il existe (`addr layout set`, prioritaire), sinon KDE (D-Bus `org.kde.keyboard`, puis `kxkbrc`), `XKB_DEFAULT_*`, `localectl`, et `us` en dernier. Suivi à chaud des changements KDE. Notation : `fr`, `de(nodeadkeys)` (ou `fr:bepo`).
+- Une séquence de type « texte » convertit chaque caractère en keycode + modificateurs selon le layout actif au moment de l'exécution ; un caractère sans touche directe passe par une touche morte (« ê » = `^` puis `e`, D27). Caractère impossible : erreur claire.
 - Tests obligatoires : AZERTY fr, QWERTY us, QWERTZ de.
 
 ## DPI

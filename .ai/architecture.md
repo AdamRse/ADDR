@@ -14,7 +14,7 @@
 | Layout clavier | `xkbcommon` |
 | Sérialisation | `serde` + `toml` |
 | CLI | `clap` (derive) |
-| IPC | `zbus` (D-Bus de session) |
+| IPC | `zbus` 6, backend tokio (D-Bus de session et système) |
 | Async (démon) | `tokio`, runtime `current_thread`, features minimales |
 | Hotplug | `udev` (moniteur netlink) |
 | GUI | `slint` |
@@ -30,7 +30,7 @@ Cargo.toml              # workspace + profil release
 crates/
   addr-core/          # modèle (Loadout, Binding, Action), validation, stockage, import/export. Aucune I/O matérielle.
   addr-device/        # trait Device + impl Scimitar Elite (protocole HID). Extensible à d'autres souris.
-  addr-input/         # evdev, uinput, layouts clavier (xkbcommon)
+  addr-input/         # evdev, uinput ; layout/ : keymap (xkbcommon), labels, detect (D-Bus KDE…)
   addr-daemon/        # bin `addrd` : hotplug, D-Bus, moteur de remap, détection de fenêtre
   addr-cli/           # bin `addr`
   addr-gui/           # bin `addr-gui` (Slint)
@@ -53,6 +53,6 @@ Versions, licence et lints communs dans `[workspace.package]` / `[workspace.lint
 `lto = "fat"`, `codegen-units = 1`, `opt-level = 3`, `strip = true`, `panic = "abort"`.
 
 ## Fichiers utilisateur (XDG)
-- `~/.config/addr/config.toml` : réglages globaux (`active_loadout`, thème à venir).
+- `~/.config/addr/config.toml` : réglages globaux (`active_loadout`, `keyboard_layout` manuel, thème à venir).
 - `~/.config/addr/loadouts/<id>.toml` : un fichier par Loadout (export = version canonique du fichier). Accès uniquement via `addr_core::Store` (validation, écriture atomique, « Défaut » garanti).
 - Format versionné : `addr_core::format` (`SCHEMA_VERSION`, tableau `MIGRATIONS` vN → vN+1 sur la table TOML brute).
