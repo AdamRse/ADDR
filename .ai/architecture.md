@@ -17,6 +17,7 @@
 | IPC | `zbus` 6, backend tokio (D-Bus de session et système) ; contrat dans `addr-ipc` |
 | Async (démon) | `tokio`, runtime `current_thread`, features minimales |
 | Hotplug | `udev` (moniteur netlink dans un `AsyncFd` tokio ; déjà tiré par `hidapi`) |
+| Appels système | `libc` (constantes seulement, D45) |
 | GUI | `slint` |
 | Erreurs | `thiserror` (libs), `anyhow` (bins) |
 | Logs | `log` + `env_logger` |
@@ -30,7 +31,7 @@ Cargo.toml              # workspace + profil release
 crates/
   addr-core/          # modèle (Loadout, Binding, Action), validation, stockage, import/export. Aucune I/O matérielle.
   addr-device/        # trait Device + impl Scimitar Elite (protocole HID). Extensible à d'autres souris.
-  addr-input/         # evdev, uinput ; layout/ : keymap (xkbcommon), labels, detect (D-Bus KDE…)
+  addr-input/         # remap/ : grab evdev, uinput ; layout/ : keymap (xkbcommon), labels, detect (D-Bus KDE…)
   addr-ipc/           # contrat D-Bus de `addrd` (noms, proxy client) partagé par cli/gui
   addr-daemon/        # bin `addrd` : hotplug, D-Bus, moteur de remap, détection de fenêtre
   addr-cli/           # bin `addr`
@@ -41,10 +42,13 @@ scripts/                # install.sh (sudo : udev), install-user.sh / uninstall-
 Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` ← `daemon`, `cli`, `gui`. `core` ne dépend de rien de spécifique au système. La GUI et la CLI parlent au démon par D-Bus quand il tourne, sinon elles utilisent directement `core` et `device`.
 
 ## Démon `addrd`
-- Un thread : `main` attend avec `select!` la socket udev, les signaux (SIGHUP = reload, SIGTERM/SIGINT = arrêt) ; zbus traite D-Bus sur le même runtime.
+- Un thread : `main` attend avec `select!` la socket udev, les signaux (SIGHUP = reload, SIGTERM/SIGINT = arrêt) et les `Request` du remap ; zbus, les lecteurs de boutons et les séquences sont des tâches du même runtime (timers tokio activés).
 - `hotplug` : chaque événement hidraw/`eventN` relit sysfs ; souris **prête** = nœuds commande, réponse et « Keyboard » présents **et** initialisés par udev (droits posés). `presence` ne retient que les transitions (clé = bus:numéro USB + série).
 - `daemon::Daemon` : Loadout actif, attache/applique/libère ; `dbus::Service` le possède et l'expose ; la boucle d'événements y accède via `InterfaceRef::get_mut`.
-- `apply::Applier` : `attach` → `apply` (n fois) → `detach` (doit tout libérer, appelé au débranchement et à l'arrêt). Étape 4 : lecture firmware + journal. Étapes 5, 6, 10 l'implémentent.
+- `apply::Applier` : `attach` → `apply` (n fois) → `detach` (doit tout libérer, appelé au débranchement et à l'arrêt) ; `request` exécute les actions DPI. Implémenté par `RemapApplier` : choisit le mode d'interception (`Plan`, D38), crée le moteur et les périphériques virtuels à la demande. Étapes 6 et 10 l'étendront.
+- `remap::Engine` (logique pure, testée avec un faux `InputSink` et une horloge simulée) : bouton appuyé/relâché → touches, clics, séquences (`remap::sequence`), ou `Request` (DPI, Loadout) renvoyée par canal à la boucle principale. `remap::native` : codes émis par la souris et comportement d'origine de chaque bouton.
+- Sources des boutons : `addr_input::remap::GrabbedKeys` (nœud « Keyboard », mode matériel) ou `corsair::CorsairReports` (rapport `0x03` de hidraw0, mode logiciel). Sortie : `addr_input::remap::VirtualInput` (uinput).
+- `dpi` : actions DPI sur les valeurs actives (`nxp::set_*`).
 - API D-Bus (session) : service `io.github.adamrse.Addr`, objet `/io/github/adamrse/Addr`, interface `io.github.adamrse.Addr1` : `SetActiveLoadout(s)`, `Reload()`, propriétés `ActiveLoadout`, `MouseConnected`, `Version` (`PropertiesChanged`). Nouvelle méthode = ajout dans `addr-ipc` et `dbus.rs`.
 - Clients : `addr loadout use` passe par `SetActiveLoadout` si le démon tourne ; les autres modifications de fichiers appellent `Reload` (sans effet s'il est absent).
 - Logs : `journalctl --user -u addrd` ; `RUST_LOG=debug` pour le détail.
@@ -60,7 +64,7 @@ Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` �
 Versions, licence et lints communs dans `[workspace.package]` / `[workspace.lints]` ; chaque crate hérite (`version.workspace = true`, `[lints] workspace = true`). Toute dépendance (interne ou externe) est déclarée dans `[workspace.dependencies]` puis référencée par `nom.workspace = true`, **seulement quand le code l'utilise** (Cargo signale les dépendances inutilisées). Toolchain : rustup stable (`~/.cargo/bin`).
 
 ## Profil release
-`lto = "fat"`, `codegen-units = 1`, `opt-level = 3`, `strip = true`, `panic = "abort"`.
+`lto = "fat"`, `codegen-units = 1`, `opt-level = "s"` (D37), `strip = true`, `panic = "abort"`.
 
 ## Fichiers utilisateur (XDG)
 - `~/.config/addr/config.toml` : réglages globaux (`active_loadout`, `keyboard_layout` manuel, thème à venir).

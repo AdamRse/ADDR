@@ -24,9 +24,10 @@ Service systemd utilisateur, tokio current_thread, moniteur udev (branchement/d�
 Livrable : démon < 5 Mo, 0 % CPU au repos, réagit au branchement.
 Mesuré (release) : RSS 4,8 Mo (PSS 2,1 Mo), 1 thread, 0 tick CPU et 0 réveil en 30 s, rebranchement détecté (un seul événement par branchement).
 
-## [ ] 5 — Remap des boutons
+## [x] 5 — Remap des boutons (`stage/05-button-remap`)
 Implémenter le trait `Applier` du démon (`addr-daemon/src/apply.rs`). Interception (grab de l'interface des boutons latéraux, ou mode logiciel via HID), périphérique virtuel uinput, exécution des Actions : Key, MouseButton, Sequence (tous les modes), Dpi*, Loadout*. Ce que la mémoire interne sait faire passe par elle. CLI `addr bind <bouton> <action> --label`.
 Livrable : remaps testés à la main par l'humain (procédure dans le README), latence non perceptible.
+Fait : latéraux (grab), DPI± et clic molette (mode logiciel), molette haut/bas non remappables (D38). Testé par l'humain, latence non perceptible. Release : RSS 4,7 Mo, 1 thread, 0 % CPU au repos ; ~1 % souris en mouvement en mode logiciel seulement.
 
 ## [ ] 6 — DPI et polling rate
 Commandes HID, paliers, sniper, couleur de l'indicateur, intégration au Loadout. CLI.

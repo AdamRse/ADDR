@@ -345,7 +345,7 @@ async fn read_side(mut keys: GrabbedKeys, engine: SharedEngine) {
                 }
             }
             Err(e) => {
-                log::warn!("lecture des boutons latéraux interrompue : {e}");
+                log_read_end("boutons latéraux", &e);
                 return;
             }
         }
@@ -373,10 +373,19 @@ async fn read_corsair(mut reports: CorsairReports, engine: SharedEngine) {
                 }
             }
             Err(e) => {
-                log::warn!("lecture des boutons (mode logiciel) interrompue : {e}");
+                log_read_end("boutons (mode logiciel)", &e);
                 return;
             }
         }
+    }
+}
+
+/// Fin d'un lecteur de boutons : normale au débranchement (`ENODEV`), anormale sinon.
+fn log_read_end(what: &str, e: &std::io::Error) {
+    if e.raw_os_error() == Some(libc::ENODEV) {
+        log::debug!("lecture des {what} terminée : souris débranchée");
+    } else {
+        log::warn!("lecture des {what} interrompue : {e}");
     }
 }
 
