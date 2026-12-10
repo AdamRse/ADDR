@@ -217,9 +217,10 @@ pub fn action_hint(km: &Keymap, action: &Action) -> String {
             let mut keys = Vec::new();
             for s in steps {
                 if let StepInput::Key(k) = s.input
-                    && !keys.contains(&k) {
-                        keys.push(k);
-                    }
+                    && !keys.contains(&k)
+                {
+                    keys.push(k);
+                }
             }
             keys
         }
