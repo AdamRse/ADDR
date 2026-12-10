@@ -1,6 +1,6 @@
 //! Modèle ADDR : Loadouts, bindings, actions, validation et stockage (sans I/O matérielle).
 //!
-//! - [`Loadout`], [`Binding`], [`Action`], [`DpiSettings`] : le modèle (cf. `specs.md`).
+//! - [`Loadout`], [`Binding`], [`Action`], [`DpiSettings`], [`RgbSettings`] : le modèle (cf. `specs.md`).
 //! - [`format`] : fichier TOML versionné (`schema_version`) et migrations.
 //! - [`store`] : fichiers XDG, CRUD, Loadout actif, import/export.
 //! - [`window`] : règles de fenêtre et choix du Loadout selon la fenêtre active.
@@ -17,6 +17,7 @@ pub mod keyboard_layout;
 pub mod keycode;
 mod keycode_table;
 pub mod loadout;
+pub mod rgb;
 pub mod store;
 pub mod theme;
 pub mod validate;
@@ -31,6 +32,7 @@ pub use id::LoadoutId;
 pub use keyboard_layout::KeyboardLayout;
 pub use keycode::KeyCode;
 pub use loadout::{Binding, Loadout};
+pub use rgb::{Lighting, RgbSettings, Zone};
 pub use store::{Store, StoreError};
 pub use theme::{Theme, ThemeBase};
 pub use validate::ValidationError;
