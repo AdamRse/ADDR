@@ -10,6 +10,3 @@ Pas de tache terminée, la tache est supprimée dans le dernier commit.
 # A corriger
 - **Le bureau** ne doit pas être compté comme fenêtre quand on capture la prochaine fenêtre pour configurer un loadout.
 - **Le RGB ne fonctionne pas**, il faut le corriger.
-
-## Terminé
-- **Compatibilité des exports** ckb-next (`.ckb`) et iCue (`.cueprofile`) : boutons et règles de fenêtre, via Importer / `addr loadout import`.
