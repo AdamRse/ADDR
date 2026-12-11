@@ -5,6 +5,8 @@
 set -e
 
 UNIT=addrd.service
+CKB=ckb-next-daemon.service
+CKB_STATE=/var/lib/addr/ckb-next
 
 # Utilisateurs connectés (gestionnaire systemd utilisateur en cours).
 session_users() {
@@ -37,10 +39,19 @@ configure)
         fi
     done
 
-    # ckb-next pilote la même souris : les deux ne peuvent pas cohabiter.
-    if systemctl is-active --quiet ckb-next-daemon 2>/dev/null; then
-        echo "ADDR : ckb-next est actif et prend le contrôle de la même souris." >&2
-        echo "       Arrêtez-le : sudo systemctl disable --now ckb-next-daemon" >&2
+    # ckb-next pilote la même souris : arrêté et désactivé sans rien demander.
+    # Son état d'origine est noté pour le rétablir à la suppression du paquet (postrm).
+    ckb_state=""
+    systemctl is-enabled --quiet "$CKB" 2>/dev/null && ckb_state="enabled"
+    systemctl is-active --quiet "$CKB" 2>/dev/null && ckb_state="$ckb_state active"
+    if [ -n "$ckb_state" ]; then
+        if [ ! -f "$CKB_STATE" ]; then
+            mkdir -p "${CKB_STATE%/*}" && echo "$ckb_state" > "$CKB_STATE" || true
+        fi
+        systemctl disable "$CKB" >/dev/null 2>&1 || true
+        systemctl stop "$CKB" >/dev/null 2>&1 || true
+        echo "ADDR : ckb-next (qui pilote la même souris) est arrêté et désactivé." >&2
+        echo "       Il sera rétabli si ADDR est désinstallé." >&2
     fi
     ;;
 esac

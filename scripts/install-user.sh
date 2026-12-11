@@ -21,7 +21,7 @@ case "${1:-}" in
 esac
 if [ "$FORCE" -eq 0 ] && dpkg-query -W -f '${Status}' addr 2>/dev/null | grep -q 'ok installed'; then
     echo "Le paquet addr est installé : cette installation de développement le masquerait." >&2
-    echo "Retirez-le (sudo apt remove addr) ou relancez avec --force." >&2
+    echo "Retirez-le (sudo dpkg -r addr) ou relancez avec --force." >&2
     exit 1
 fi
 

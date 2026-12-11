@@ -11,15 +11,13 @@ Le paquet installe tout : les commandes `addr`, `addrd` et `addr-gui`, la règle
    ```sh
    scripts/build-deb.sh          # → target/deb/addr_0.1.0_amd64.deb
    ```
-2. L'installer :
+2. L'installer, sans aucune question :
    ```sh
-   sudo apt install ./target/deb/addr_0.1.0_amd64.deb
+   sudo dpkg -i target/deb/addr_0.1.0_amd64.deb
    ```
-   Le démon démarre aussitôt pour les sessions ouvertes, puis à chaque connexion. Mise à jour : reconstruire, puis `sudo apt install --reinstall ./target/deb/addr_0.1.0_amd64.deb` (`--reinstall` tant que le numéro de version ne change pas) ; le démon redémarre avec le nouveau binaire.
-3. **ckb-next** pilote la même souris : arrêtez-le (l'installation le signale s'il tourne).
-   ```sh
-   sudo systemctl disable --now ckb-next-daemon
-   ```
+   Le démon démarre aussitôt pour les sessions ouvertes, puis à chaque connexion, et **ADDR** apparaît dans le menu. **ckb-next**, qui pilote la même souris, est arrêté et désactivé automatiquement (il est rétabli à la désinstallation). Mise à jour : reconstruire puis relancer la même commande ; le démon redémarre avec le nouveau binaire.
+
+Les bibliothèques requises sont présentes sur tout bureau Ubuntu ; si `dpkg` signale malgré tout une dépendance manquante, `sudo apt -f install` la complète.
 
 Le paquet est construit pour la distribution de la machine qui le compile (Ubuntu 26.10 et plus récentes) : sur une distribution plus ancienne, construisez-le sur celle-ci.
 
@@ -32,7 +30,7 @@ systemctl --user mask --now addrd  # ne plus le lancer pour vous (annuler : unma
 ```
 
 ## Installation depuis les sources (développement)
-Pour tester le code sans construire de paquet, sans sudo au quotidien. Incompatible avec le paquet installé (retirez-le d'abord : `sudo apt remove addr`).
+Pour tester le code sans construire de paquet, sans sudo au quotidien. Incompatible avec le paquet installé (retirez-le d'abord : `sudo dpkg -r addr`).
 ```sh
 sudo scripts/install.sh        # une fois : règle udev /etc/udev/rules.d/70-addr.rules
 scripts/install-user.sh        # à chaque mise à jour du code, SANS sudo
@@ -193,16 +191,14 @@ addr layout watch [--timeout 30] # affiche chaque changement de layout dans KDE
 ```
 
 ## Désinstallation
-Paquet :
+Tout retirer, paquet et installation depuis les sources, sans laisser de trace (`dpkg -l addr` ne renvoie plus rien) :
 ```sh
-sudo apt remove addr           # arrête le démon (la souris retrouve ses réglages), retire tout
+sudo addr-uninstall            # avec le paquet installé
+sudo scripts/uninstall-all.sh  # sinon, depuis les sources (même script)
 ```
-Installation depuis les sources :
-```sh
-scripts/uninstall-user.sh      # démon, commandes, interface graphique et entrée du menu
-sudo scripts/uninstall.sh      # règle udev
-```
-Vos Loadouts et réglages (`~/.config/addr`) sont toujours conservés : supprimez ce dossier à la main pour les effacer.
+Le démon s'arrête (la souris retrouve ses réglages) et ckb-next est rétabli s'il avait été coupé. Seule question : supprimer aussi vos Loadouts (`~/.config/addr`) ; par défaut, ils sont conservés.
+
+Installation depuis les sources uniquement : `scripts/uninstall-user.sh` (démon, commandes, menu) puis `sudo scripts/uninstall.sh` (règle udev).
 
 ## Licence
 GPL-3.0-or-later (voir `LICENSE`).

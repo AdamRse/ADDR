@@ -9,3 +9,6 @@ Une entrée = une fonctionnalité ou une correction = un agent (une conversation
 # A corriger
 - **Le bureau** ne doit pas être compté comme fenêtre quand on capture la prochaine fenêtre pour configurer un loadout.
 - **Le RGB ne fonctionne pas**, il faut le corriger.
+
+## Terminé
+- Installation par `dpkg -i` sans question (ckb-next coupé automatiquement) et désinstallation complète `addr-uninstall` (D68).

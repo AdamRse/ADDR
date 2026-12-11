@@ -3,6 +3,9 @@
 # (~/.config/addr) ne sont jamais touchés, même avec purge.
 set -e
 
+CKB=ckb-next-daemon.service
+CKB_STATE=/var/lib/addr/ckb-next
+
 session_users() {
     loginctl list-users --no-legend 2>/dev/null | awk '{print $2}' || true
 }
@@ -18,6 +21,13 @@ remove | purge)
     for user in $(session_users); do
         systemctl --user -M "$user@" daemon-reload >/dev/null 2>&1 || true
     done
+    # ckb-next rétabli s'il avait été coupé par l'installation (postinst).
+    if [ -f "$CKB_STATE" ]; then
+        if grep -q enabled "$CKB_STATE"; then systemctl enable "$CKB" >/dev/null 2>&1 || true; fi
+        if grep -q active "$CKB_STATE"; then systemctl start "$CKB" >/dev/null 2>&1 || true; fi
+        rm -f "$CKB_STATE"
+        rmdir "${CKB_STATE%/*}" 2>/dev/null || true
+    fi
     ;;
 esac
 

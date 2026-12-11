@@ -1,7 +1,8 @@
 #!/bin/sh
 # Vérifie le paquet .deb dans un conteneur Docker vierge (sans sudo, réseau requis pour apt) :
-# installation par apt (dépendances résolues), fichiers, binaires, service, puis
-# suppression complète (purge) sans aucun fichier laissé, et réinstallation.
+# dépendances par apt, puis installation par dpkg -i (comme l'utilisateur), fichiers,
+# binaires, service, ckb-next coupé puis rétabli, et désinstallation complète par
+# addr-uninstall sans aucun fichier laissé ni trace dans dpkg.
 #   scripts/test-deb.sh [PAQUET.deb] [IMAGE]
 # Par défaut : le paquet de target/deb/ et l'image de la distribution qui l'a construit.
 set -eu
@@ -30,19 +31,30 @@ snapshot() {
         -o -path /root \) -prune -o -print | sort
 }
 
-echo "== Installation (avec dépendances)"
+echo "== Installation"
 apt-get update -qq >/dev/null
-apt-get install -y -qq "$DEB" >/dev/null 2>&1 || apt-get install -y "$DEB"
-# Référence : dépendances installées, paquet retiré.
-apt-get purge -y -qq addr >/dev/null
+# Dépendances déjà présentes sur un bureau Ubuntu, absentes de l'image Docker.
+DEPS=$(dpkg-deb -f "$DEB" Depends | sed 's/([^)]*)//g; s/,/ /g')
+# shellcheck disable=SC2086
+apt-get install -y -qq --no-install-recommends $DEPS >/dev/null 2>&1 || apt-get install -y $DEPS
+# Faux ckb-next activé, utilisateur avec ses Loadouts : doivent survivre au cycle complet.
+printf '[Service]\nExecStart=/bin/true\n[Install]\nWantedBy=multi-user.target\n' \
+    > /etc/systemd/system/ckb-next-daemon.service
+systemctl enable ckb-next-daemon >/dev/null 2>&1
+useradd -m tester
+mkdir -p /home/tester/.config/addr /home/tester/.local/bin /etc/udev/rules.d && echo 'x' > /home/tester/.config/addr/config.toml
+# Référence : une installation puis purge (dossiers communs créés une fois pour toutes).
+dpkg -i "$DEB" >/dev/null 2>&1
+dpkg --purge addr >/dev/null
+[ "$(systemctl is-enabled ckb-next-daemon)" = enabled ] || fail "ckb-next non rétabli par la purge"
 snapshot > /tmp/before
 
-echo "== Réinstallation sur un système propre"
-apt-get install -y -qq "$DEB" >/dev/null
+echo "== Réinstallation sur un système propre (dpkg -i)"
+dpkg -i "$DEB" >/tmp/dpkg.log 2>&1 || { cat /tmp/dpkg.log; fail "dpkg -i"; }
 dpkg -s addr | grep -q '^Status: install ok installed' || fail "paquet non installé"
 ok "dpkg : installé"
 
-for f in /usr/bin/addr /usr/bin/addrd /usr/bin/addr-gui \
+for f in /usr/bin/addr /usr/bin/addrd /usr/bin/addr-gui /usr/bin/addr-uninstall \
     /usr/lib/udev/rules.d/70-addr.rules /usr/lib/systemd/user/addrd.service \
     /usr/share/applications/io.github.adamrse.Addr.desktop \
     /usr/share/icons/hicolor/scalable/apps/io.github.adamrse.Addr.svg \
@@ -65,6 +77,10 @@ grep -q '^Exec=/usr/bin/addr-gui$' /usr/share/applications/io.github.adamrse.Add
 [ "$(systemctl --global is-enabled addrd.service)" = enabled ] || fail "service non activé pour les utilisateurs"
 ok "service utilisateur activé pour tous, chemins /usr/bin"
 
+[ "$(systemctl is-enabled ckb-next-daemon)" = disabled ] || fail "ckb-next toujours activé"
+grep -q 'arrêté et désactivé' /tmp/dpkg.log || fail "message ckb-next absent"
+ok "ckb-next désactivé automatiquement"
+
 udevadm verify /usr/lib/udev/rules.d/70-addr.rules >/dev/null 2>&1 || fail "règle udev invalide"
 ok "règle udev valide"
 
@@ -82,12 +98,18 @@ timeout 10 addrd >/dev/null 2>&1 || code=$?
 ok "addrd démarre et s'arrête proprement sans session (code $code)"
 rm -rf /tmp/home
 
-echo "== Suppression complète"
-apt-get purge -y -qq addr >/dev/null
+echo "== Désinstallation complète (addr-uninstall)"
+# Fichiers d'une installation de développement de l'utilisateur qui lance sudo.
+touch /home/tester/.local/bin/addrd /etc/udev/rules.d/70-addr.rules
+SUDO_USER=tester addr-uninstall </dev/null >/tmp/uninstall.log 2>&1 || { cat /tmp/uninstall.log; fail "addr-uninstall"; }
+! dpkg-query -W addr >/dev/null 2>&1 || fail "addr encore connu de dpkg"
 [ ! -e /etc/systemd/user/default.target.wants/addrd.service ] || fail "lien d'activation laissé"
+[ "$(systemctl is-enabled ckb-next-daemon)" = enabled ] || fail "ckb-next non rétabli"
+grep -q 'Loadouts conservés' /tmp/uninstall.log || fail "Loadouts non conservés sans terminal"
+ok "paquet purgé, ckb-next rétabli, Loadouts conservés"
 snapshot > /tmp/after
-if ! diff /tmp/before /tmp/after; then fail "fichiers laissés ou retirés par la purge (ci-dessus)"; fi
+if ! diff /tmp/before /tmp/after; then fail "fichiers laissés ou retirés par la désinstallation (ci-dessus)"; fi
 ok "aucun fichier laissé"
 
-echo "Paquet vérifié : installation, fonctionnement de base et suppression propres."
+echo "Paquet vérifié : installation par dpkg, fonctionnement de base et désinstallation complète propres."
 EOF

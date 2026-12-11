@@ -85,6 +85,8 @@ Versions, licence et lints communs dans `[workspace.package]` / `[workspace.lint
 | Service `addrd` | `/usr/lib/systemd/user/` (activé globalement, D65) | `~/.config/systemd/user/` |
 | `.desktop`, icône | `/usr/share/applications`, `/usr/share/icons/hicolor` | `~/.local/share/…` |
 | Fiche AppStream | `/usr/share/metainfo` | — |
+| Désinstallation complète | `/usr/bin/addr-uninstall` | `scripts/uninstall-all.sh` (même script) |
+| État de ckb-next coupé | `/var/lib/addr/ckb-next` (postinst → postrm) | — |
 Les deux sont exclusives (D66). Nouveau fichier installé : l'ajouter à `build-deb.sh`, à la liste de `test-deb.sh` et à `install-user.sh`/`uninstall-user.sh`.
 
 ## Fichiers utilisateur (XDG)

@@ -2,7 +2,7 @@
 # Construit le paquet Debian/Ubuntu d'ADDR, sans sudo :
 #   scripts/build-deb.sh             compile puis crée target/deb/addr_<version>_<arch>.deb
 #   scripts/build-deb.sh --no-build  réutilise les binaires déjà compilés
-# Installation : sudo apt install ./target/deb/addr_<version>_<arch>.deb
+# Installation : sudo dpkg -i target/deb/addr_<version>_<arch>.deb ; suppression : sudo addr-uninstall
 # Le paquet dépend de la bibliothèque C de la machine qui le construit (D64).
 set -eu
 umask 022
@@ -44,6 +44,7 @@ mkdir -p "$STAGE/DEBIAN"
 install -D -m 0755 target/release/addr "$STAGE/usr/bin/addr"
 install -D -m 0755 target/daemon/addrd "$STAGE/usr/bin/addrd"
 install -D -m 0755 target/release/addr-gui "$STAGE/usr/bin/addr-gui"
+install -D -m 0755 scripts/uninstall-all.sh "$STAGE/usr/bin/addr-uninstall"
 install -D -m 0644 packaging/udev/70-addr.rules "$STAGE/usr/lib/udev/rules.d/70-addr.rules"
 mkdir -p "$STAGE/usr/lib/systemd/user" "$STAGE/usr/share/applications"
 sed "s|@BINDIR@|/usr/bin|g" packaging/systemd/addrd.service > "$STAGE/usr/lib/systemd/user/addrd.service"
@@ -74,4 +75,4 @@ done
 dpkg-deb --root-owner-group -Zxz --build "$STAGE" "$OUT/$NAME.deb" >/dev/null
 rm -rf "$STAGE"
 echo "Paquet : $OUT/$NAME.deb"
-echo "Installation : sudo apt install $OUT/$NAME.deb"
+echo "Installation : sudo dpkg -i $OUT/$NAME.deb"
