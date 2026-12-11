@@ -68,7 +68,17 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
             });
         }
         Update::Notice(notice) => {
+            let mut warnings = String::new();
             let (kind, detail) = match notice {
+                Notice::ImportedForeign {
+                    source,
+                    names,
+                    warnings: list,
+                } => {
+                    warnings = list.join("\n");
+                    let detail = format!("{source} → {}", names.join(", "));
+                    (ui::NoticeKind::ImportedForeign, detail)
+                }
                 Notice::Imported {
                     name,
                     renamed: false,
@@ -81,6 +91,7 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
                 Notice::Captured(class) => (ui::NoticeKind::Captured, class),
             };
             status.set_notice_detail(detail.into());
+            status.set_notice_warnings(warnings.into());
             status.set_notice(kind);
         }
         Update::Created(id) => pages::on_created(window, pages, id),

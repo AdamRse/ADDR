@@ -2,7 +2,7 @@
 //! `addr_core::Store` (validation, écriture atomique). Le client prévient ensuite le démon
 //! (`Reload`) : la GUI modifie les fichiers exactement comme la CLI.
 
-use addr_core::store::{ImportOptions, Imported};
+use addr_core::store::{ImportOptions, ImportReport};
 use addr_core::{Binding, Button, Lighting, LoadoutId, Store, StoreError, WindowRule, Zone};
 
 /// Une modification de Loadout.
@@ -189,9 +189,9 @@ pub fn apply(store: &Store, edit: Edit) -> Result<Done, EditError> {
     })
 }
 
-/// Importe un fichier ; un nom déjà pris est suffixé (« Nom (2) », D22).
-pub fn import(store: &Store, path: &std::path::Path) -> Result<Imported, EditError> {
-    Ok(store.import_file(path, &ImportOptions::default())?)
+/// Importe un fichier ADDR, ckb-next ou iCue ; un nom déjà pris est suffixé (« Nom (2) », D22).
+pub fn import(store: &Store, path: &std::path::Path) -> Result<ImportReport, EditError> {
+    Ok(store.import_any_file(path, &ImportOptions::default())?)
 }
 
 /// Écrit l'export d'un Loadout dans `path` (fichier TOML autonome).
@@ -434,7 +434,10 @@ pub(crate) mod tests {
         let (t, s) = store();
         let file = t.0.join("export.toml");
         export(&s, "default", &file).unwrap();
-        let imported = import(&s, &file).unwrap();
+        let report = import(&s, &file).unwrap();
+        let [imported] = report.imported.as_slice() else {
+            panic!("{report:?}")
+        };
         assert!(imported.renamed);
         assert_ne!(imported.id.as_str(), "default");
         assert!(import(&s, &t.0.join("absent.toml")).is_err());

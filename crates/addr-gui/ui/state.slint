@@ -30,6 +30,8 @@ export enum NoticeKind {
     imported,
     // Loadout importé sous un autre nom pour éviter un doublon (détail : nom final).
     imported-renamed,
+    // Export ckb-next ou iCue importé (détail : « logiciel → noms » ; remarques à part).
+    imported-foreign,
     // Loadout exporté (détail : chemin).
     exported,
     // Règle de fenêtre ajoutée par la capture (détail : classe).
@@ -58,6 +60,8 @@ export global Status {
     // Dernière information à afficher et son détail.
     in-out property <NoticeKind> notice;
     in property <string> notice-detail;
+    // Remarques d'un import ckb-next ou iCue (une par ligne), vide sinon.
+    in property <string> notice-warnings;
 
     callback start-daemon();
     callback select-loadout(id: string);

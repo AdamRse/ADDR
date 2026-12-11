@@ -47,6 +47,22 @@ pub enum PortalError {
     NotLocal(String),
 }
 
+/// Filtres du dialogue : à l'ouverture, aussi les exports ckb-next et iCue.
+fn filters(open: bool) -> Vec<(String, Vec<(u32, String)>)> {
+    let glob = |pattern: &str| (0u32, pattern.to_owned());
+    let mut filters = vec![("Loadout ADDR (*.toml)".to_owned(), vec![glob("*.toml")])];
+    if open {
+        filters.insert(
+            0,
+            (
+                "Loadout ADDR, ckb-next, iCue (*.toml, *.ckb, *.cueprofile)".to_owned(),
+                vec![glob("*.toml"), glob("*.ckb"), glob("*.cueprofile")],
+            ),
+        );
+    }
+    filters
+}
+
 /// Ouvre le dialogue et attend le choix. `Ok(None)` si l'utilisateur annule.
 pub async fn choose(
     conn: &zbus::Connection,
@@ -66,10 +82,7 @@ pub async fn choose(
     let request = zbus::Proxy::new(conn, DESTINATION, request_path.as_str(), REQUEST).await?;
     let mut responses = request.receive_signal("Response").await?;
 
-    let filters = vec![(
-        "Loadout ADDR (*.toml)".to_owned(),
-        vec![(0u32, "*.toml".to_owned())],
-    )];
+    let filters = filters(matches!(dialog, Dialog::Open { .. }));
     let mut options: HashMap<&str, Variant<'_>> = HashMap::new();
     options.insert("handle_token", Variant::from(token.as_str()));
     options.insert("modal", Variant::from(true));

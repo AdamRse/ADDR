@@ -85,6 +85,12 @@ msgstr "Loadout “{}” imported."
 msgid "Loadout importé sous le nom « {} » (ce nom était déjà pris)."
 msgstr "Loadout imported as “{}” (the name was already taken)."
 
+msgid "Import terminé : {}."
+msgstr "Import complete: {}."
+
+msgid "Ignoré ou à vérifier :"
+msgstr "Skipped or to check:"
+
 msgid "Loadout exporté dans {}"
 msgstr "Loadout exported to {}"
 
