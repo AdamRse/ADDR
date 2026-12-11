@@ -22,6 +22,8 @@ clap = { version = "4.6", features = ["derive"] }
 directories = "6.0"
 env_logger = { version = "0.11", default-features = false }
 evdev = { version = "0.13", default-features = false }
+# Import des exports ckb-next (zip deflate) et iCue (XML), crates en Rust pur.
+flate2 = "1.1"
 # Surveillance des fichiers de la GUI (D58) : flux tokio sur le descripteur inotify.
 inotify = { version = "0.11", default-features = false, features = ["stream"] }
 hidapi = { version = "2.6", default-features = false, features = ["linux-native"] }
@@ -34,6 +36,7 @@ slint-build = "1.19"
 thiserror = "2.0"
 tokio = { version = "1", default-features = false, features = ["rt"] }
 toml = "1.2"
+roxmltree = "0.21"
 udev = { version = "0.9", default-features = false }
 xkbcommon = { version = "0.9", default-features = false }
 zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] }

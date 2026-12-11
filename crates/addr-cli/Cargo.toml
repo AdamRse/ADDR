@@ -13,7 +13,7 @@ name = "addr"
 path = "src/main.rs"
 
 [dependencies]
-addr-core.workspace = true
+addr-core = { workspace = true, features = ["foreign"] }
 addr-device.workspace = true
 addr-input.workspace = true
 addr-ipc.workspace = true

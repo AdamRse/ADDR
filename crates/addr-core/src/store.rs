@@ -61,6 +61,10 @@ pub enum StoreError {
     /// Aucun nom ou identifiant libre trouvé.
     #[error("impossible de trouver un nom libre pour « {0} »")]
     NoFreeName(String),
+    /// Export ckb-next ou iCue illisible.
+    #[cfg(feature = "foreign")]
+    #[error(transparent)]
+    Foreign(#[from] crate::foreign::ForeignError),
 }
 
 type Result<T> = std::result::Result<T, StoreError>;
@@ -95,6 +99,21 @@ pub struct Imported {
     /// `true` si un Loadout existant a été écrasé (`replace`).
     pub replaced: bool,
 }
+
+/// Résultat d'un import pouvant créer plusieurs Loadouts (exports ckb-next et iCue).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ImportReport {
+    /// Loadouts créés ou remplacés, dans l'ordre du fichier.
+    pub imported: Vec<Imported>,
+    /// Éléments ignorés ou à vérifier (vide pour un fichier ADDR).
+    pub warnings: Vec<String>,
+    /// Logiciel d'origine (« ckb-next », « iCue ») ; `None` pour un fichier ADDR.
+    pub source: Option<&'static str>,
+}
+
+/// Taille maximale d'un export étranger (un profil iCue contient beaucoup d'éclairage).
+#[cfg(feature = "foreign")]
+pub const MAX_FOREIGN_SIZE: u64 = 16 * 1024 * 1024;
 
 /// Accès aux fichiers de configuration d'ADDR.
 #[derive(Debug, Clone)]
@@ -273,6 +292,52 @@ impl Store {
         })
     }
 
+    /// Importe un fichier ADDR (`.toml`) ou un export ckb-next (`.ckb`) / iCue (`.cueprofile`),
+    /// reconnu d'après son contenu. Un export ckb-next peut créer plusieurs Loadouts ;
+    /// `opts.name` ne s'applique alors qu'à un import d'un seul Loadout.
+    #[cfg(feature = "foreign")]
+    pub fn import_any_file(&self, path: &Path, opts: &ImportOptions) -> Result<ImportReport> {
+        let io_err = |error| StoreError::Io {
+            path: path.to_owned(),
+            error,
+        };
+        let mut data = Vec::new();
+        fs::File::open(path)
+            .map_err(io_err)?
+            .take(MAX_FOREIGN_SIZE + 1)
+            .read_to_end(&mut data)
+            .map_err(io_err)?;
+        let Some(source) = crate::foreign::detect(&data) else {
+            let imported = self.import_file(path, opts)?;
+            return Ok(ImportReport {
+                imported: vec![imported],
+                ..ImportReport::default()
+            });
+        };
+        if data.len() as u64 > MAX_FOREIGN_SIZE {
+            return Err(StoreError::Format {
+                origin: path.display().to_string(),
+                error: FormatError::TooLarge,
+            });
+        }
+        let conversion = crate::foreign::convert(source, &data)?;
+        let single = conversion.loadouts.len() == 1;
+        let mut report = ImportReport {
+            warnings: conversion.warnings,
+            source: Some(source.name()),
+            ..ImportReport::default()
+        };
+        for mut loadout in conversion.loadouts {
+            if let Some(name) = opts.name.as_ref().filter(|_| single) {
+                loadout.name = name.clone();
+            }
+            report
+                .imported
+                .push(self.import_loadout(loadout, opts.replace)?);
+        }
+        Ok(report)
+    }
+
     /// Importe un Loadout. Fichier invalide : refusé sans rien écrire.
     /// Conflit de nom : « Nom (2) » (ou écrasement si `opts.replace`).
     pub fn import_str(&self, text: &str, opts: &ImportOptions) -> Result<Imported> {
@@ -282,12 +347,17 @@ impl Store {
         })?;
         if let Some(name) = &opts.name {
             loadout.name = name.clone();
-            loadout.validate().map_err(ValidationErrors)?;
         }
+        self.import_loadout(loadout, opts.replace)
+    }
+
+    /// Enregistre un Loadout importé (validé), en gérant les conflits de nom.
+    fn import_loadout(&self, mut loadout: Loadout, replace: bool) -> Result<Imported> {
+        loadout.validate().map_err(ValidationErrors)?;
         let wanted = loadout.name.clone();
 
         if let Some(existing) = self.find_by_name(&wanted)? {
-            if opts.replace {
+            if replace {
                 self.write(&existing, &loadout)?;
                 return Ok(Imported {
                     id: existing,
@@ -506,6 +576,43 @@ mod tests {
 
     fn id(s: &str) -> LoadoutId {
         s.parse().unwrap()
+    }
+
+    #[cfg(feature = "foreign")]
+    #[test]
+    fn imports_ckb_export_as_several_loadouts() {
+        let (tmp, s) = store();
+        let ini = "[x]\n1\\Name=Dota 2\n1\\Binding\\Keys\\thumb1=f4\n\
+                   2\\Name=Défaut\n2\\Binding\\Keys\\thumb2=$program:x++0\n\
+                   3\\Name=défaut\n3\\Binding\\Keys\\thumb3=g\nName=P\n";
+        let file = tmp.0.join("export.ckb");
+        let zip = crate::foreign::zip::build(&[("ckbprofile0.ini", ini.as_bytes())], true);
+        fs::write(&file, zip).unwrap();
+        let report = s.import_any_file(&file, &ImportOptions::default()).unwrap();
+        assert_eq!(report.source, Some("ckb-next"));
+        let names: Vec<&str> = report.imported.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, ["Dota 2", "défaut (2)"]);
+        assert!(report.imported[1].renamed);
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.contains("Défaut : side_2 ignoré"))
+        );
+        let dota = s.load(&report.imported[0].id).unwrap();
+        assert!(dota.bindings.contains_key(&Button::Side1));
+
+        // Fichier ADDR : même chemin que `import_file`.
+        let toml = tmp.0.join("x.toml");
+        fs::write(&toml, s.export(&id("default")).unwrap()).unwrap();
+        let report = s.import_any_file(&toml, &ImportOptions::default()).unwrap();
+        assert_eq!((report.source, report.imported.len()), (None, 1));
+
+        fs::write(&file, b"PK\x03\x04 broken").unwrap();
+        let err = s
+            .import_any_file(&file, &ImportOptions::default())
+            .unwrap_err();
+        assert!(matches!(err, StoreError::Foreign(_)), "{err}");
     }
 
     #[test]

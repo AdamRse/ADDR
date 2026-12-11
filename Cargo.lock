@@ -37,6 +37,8 @@ name = "addr-core"
 version = "0.1.0"
 dependencies = [
  "directories",
+ "flate2",
+ "roxmltree",
  "serde",
  "thiserror 2.0.21",
  "toml",
