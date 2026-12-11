@@ -4,10 +4,24 @@
 # systemd utilisateur, l'active et le (re)démarre.
 # À relancer après chaque modification du code. La règle udev reste à installer une fois
 # avec : sudo scripts/install.sh
+# Le paquet .deb installé, cette installation le masquerait pour vous (~/.local/bin passe
+# avant /usr/bin, votre service avant celui du paquet) : refusé sauf avec --force.
 set -eu
 
 if [ "$(id -u)" -eq 0 ]; then
     echo "Ce script s'installe pour votre utilisateur : lancez-le SANS sudo." >&2
+    exit 1
+fi
+
+FORCE=0
+case "${1:-}" in
+    --force) FORCE=1 ;;
+    "") ;;
+    *) echo "Usage : $0 [--force]" >&2; exit 2 ;;
+esac
+if [ "$FORCE" -eq 0 ] && dpkg-query -W -f '${Status}' addr 2>/dev/null | grep -q 'ok installed'; then
+    echo "Le paquet addr est installé : cette installation de développement le masquerait." >&2
+    echo "Retirez-le (sudo apt remove addr) ou relancez avec --force." >&2
     exit 1
 fi
 
