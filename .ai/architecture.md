@@ -36,8 +36,8 @@ crates/
   addr-daemon/        # bin `addrd` : hotplug, D-Bus, moteur de remap, détection de fenêtre
   addr-cli/           # bin `addr`
   addr-gui/           # bin `addr-gui` (Slint) : ui/ (.slint), lang/ (.po), src/ (thème, i18n, client)
-packaging/              # udev/, systemd/ (unit utilisateur, `@BINDIR@`), kwin/ (script intégré à addrd), desktop/ (.desktop + icône), futur .deb
-scripts/                # install.sh (sudo : udev), install-user.sh / uninstall-user.sh (binaires + service)
+packaging/              # udev/, systemd/ (unit utilisateur, `@BINDIR@`), kwin/ (script intégré à addrd), desktop/ (.desktop + icône + metainfo AppStream), deb/ (control `@…@`, postinst/prerm/postrm, copyright)
+scripts/                # build-deb.sh / test-deb.sh (paquet, D64–D67) ; développement : install.sh (sudo : udev), install-user.sh / uninstall-user.sh (binaires + service)
 ```
 Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` ← `daemon`, `cli`, `gui`. `core` ne dépend de rien de spécifique au système. La GUI et la CLI parlent au démon par D-Bus quand il tourne, sinon elles utilisent directement `core` et `device`.
 
@@ -76,6 +76,16 @@ Versions, licence et lints communs dans `[workspace.package]` / `[workspace.lint
 
 ## Profil release
 `lto = "fat"`, `codegen-units = 1`, `opt-level = "s"` (D37), `strip = true`, `panic = "abort"`. Profil `daemon` (hérite de release, `opt-level = "z"`) pour `addrd` : `cargo build --profile daemon -p addr-daemon` → `target/daemon/addrd` (D63).
+
+## Installation
+| Fichier | Paquet `.deb` | Développement |
+|---|---|---|
+| Binaires | `/usr/bin` | `~/.local/bin` |
+| Règle udev | `/usr/lib/udev/rules.d/70-addr.rules` | `/etc/udev/rules.d/70-addr.rules` (sudo) |
+| Service `addrd` | `/usr/lib/systemd/user/` (activé globalement, D65) | `~/.config/systemd/user/` |
+| `.desktop`, icône | `/usr/share/applications`, `/usr/share/icons/hicolor` | `~/.local/share/…` |
+| Fiche AppStream | `/usr/share/metainfo` | — |
+Les deux sont exclusives (D66). Nouveau fichier installé : l'ajouter à `build-deb.sh`, à la liste de `test-deb.sh` et à `install-user.sh`/`uninstall-user.sh`.
 
 ## Fichiers utilisateur (XDG)
 - `~/.config/addr/config.toml` : réglages globaux (`active_loadout`, `keyboard_layout` manuel, `polling_rate`, `language` et table `[theme]` de la GUI).
