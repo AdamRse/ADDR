@@ -82,6 +82,7 @@ addr loadout rename counter-strike-2 "CS2" # renomme (l'identifiant ne change pa
 addr loadout use counter-strike-2          # choisit le Loadout actif
 addr loadout export counter-strike-2 cs2.toml   # exporte (sans fichier : affiche)
 addr loadout import cs2.toml [--name N] [--replace]  # importe (renomme « Nom (2) » en cas de conflit)
+addr loadout import profil.ckb                       # aussi les exports ckb-next (.ckb) et iCue (.cueprofile)
 addr loadout rm counter-strike-2           # supprime
 ```
 Si le démon tourne, `addr loadout use` lui transmet le choix et il l'applique aussitôt ; les autres modifications lui sont signalées.
@@ -139,7 +140,7 @@ addr polling unset               # ne plus imposer de fréquence
 
 ### Interface graphique
 Lancez **ADDR** depuis le menu des applications (ou `addr-gui`). Elle n'existe que le temps de la fenêtre : la fermer quitte le programme, le démon fait le reste. La barre du haut montre en direct la souris, le démon, la fenêtre active, et permet de changer de Loadout actif. Si le démon est arrêté, un bandeau propose de le démarrer.
-- **Loadouts** : créer, dupliquer, renommer, supprimer, rendre actif ; règles de fenêtre (texte exact ou « contient », casse) avec **Capturer la prochaine fenêtre** (cliquez ensuite sur le jeu) ; **Importer…** / **Exporter…** par la fenêtre de fichiers de Plasma.
+- **Loadouts** : créer, dupliquer, renommer, supprimer, rendre actif ; règles de fenêtre (texte exact ou « contient », casse) avec **Capturer la prochaine fenêtre** (cliquez ensuite sur le jeu) ; **Importer…** / **Exporter…** par la fenêtre de fichiers de Plasma. L'import accepte aussi les exports **ckb-next** (`.ckb`, un mode = un Loadout) et **iCue** (`.cueprofile`) : seuls les boutons et les règles de fenêtre sont repris, la liste de ce qui est ignoré ou à vérifier s'affiche après l'import.
 - **Boutons** : schéma de la souris (dessus + 12 boutons latéraux). Cliquez un bouton pour l'éditer : label, type d'action, touche (cliquez le champ puis appuyez sur la touche, ou choisissez-la au **clavier visuel**, dessiné selon votre layout), séquences (pas, délais, mode, « texte à taper »). Rien n'est écrit avant **Enregistrer**. Touches mortes (`^`) et pavé numérique : passez par le clavier visuel.
 - **RGB** : aperçu de la souris et une ligne par zone (couleur fixe, éteinte, ou couleur du palier pour l'indicateur DPI), code `#rrggbb` et palette. **Éclairage de la souris** / **Couleurs fixes** basculent entre les deux modes. Chaque changement est enregistré aussitôt : la souris change de couleur en direct si le Loadout est actif.
 - Toute modification faite ailleurs (CLI, éditeur de texte) apparaît aussitôt.

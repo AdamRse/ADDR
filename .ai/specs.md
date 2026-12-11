@@ -79,6 +79,7 @@
   Autres `type` : `default`, `disabled`, `mouse_button` (`button` = left right middle back forward wheel_up wheel_down wheel_left wheel_right), `dpi_up`, `dpi_down`, `dpi_cycle`, `loadout_next`, `loadout_prev` (ordre des identifiants), `loadout_set` (`id`).
 - Limites : 256 pas, délai ≤ 60 s, `times` 1–1000, DPI 100–18000 par 50, 5 paliers, lift 1–5, 64 classes de fenêtre.
 - Export/import : fichier `.toml` autonome (schema_version, sans chemin absolu). L'import valide le fichier et refuse proprement s'il est invalide. Il gère les conflits de nom.
+- Import étranger (`addr_core::foreign`, reconnu au contenu) : ckb-next `.ckb` (zip, un mode = un Loadout ; touches `thumbN` → `side_N`) et iCue `.cueprofile` (XML cereal, actions de la « SCIMITAR RGB ELITE », sinon d'une autre Scimitar ; `MouseGN` → `side_N`). Repris : touches (positions physiques), macros ckb-next (raccourci ou séquence), boutons de souris, DPI +/−/cycle/sniper, mode suivant/précédent. Ignoré et signalé : DPI, éclairage, programmes, autres actions.
 
 ## Extensibilité
 De nouvelles options et pages arriveront. Toute nouvelle fonction ajoute : une variante d'enum ou un champ `Option`/`#[serde(default)]` (les vieux fichiers restent lisibles), et une page/section UI enregistrée dans le registre de pages.
