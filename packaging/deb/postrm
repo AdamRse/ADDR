@@ -1,0 +1,24 @@
+#!/bin/sh
+# Après la suppression du paquet addr. Les Loadouts des utilisateurs
+# (~/.config/addr) ne sont jamais touchés, même avec purge.
+set -e
+
+session_users() {
+    loginctl list-users --no-legend 2>/dev/null | awk '{print $2}' || true
+}
+
+case "$1" in
+remove | purge)
+    # Règle udev retirée : droits rendus au système.
+    if command -v udevadm >/dev/null 2>&1; then
+        udevadm control --reload-rules 2>/dev/null || true
+        udevadm trigger --action=change --subsystem-match=hidraw \
+            --subsystem-match=input --subsystem-match=misc 2>/dev/null || true
+    fi
+    for user in $(session_users); do
+        systemctl --user -M "$user@" daemon-reload >/dev/null 2>&1 || true
+    done
+    ;;
+esac
+
+exit 0

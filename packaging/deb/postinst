@@ -1,0 +1,48 @@
+#!/bin/sh
+# Après installation ou mise à jour du paquet addr.
+# Aucune erreur ici ne doit faire échouer l'installation (|| true) : sans systemd
+# lancé (conteneur, chroot), seules les étapes possibles sont faites.
+set -e
+
+UNIT=addrd.service
+
+# Utilisateurs connectés (gestionnaire systemd utilisateur en cours).
+session_users() {
+    loginctl list-users --no-legend 2>/dev/null | awk '{print $2}' || true
+}
+
+case "$1" in
+configure)
+    # Règle udev : droits sur la souris (et /dev/uinput) pour la session active.
+    if command -v udevadm >/dev/null 2>&1; then
+        udevadm control --reload-rules 2>/dev/null || true
+        udevadm trigger --action=change --subsystem-match=hidraw \
+            --subsystem-match=input --subsystem-match=misc 2>/dev/null || true
+    fi
+
+    # Première installation : démon activé pour tous les utilisateurs (lien dans
+    # /etc/systemd/user). Une mise à jour garde le choix de l'administrateur.
+    if [ -z "${2:-}" ]; then
+        systemctl --global enable "$UNIT" >/dev/null 2>&1 || true
+    fi
+
+    # Utilisateurs connectés : nouvelle unité prise en compte, démon (re)lancé
+    # sans attendre la prochaine connexion (nouveau binaire après une mise à jour).
+    for user in $(session_users); do
+        systemctl --user -M "$user@" daemon-reload >/dev/null 2>&1 || continue
+        if systemctl --user -M "$user@" is-enabled --quiet "$UNIT" 2>/dev/null; then
+            systemctl --user -M "$user@" restart --no-block "$UNIT" >/dev/null 2>&1 || true
+        else
+            systemctl --user -M "$user@" try-restart --no-block "$UNIT" >/dev/null 2>&1 || true
+        fi
+    done
+
+    # ckb-next pilote la même souris : les deux ne peuvent pas cohabiter.
+    if systemctl is-active --quiet ckb-next-daemon 2>/dev/null; then
+        echo "ADDR : ckb-next est actif et prend le contrôle de la même souris." >&2
+        echo "       Arrêtez-le : sudo systemctl disable --now ckb-next-daemon" >&2
+    fi
+    ;;
+esac
+
+exit 0
