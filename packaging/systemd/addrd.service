@@ -1,5 +1,5 @@
 # ADDR — service utilisateur du démon addrd (bus de session, aucune donnée root).
-# @BINDIR@ est remplacé à l'installation (scripts/install-user.sh : ~/.local/bin).
+# @BINDIR@ est remplacé à l'installation : ~/.local/bin (scripts/install-user.sh), /usr/bin (paquet .deb).
 [Unit]
 Description=ADDR — démon de la souris Corsair Scimitar RGB Elite
 Documentation=https://github.com/AdamRse/ADDR

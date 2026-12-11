@@ -49,5 +49,6 @@ Fait : page Loadouts (CRUD, actif, règles + capture de la prochaine fenêtre, i
 Protocole des zones/effets, modèle, CLI, page RGB.
 Fait : protocole vérifié par relecture (`07 05 02` fige l'effet du profil, `07 22` affiche les couleurs, `07 04 01` rend l'éclairage), aucun effet animé pilotable (D62). Section `[rgb]` du Loadout (5 zones, couleur fixe ou éteinte), appliquée en valeurs actives par `addrd`, éclairage de la souris rendu sans section et à l'arrêt. CLI `addr rgb`, page RGB (aperçu, zones, palette, bascule). Démon compilé en profil `daemon` (D63) : RSS 4,9–5,0 Mo, 1 thread, 0 % CPU au repos. GUI : RSS 23 Mo, 0 % CPU au repos. Zones et indicateur DPI à confirmer visuellement par l'humain (README, étape 10).
 
-## [ ] 11 — Packaging
+## [x] 11 — Packaging (`stage/11-packaging`)
 `install.sh`/`uninstall.sh` finaux, paquet `.deb`, README complet, vérification d'installation propre.
+Fait : `scripts/build-deb.sh` (dpkg-deb, dépendances par dpkg-shlibdeps, D64) → `target/deb/addr_<version>_<arch>.deb` : binaires `/usr/bin`, règle udev `/usr/lib/udev`, service utilisateur activé pour tous et (re)lancé pour les sessions ouvertes (D65), `.desktop`, icône, fiche AppStream. `scripts/test-deb.sh` : installation par apt, essais, purge sans reste dans un conteneur Docker vierge (OK sur Ubuntu 26.10, refus attendu sur Debian 13). Scripts de développement conscients du paquet (D66). README réorganisé (paquet d'abord). Installation réelle (postinst/prerm sur la session) à confirmer par l'humain (README, étape 11).

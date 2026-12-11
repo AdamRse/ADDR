@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fiche AppStream : nom, description et captures dans les logithèques (Discover). -->
+<component type="desktop-application">
+  <id>io.github.adamrse.Addr</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>ADDR</name>
+  <summary>Configure the Corsair Scimitar RGB Elite mouse</summary>
+  <summary xml:lang="fr">Configurer la souris Corsair Scimitar RGB Elite</summary>
+  <description>
+    <p>
+      ADDR remaps the buttons, sets DPI and RGB lighting of the Corsair Scimitar RGB Elite
+      through Loadouts, one per game, applied automatically when the game window gets the focus.
+    </p>
+    <p xml:lang="fr">
+      ADDR remappe les boutons, règle les DPI et l’éclairage de la Corsair Scimitar RGB Elite
+      avec des Loadouts, un par jeu, appliqués automatiquement quand la fenêtre du jeu prend le focus.
+    </p>
+  </description>
+  <developer id="io.github.adamrse">
+    <name>AdamRse</name>
+  </developer>
+  <launchable type="desktop-id">io.github.adamrse.Addr.desktop</launchable>
+  <url type="homepage">https://github.com/AdamRse/ADDR</url>
+  <url type="bugtracker">https://github.com/AdamRse/ADDR/issues</url>
+  <categories>
+    <category>Settings</category>
+    <category>HardwareSettings</category>
+  </categories>
+  <provides>
+    <binary>addr</binary>
+    <binary>addrd</binary>
+    <binary>addr-gui</binary>
+    <modalias>usb:v1B1Cp1B8B*</modalias>
+  </provides>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-11"/>
+  </releases>
+</component>

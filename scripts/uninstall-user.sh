@@ -1,6 +1,6 @@
 #!/bin/sh
 # Retire ce qu'installe scripts/install-user.sh (sans sudo). Vos Loadouts
-# (~/.config/addr) sont conservés.
+# (~/.config/addr) sont conservés. Si le paquet .deb est installé, son démon reprend la main.
 set -eu
 
 if [ "$(id -u)" -eq 0 ]; then
@@ -17,4 +17,7 @@ systemctl --user disable --now addrd.service 2>/dev/null || true
 rm -f "$UNIT" "$BIN_DIR/addrd" "$BIN_DIR/addr" "$BIN_DIR/addr-gui"
 rm -f "$DATA_DIR/applications/$APP_ID.desktop" "$DATA_DIR/icons/hicolor/scalable/apps/$APP_ID.svg"
 systemctl --user daemon-reload
+if dpkg-query -W -f '${Status}' addr 2>/dev/null | grep -q 'ok installed'; then
+    systemctl --user start addrd.service && echo "Démon du paquet (/usr/bin/addrd) lancé."
+fi
 echo "ADDR retiré pour l'utilisateur (Loadouts conservés dans ~/.config/addr)."

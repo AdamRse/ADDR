@@ -1,5 +1,6 @@
 #!/bin/sh
-# Retire les fichiers système installés par install.sh. À lancer avec sudo.
+# Retire la règle udev installée par install.sh. À lancer avec sudo.
+# Paquet .deb : sudo apt remove addr (ce script ne le concerne pas).
 set -eu
 
 if [ "$(id -u)" -ne 0 ]; then

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Avant la suppression du paquet addr (pas lors d'une mise à jour).
+set -e
+
+UNIT=addrd.service
+
+session_users() {
+    loginctl list-users --no-legend 2>/dev/null | awk '{print $2}' || true
+}
+
+case "$1" in
+remove)
+    # Arrêt du démon des utilisateurs connectés : il rend à la souris ses réglages
+    # d'origine (mode matériel, DPI, éclairage) avant de quitter.
+    for user in $(session_users); do
+        systemctl --user -M "$user@" stop "$UNIT" >/dev/null 2>&1 || true
+    done
+    systemctl --global disable "$UNIT" >/dev/null 2>&1 || true
+    ;;
+esac
+
+exit 0

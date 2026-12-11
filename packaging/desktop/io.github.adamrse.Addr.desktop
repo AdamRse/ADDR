@@ -1,5 +1,5 @@
 [Desktop Entry]
-# @BINDIR@ est remplacé à l'installation (scripts/install-user.sh : ~/.local/bin).
+# @BINDIR@ est remplacé à l'installation : ~/.local/bin (scripts/install-user.sh), /usr/bin (paquet .deb).
 Type=Application
 Name=ADDR
 GenericName=Mouse configurator

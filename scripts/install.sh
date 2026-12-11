@@ -1,11 +1,17 @@
 #!/bin/sh
-# Installe les fichiers système d'ADDR. À lancer avec sudo depuis la racine du dépôt.
-# Règle udev uniquement. Binaires et service utilisateur : scripts/install-user.sh (sans sudo).
+# Installation depuis les sources, partie système : règle udev. À lancer avec sudo.
+# Binaires et service utilisateur : scripts/install-user.sh (sans sudo).
+# Inutile si le paquet .deb est installé (il fournit déjà la règle).
 set -eu
 
 if [ "$(id -u)" -ne 0 ]; then
     echo "Ce script doit être lancé avec sudo : sudo $0" >&2
     exit 1
+fi
+
+if dpkg-query -W -f '${Status}' addr 2>/dev/null | grep -q 'ok installed'; then
+    echo "Le paquet addr est installé : il fournit déjà la règle udev, rien à faire."
+    exit 0
 fi
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)

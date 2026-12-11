@@ -2,54 +2,67 @@
 
 Configurateur Linux léger pour la souris **Corsair Scimitar RGB Elite** : remappage des boutons, DPI, RGB, Loadouts (un par jeu) appliqués automatiquement selon la fenêtre active. Aucun module noyau, aucune ressource consommée au repos.
 
-> 🚧 En développement. Les sections ci-dessous sont complétées à chaque étape.
+Matériel pris en charge : Corsair Scimitar RGB Elite (USB `1b1c:1b8b`). Bureau : tout Linux récent pour les boutons, DPI et RGB ; KDE Plasma (Wayland ou X11) pour le changement de Loadout selon la fenêtre active.
+
+## Installation (paquet Debian/Ubuntu, recommandé)
+Le paquet installe tout : les commandes `addr`, `addrd` et `addr-gui`, la règle udev (accès à la souris sans sudo), le service du démon (activé pour tous les utilisateurs) et l'entrée **ADDR** du menu des applications.
+
+1. Construire le paquet (prérequis de compilation ci-dessous, sans sudo) :
+   ```sh
+   scripts/build-deb.sh          # → target/deb/addr_0.1.0_amd64.deb
+   ```
+2. L'installer :
+   ```sh
+   sudo apt install ./target/deb/addr_0.1.0_amd64.deb
+   ```
+   Le démon démarre aussitôt pour les sessions ouvertes, puis à chaque connexion. Mise à jour : reconstruire, puis `sudo apt install --reinstall ./target/deb/addr_0.1.0_amd64.deb` (`--reinstall` tant que le numéro de version ne change pas) ; le démon redémarre avec le nouveau binaire.
+3. **ckb-next** pilote la même souris : arrêtez-le (l'installation le signale s'il tourne).
+   ```sh
+   sudo systemctl disable --now ckb-next-daemon
+   ```
+
+Le paquet est construit pour la distribution de la machine qui le compile (Ubuntu 26.10 et plus récentes) : sur une distribution plus ancienne, construisez-le sur celle-ci.
+
+Le démon dort tant que rien ne se passe (0 % CPU, < 5 Mo de mémoire) et applique le Loadout actif dès que la souris est branchée.
+```sh
+systemctl --user status addrd      # état du service
+journalctl --user -u addrd -f      # journal en direct
+systemctl --user restart addrd     # redémarrage (stop / start / reload aussi)
+systemctl --user mask --now addrd  # ne plus le lancer pour vous (annuler : unmask puis start)
+```
+
+## Installation depuis les sources (développement)
+Pour tester le code sans construire de paquet, sans sudo au quotidien. Incompatible avec le paquet installé (retirez-le d'abord : `sudo apt remove addr`).
+```sh
+sudo scripts/install.sh        # une fois : règle udev /etc/udev/rules.d/70-addr.rules
+scripts/install-user.sh        # à chaque mise à jour du code, SANS sudo
+```
+`install-user.sh` compile, copie `addr`, `addrd` et `addr-gui` dans `~/.local/bin`, ajoute **ADDR** au menu, installe le service `~/.config/systemd/user/addrd.service`, l'active et le (re)lance. Vérification des droits : `ls -l /dev/hidraw*` affiche un `+` (ACL) sur les nœuds de la souris.
 
 ## Prérequis (compilation)
-1. **Rust stable** via rustup (installation utilisateur, sans sudo) :
+1. **Rust stable** ≥ 1.95 via rustup (installation utilisateur, sans sudo) :
    ```sh
    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal -c rustfmt -c clippy
    source "$HOME/.cargo/env"
    ```
 2. **Paquets système** (Debian/Ubuntu/Kubuntu) :
    ```sh
-   sudo apt install build-essential pkg-config libudev-dev libxkbcommon-dev libfontconfig-dev
+   sudo apt install build-essential pkg-config libudev-dev libxkbcommon-dev libfontconfig-dev dpkg-dev
    ```
    - `libudev-dev` : détection de la souris (hidapi, hotplug).
-   - `libxkbcommon-dev` : layouts clavier (étape 3) et GUI. Les données `xkb-data` et `libx11-data` (tables de composition des touches mortes), installées d'office sur un bureau, servent aussi aux tests.
+   - `libxkbcommon-dev` : layouts clavier et GUI. Les données `xkb-data` et `libx11-data` (tables de composition des touches mortes), installées d'office sur un bureau, servent aussi aux tests.
    - `libfontconfig-dev` : polices de la GUI (Slint).
-   - Rust ≥ 1.95 (exigé par Slint) : `rustup update` si besoin.
+   - `dpkg-dev` : construction du paquet (`dpkg-shlibdeps`).
 
 ## Compilation et vérifications
 ```sh
 cargo build --release            # binaires dans target/release/ : addr, addrd, addr-gui
-cargo build --profile daemon -p addr-daemon   # addrd optimisé en taille (target/daemon/), celui qu'installe install-user.sh
+cargo build --profile daemon -p addr-daemon   # addrd optimisé en taille (target/daemon/), celui qui est installé
 cargo test --workspace           # tests unitaires
 cargo test --workspace -- --ignored   # tests matériels (souris branchée)
 cargo clippy --workspace --all-targets -- -D warnings
-```
-
-## Installation
-Une règle udev donne à votre session l'accès à la souris, sans sudo au quotidien. Installation, une seule fois :
-```sh
-sudo scripts/install.sh
-```
-Elle installe `/etc/udev/rules.d/70-addr.rules`. Pour vérifier : `ls -l /dev/hidraw*` doit afficher un `+` sur les nœuds de la souris.
-
-Puis le démon `addrd`, la commande `addr` et l'interface graphique `addr-gui`, **sans sudo**, pour votre utilisateur (à relancer après chaque mise à jour du code) :
-```sh
-scripts/install-user.sh
-```
-Il compile, copie `addr`, `addrd` et `addr-gui` dans `~/.local/bin`, ajoute **ADDR** au menu des applications, installe le service `~/.config/systemd/user/addrd.service`, l'active (il démarre à chaque connexion) et le lance. Le démon dort tant que rien ne se passe (0 % CPU, < 5 Mo de mémoire) et applique le Loadout actif dès que la souris est branchée.
-```sh
-systemctl --user status addrd      # état du service
-journalctl --user -u addrd -f      # journal en direct
-systemctl --user restart addrd     # redémarrage (stop / start / reload aussi)
-```
-
-**ckb-next** : il prend le contrôle de la même souris. Arrêtez-le avant d'utiliser ADDR :
-```sh
-sudo systemctl stop ckb-next-daemon      # relance : sudo systemctl start ckb-next-daemon
-sudo systemctl disable ckb-next-daemon   # facultatif : ne plus le lancer au démarrage
+scripts/build-deb.sh [--no-build]     # paquet .deb (--no-build : binaires déjà compilés)
+scripts/test-deb.sh              # installe, essaie puis purge le paquet dans un conteneur Docker vierge
 ```
 
 ## Utilisation
@@ -343,11 +356,30 @@ Souris branchée, `scripts/install-user.sh` relancé (le démon doit être la no
 9. Au repos : `top -p $(pidof addrd)` affiche 0 % CPU avec des couleurs fixes.
 10. Nettoyage : `addr loadout use default && addr loadout rm test-rgb`.
 
+### Étape 11 — Paquet
+Souris branchée, KDE Plasma. Ces tests remplacent l'installation de développement par le paquet (vos Loadouts sont conservés).
+1. Retirez l'installation de développement : `scripts/uninstall-user.sh` puis `sudo scripts/uninstall.sh`. `which addr` ne renvoie plus rien.
+2. `scripts/build-deb.sh` : se termine par « Paquet : …/target/deb/addr_0.1.0_amd64.deb ». `scripts/test-deb.sh` (Docker) : toutes les lignes `ok`, puis « Paquet vérifié ».
+3. `sudo apt install ./target/deb/addr_0.1.0_amd64.deb` : aucune erreur (avertissement ckb-next seulement s'il tourne). Sans vous reconnecter, `systemctl --user status addrd` affiche `active (running)`, `/usr/lib/systemd/user/addrd.service; enabled` et `/usr/bin/addrd`. Votre Loadout de base est appliqué à la souris.
+4. `which addr` affiche `/usr/bin/addr` ; `ls -l /dev/hidraw*` montre un `+` sur les nœuds de la souris ; `addr probe` fonctionne sans sudo.
+5. Menu des applications : **ADDR** avec son icône lance l'interface (« Démon actif », « Souris branchée »). Facultatif : Discover affiche la fiche d'ADDR (description, licence).
+6. Mise à jour : `sudo apt install --reinstall ./target/deb/addr_0.1.0_amd64.deb` ; `systemctl --user status addrd` montre un démarrage de quelques secondes (démon relancé).
+7. `systemctl --user mask --now addrd` : démon arrêté, la souris retrouve ses réglages. `systemctl --user unmask addrd && systemctl --user start addrd` : il revient.
+8. Redémarrez la session : le démon est actif sans action de votre part.
+9. `sudo apt remove addr` : la souris retrouve son éclairage et ses réglages, `which addr` ne renvoie rien, ADDR disparaît du menu, `~/.config/addr` est intact. Puis réinstallez le paquet (point 3) pour l'usage quotidien, ou revenez à l'installation de développement (`sudo scripts/install.sh` puis `scripts/install-user.sh`).
+10. Paquet installé, `scripts/install-user.sh` refuse de s'installer et explique pourquoi.
+
 ## Désinstallation
+Paquet :
 ```sh
-scripts/uninstall-user.sh      # démon, commandes, interface graphique et entrée du menu (vos Loadouts sont conservés)
+sudo apt remove addr           # arrête le démon (la souris retrouve ses réglages), retire tout
+```
+Installation depuis les sources :
+```sh
+scripts/uninstall-user.sh      # démon, commandes, interface graphique et entrée du menu
 sudo scripts/uninstall.sh      # règle udev
 ```
+Vos Loadouts et réglages (`~/.config/addr`) sont toujours conservés : supprimez ce dossier à la main pour les effacer.
 
 ## Licence
 GPL-3.0-or-later (voir `LICENSE`).
