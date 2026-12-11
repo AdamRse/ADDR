@@ -13,7 +13,7 @@ name = "addr-gui"
 path = "src/main.rs"
 
 [dependencies]
-addr-core.workspace = true
+addr-core = { workspace = true, features = ["foreign"] }
 addr-input.workspace = true
 addr-ipc.workspace = true
 anyhow.workspace = true

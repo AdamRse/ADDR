@@ -251,6 +251,8 @@ export component AppWindow inherits Window {
                     tone: Theme.success;
                     text: Status.notice == NoticeKind.imported ? @tr("Loadout « {} » importé.", Status.notice-detail)
                         : Status.notice == NoticeKind.imported-renamed ? @tr("Loadout importé sous le nom « {} » (ce nom était déjà pris).", Status.notice-detail)
+                        : Status.notice == NoticeKind.imported-foreign ? @tr("Import terminé : {}.", Status.notice-detail)
+                            + (Status.notice-warnings == "" ? "" : "\n" + @tr("Ignoré ou à vérifier :") + "\n" + Status.notice-warnings)
                         : Status.notice == NoticeKind.exported ? @tr("Loadout exporté dans {}", Status.notice-detail)
                         : @tr("Règle ajoutée pour la fenêtre « {} ».", Status.notice-detail);
                     action: @tr("Fermer");

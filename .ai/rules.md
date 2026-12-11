@@ -16,6 +16,7 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - « Défaut » existe toujours, renommable, non supprimable (D21).
 - Nouveau champ optionnel : pas de nouvelle version du format. Changement de sens : migration (D49, D62).
 - Loadout de base (choix manuel, enregistré) ≠ Loadout actif (règle de fenêtre, jamais écrit sur disque) (D51).
+- Import ckb-next / iCue : boutons et règles de fenêtre seulement, tout le reste ignoré et signalé ; règle par titre ou programme → « contient » approximé, signalé (D69).
 
 ## Layouts et touches
 - Touches stockées en position physique, affichées selon le layout (D6). Texte converti en keycodes à l'enregistrement (D44).

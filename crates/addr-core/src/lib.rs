@@ -2,6 +2,7 @@
 //!
 //! - [`Loadout`], [`Binding`], [`Action`], [`DpiSettings`], [`RgbSettings`] : le modèle (cf. `specs.md`).
 //! - [`format`] : fichier TOML versionné (`schema_version`) et migrations.
+//! - `foreign` (fonction `foreign`) : import des exports ckb-next et iCue.
 //! - [`store`] : fichiers XDG, CRUD, Loadout actif, import/export.
 //! - [`window`] : règles de fenêtre et choix du Loadout selon la fenêtre active.
 //! - [`theme`] : thème de la GUI (palettes intégrées, personnalisation tolérante).
@@ -11,6 +12,8 @@ pub mod button;
 pub mod color;
 pub mod config;
 pub mod dpi;
+#[cfg(feature = "foreign")]
+pub mod foreign;
 pub mod format;
 pub mod id;
 pub mod keyboard_layout;

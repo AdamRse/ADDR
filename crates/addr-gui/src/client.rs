@@ -98,6 +98,15 @@ pub enum Notice {
         /// Vrai si le nom a été changé (« Nom (2) »).
         renamed: bool,
     },
+    /// Export ckb-next ou iCue importé.
+    ImportedForeign {
+        /// Logiciel d'origine (« ckb-next »).
+        source: String,
+        /// Noms finaux des Loadouts créés.
+        names: Vec<String>,
+        /// Éléments ignorés ou à vérifier.
+        warnings: Vec<String>,
+    },
     /// Export écrit (chemin).
     Exported(String),
     /// Règle ajoutée par la capture (classe).
@@ -455,12 +464,22 @@ impl<F: Fn(Update)> Client<F> {
         };
         match purpose {
             Purpose::Import => match edit::import(&self.store, &path) {
-                Ok(imported) => {
-                    (self.notify)(Update::Created(imported.id.to_string()));
-                    (self.notify)(Update::Notice(Notice::Imported {
-                        name: imported.name,
-                        renamed: imported.renamed,
-                    }));
+                Ok(report) => {
+                    if let Some(first) = report.imported.first() {
+                        (self.notify)(Update::Created(first.id.to_string()));
+                    }
+                    let notice = match (report.source, report.imported.as_slice()) {
+                        (None, [one]) => Notice::Imported {
+                            name: one.name.clone(),
+                            renamed: one.renamed,
+                        },
+                        (source, all) => Notice::ImportedForeign {
+                            source: source.unwrap_or("ADDR").to_owned(),
+                            names: all.iter().map(|i| i.name.clone()).collect(),
+                            warnings: report.warnings,
+                        },
+                    };
+                    (self.notify)(Update::Notice(notice));
                     reload(bus, running).await;
                 }
                 Err(e) => self.error(ErrorKind::Import, e.to_string()),

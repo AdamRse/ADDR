@@ -52,7 +52,8 @@ pub enum Command {
         #[arg(long)]
         force: bool,
     },
-    /// Importe un fichier .toml (validé ; renommé en « Nom (2) » si le nom existe).
+    /// Importe un fichier .toml, un export ckb-next (.ckb) ou iCue (.cueprofile)
+    /// (validé ; renommé en « Nom (2) » si le nom existe).
     Import {
         /// Fichier à importer.
         file: PathBuf,
@@ -113,15 +114,28 @@ pub fn run(cmd: Command) -> anyhow::Result<()> {
             name,
             replace,
         } => {
-            let imported = store.import_file(&file, &ImportOptions { name, replace })?;
-            let what = if imported.replaced {
-                "remplacé"
-            } else {
-                "importé"
-            };
-            println!("Loadout « {} » {what} : {}", imported.name, imported.id);
-            if imported.renamed {
-                println!("(renommé : un Loadout portait déjà ce nom ; --replace pour l'écraser)");
+            let report = store.import_any_file(&file, &ImportOptions { name, replace })?;
+            if let Some(source) = report.source {
+                println!("Export {source} : {} Loadout(s)", report.imported.len());
+            }
+            for imported in &report.imported {
+                let what = if imported.replaced {
+                    "remplacé"
+                } else {
+                    "importé"
+                };
+                println!("Loadout « {} » {what} : {}", imported.name, imported.id);
+                if imported.renamed {
+                    println!(
+                        "(renommé : un Loadout portait déjà ce nom ; --replace pour l'écraser)"
+                    );
+                }
+            }
+            if !report.warnings.is_empty() {
+                println!("À vérifier :");
+                for warning in &report.warnings {
+                    println!("  - {warning}");
+                }
             }
             crate::bus::notify_reload();
             Ok(())
