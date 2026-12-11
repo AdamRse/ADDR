@@ -52,7 +52,8 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 
 ## Paquet et installation
 - `.deb` par `scripts/build-deb.sh` ; `addrd` vient du profil `daemon` (D63, D64).
-- `~/.config/addr` jamais touché, même en purge (D65).
+- `~/.config/addr` jamais touché par le paquet, même en purge ; seul `addr-uninstall` propose de l'effacer (non par défaut) (D65, D68).
+- Installation par `dpkg -i` sans question : ckb-next coupé puis rétabli à la suppression ; désinstallation complète par `addr-uninstall` (D68).
 - Paquet et installation de développement exclusifs (D66).
 - Après toute modification du paquet : `scripts/test-deb.sh` (Docker) (D67).
 - Aucune adresse personnelle publiée : `Maintainer` = noreply GitHub (D64).
