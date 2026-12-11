@@ -4,7 +4,7 @@
 - **Pas de module noyau.** Le pilote noyau générique (`hid-generic`) garde la souris fonctionnelle. ADDR communique avec elle via `/dev/hidraw*` (commandes de configuration) et `evdev`/`uinput` (remappage logiciel).
 - **Matériel d'abord** : tout ce que la souris sait stocker (DPI, RGB, remaps simples) est écrit dans sa mémoire interne.
 - **Démon dormant `addrd`** (service systemd utilisateur), seulement pour ce que la souris ne sait pas faire : changer de Loadout selon la fenêtre active, macros, actions inconnues du firmware. Il est bloqué sur des événements (udev, D-Bus, evdev) : 0 % CPU au repos. Budget : < 5 Mo de RSS, 1 thread principal.
-- Si une étape démontre qu'un besoin peut se passer du démon, on le retire de ce chemin.
+- Si on démontre qu'un besoin peut se passer du démon, on le retire de ce chemin.
 
 ## Stack
 | Rôle | Crate |
@@ -23,7 +23,7 @@
 | Logs | `log` + `env_logger` |
 | Chemins | `directories` (XDG) |
 
-Ajouter une dépendance : vérifier son poids et la justifier dans `decisions.md`.
+Ajouter une dépendance : vérifier son poids et la justifier dans `history/decisions.md`. Les renvois `D<n>` de ce fichier y pointent (`grep '^- D<n> '`).
 
 ## Structure
 ```
@@ -37,7 +37,7 @@ crates/
   addr-cli/           # bin `addr`
   addr-gui/           # bin `addr-gui` (Slint) : ui/ (.slint), lang/ (.po), src/ (thème, i18n, client)
 packaging/              # udev/, systemd/ (unit utilisateur, `@BINDIR@`), kwin/ (script intégré à addrd), desktop/ (.desktop + icône + metainfo AppStream), deb/ (control `@…@`, postinst/prerm/postrm, copyright)
-scripts/                # build-deb.sh / test-deb.sh (paquet, D64–D67) ; développement : install.sh (sudo : udev), install-user.sh / uninstall-user.sh (binaires + service)
+scripts/                # check.sh (fmt + clippy + tests) ; protocols/ (tests matériels guidés, créé au besoin) ; build-deb.sh / test-deb.sh (paquet, D64–D67) ; développement : install.sh (sudo : udev), install-user.sh / uninstall-user.sh (binaires + service)
 ```
 Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` ← `daemon`, `cli`, `gui`. `core` ne dépend de rien de spécifique au système. La GUI et la CLI parlent au démon par D-Bus quand il tourne, sinon elles utilisent directement `core` et `device`.
 
@@ -69,7 +69,7 @@ Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` �
 - Enums `#[non_exhaustive]` pour `Action` et les commandes, `#[serde(tag = "type")]` pour les données sérialisées.
 - Fichiers de données versionnés (`schema_version`) avec migration explicite.
 - Pas d'allocation ni de log `info` dans les chemins chauds (boucle d'événements souris).
-- Branches `stage/NN-slug`. Commits Conventional Commits en anglais (`feat(core): ...`).
+- Commits Conventional Commits en anglais (`feat(core): ...`).
 
 ## Workspace
 Versions, licence et lints communs dans `[workspace.package]` / `[workspace.lints]` ; chaque crate hérite (`version.workspace = true`, `[lints] workspace = true`). Toute dépendance (interne ou externe) est déclarée dans `[workspace.dependencies]` puis référencée par `nom.workspace = true`, **seulement quand le code l'utilise** (Cargo signale les dépendances inutilisées). Toolchain : rustup stable (`~/.cargo/bin`).

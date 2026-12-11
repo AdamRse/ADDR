@@ -1,4 +1,6 @@
-# Décisions
+# Décisions (journal)
+
+> Ne pas lire en entier : `grep '^- D38 ' .ai/history/decisions.md`. Les règles encore en vigueur sont résumées dans `.ai/rules.md`.
 
 Format : `D<n> — choix — raison`. Ajouter les nouvelles en bas, ne jamais supprimer (marquer « remplacée par Dn »).
 
@@ -74,6 +76,3 @@ Format : `D<n> — choix — raison`. Ajouter les nouvelles en bas, ne jamais su
 - D65 — Service utilisateur du paquet **activé pour tous** à la première installation (`systemctl --global enable`, choix de l'humain ; une mise à jour garde le choix de l'administrateur), puis `daemon-reload` + `restart`/`try-restart --no-block` pour chaque utilisateur connecté (`systemctl --user -M user@`) : actif sans reconnexion, nouveau binaire après mise à jour. À la suppression : arrêt (la souris retrouve ses réglages) puis `--global disable`. Un utilisateur refuse le démon par `systemctl --user mask` (un `disable` utilisateur n'annule pas une activation globale). Maintainer scripts tolérants (`|| true`) : sans systemd lancé (conteneur), seules les étapes possibles sont faites. `~/.config/addr` jamais touché, même en purge.
 - D66 — Installation de développement (`install-user.sh`) et paquet exclusifs : `install-user.sh` refuse si le paquet est installé (sauf `--force` : `~/.local/bin` et l'unité de `~/.config` masqueraient ceux du paquet), `install.sh` n'a rien à faire (règle déjà fournie), `uninstall-user.sh` relance le démon du paquet s'il est là.
 - D67 — Vérification d'installation propre automatisée par `scripts/test-deb.sh` (Docker, sans sudo) : apt installe les dépendances, référence prise après une première purge, réinstallation, essais sans souris (`addr`, layouts, `addrd` qui s'arrête seul sans bus), purge, puis `diff` de l'arborescence (hors apt/dpkg/journaux) : aucun fichier ne doit rester.
-
-## À confirmer avec l'humain (le premier agent concerné pose la question)
-- (aucune)
