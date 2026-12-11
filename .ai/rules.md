@@ -1,0 +1,58 @@
+# Règles en vigueur
+
+Résumé des décisions à respecter, par zone : lire « Générales » et la zone touchée. `D<n>` = détail et raison, au besoin : `grep '^- D<n> ' .ai/history/decisions.md`.
+
+## Générales
+- Espace utilisateur seulement, pas de module noyau ; accès sans root par la règle udev (D2, D9, D17).
+- Ce que la souris sait faire passe par elle ; le démon ne fait que le reste (D3, D15).
+- `addr-core` reste sans dépendance système ; la table des keycodes est générée et versionnée (D23).
+- `unsafe` interdit, sauf dérogation locale justifiée en commentaire (D14, D32, D45).
+- Licence GPL-3.0-or-later, dépendances compatibles (D10). MSRV 1.95 (D54).
+- ckb-next doit être arrêté pendant l'usage d'ADDR (D19).
+
+## Loadouts et format de fichier
+- Accès uniquement par `addr_core::Store` : validation stricte, champs inconnus refusés, écriture atomique (D24).
+- Identifiant = slug du nom, jamais modifié au renommage ; noms uniques sans tenir compte de la casse (D20, D22).
+- « Défaut » existe toujours, renommable, non supprimable (D21).
+- Nouveau champ optionnel : pas de nouvelle version du format. Changement de sens : migration (D49, D62).
+- Loadout de base (choix manuel, enregistré) ≠ Loadout actif (règle de fenêtre, jamais écrit sur disque) (D51).
+
+## Layouts et touches
+- Touches stockées en position physique, affichées selon le layout (D6). Texte converti en keycodes à l'enregistrement (D44).
+- Le layout réglé à la main est prioritaire sur la détection (D26).
+- Texte → touches : frappe directe d'abord, sinon touche morte ; jamais Verr. Maj ni NumLock (D27).
+
+## Souris et protocole
+- Lectures par `nxp::query` ; chaque écriture est ajoutée une à une, après vérification dans `protocol.md` (D18).
+- DPI et couleurs en **valeurs actives**, jamais en mémoire interne (D40, D46, D62). Le polling rate fait exception : global, conservé par la souris, et chaque changement la reconnecte (D47, D53).
+- Réglages d'origine relevés avant la première écriture, rétablis au détachement (D46).
+- `07 04 01` remet tous les réglages actifs d'origine. Ordre d'application : remap, retour au profil si besoin, DPI, couleurs (D46, D62).
+- Couleurs fixes seulement, pas d'animation ; `[rgb]` absent ou vide = éclairage de la souris (D62).
+- Juste après un branchement, la souris met ~0,5 s à répondre (D35).
+- Tests matériels sérialisés par un verrou (D48).
+
+## Démon et remap
+- Budget : RSS < 5 Mo, marge ~0,1 Mo (D52, D63). Mesurer avec le profil `daemon` après tout ajout.
+- Une seule instance : nom D-Bus pris avant de toucher à la souris (D30).
+- Le nœud du pointeur n'est jamais grab : molette haut/bas non remappables (D15, D38).
+- Mode matériel si seuls des latéraux sont remappés ; mode logiciel seulement pour DPI± et clic molette (D38). Clics gauche/droit toujours forcés en HID, retour au mode matériel à l'arrêt et à l'attache (D39).
+- Séquences annulables, tour de boucle ≥ 10 ms, tout est relâché au changement de Loadout ; aucun calcul ni allocation à l'appui (D43).
+- Hotplug : tout événement udev relance une lecture de sysfs, seules les transitions comptent (D31).
+- Fenêtres : script KWin chargé par `addrd`, rien à installer ; règles indexées en mémoire, aucune lecture de fichier au focus (D50, D51).
+- Contrat D-Bus dans `addr-ipc` seulement (D29).
+
+## GUI
+- Slint, rendu logiciel seul, composants maison stylés par `Theme`, pas de `std-widgets` (D54).
+- Textes source en français (`@tr`) et traduction anglaise obligatoire ; une erreur Rust = un type + un détail, la phrase est rédigée dans Slint (D55).
+- Thème tolérant : une entrée invalide est ignorée et journalisée (D56).
+- Toute écriture de fichier passe par le thread client, puis `Reload` du démon (D57, D59).
+- L'éditeur de binding valide tout le brouillon avant l'envoi, avec Enregistrer/Annuler (D59).
+- Dialogues de fichiers par le portail XDG, sans dépendance (D58).
+- Capture d'écran d'une page : `ADDR_GUI_PAGE`, `ADDR_GUI_EDIT` (D61).
+
+## Paquet et installation
+- `.deb` par `scripts/build-deb.sh` ; `addrd` vient du profil `daemon` (D63, D64).
+- `~/.config/addr` jamais touché, même en purge (D65).
+- Paquet et installation de développement exclusifs (D66).
+- Après toute modification du paquet : `scripts/test-deb.sh` (Docker) (D67).
+- Aucune adresse personnelle publiée : `Maintainer` = noreply GitHub (D64).

@@ -1,4 +1,6 @@
-# Roadmap
+# Roadmap (archive, étapes 0 à 11 terminées)
+
+> Historique. Le travail suit maintenant `.ai/backlog.md`.
 
 Statut : `[ ]` à faire, `[~]` en cours (voir `progress.md`), `[x]` fait (branche).
 Ordre imposé : chaque étape dépend des précédentes. Priorité fonctionnelle : remap des boutons.
