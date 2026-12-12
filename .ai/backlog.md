@@ -6,8 +6,7 @@ Pas de tache terminée, la tache est supprimée dans le dernier commit.
 - **Ajouter des images** pour personnaliser les loadouts, les images seront uploadées par l'utilisateur.
 - **Mise à jour automatique** par rapport au repo github.
 - **Ajouter un vrai logo**, l'image logo choisie est dans ./images
-- **Ajouter un DPI par défaut** par loadout
-- **Comment fonctionne actuellement la gestion DPI ?**, par exemple quand dpi+ et dpi- sont remappé, comment addr gère le changement de DPI ?
+- **Polling rate dans l'interface** : réglage global (`config.toml`), à placer dans la future page Réglages ; un changement reconnecte la souris.
 - **Gestion des mises à jour** avec le démon et l'interface déjà installée : Gérer le cas où on installe un nouveau .deb
 
 # A corriger
