@@ -8,6 +8,7 @@
 //!   [`status`] le relie aux globals Slint. [`edit`] : modifications des Loadouts.
 //! - [`pages`] : pages Loadouts et Boutons ; [`editor`] (brouillon d'un binding),
 //!   [`capture`] (touche au clavier), [`keyboard`] (clavier visuel).
+//! - [`update`] : recherche et installation d'une nouvelle version (GitHub).
 //!
 //! Le processus ne vit que le temps de la fenêtre : la fermer quitte l'application.
 
@@ -23,6 +24,7 @@ mod pages;
 mod portal;
 mod status;
 mod theme;
+mod update;
 mod watch;
 
 /// Code généré depuis `ui/app.slint` (hors de nos règles : il n'est pas écrit à la main).
@@ -62,6 +64,7 @@ fn main() -> anyhow::Result<()> {
     }
 
     status::connect(&window, store).context("démarrage du client du démon")?;
+    update::connect(&window, config.checks_updates());
 
     // Mesure du démarrage (budget 300 ms) : `RUST_LOG=addr_gui=debug addr-gui`. Le minuteur
     // se déclenche au premier tour de la boucle d'événements, quand la fenêtre est affichée.

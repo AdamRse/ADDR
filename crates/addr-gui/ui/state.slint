@@ -23,6 +23,32 @@ export enum ErrorKind {
     file-dialog,
 }
 
+// Étape de la mise à jour automatique.
+export enum UpdateState {
+    none,
+    // Nouvelle version publiée (Status.update-version).
+    available,
+    downloading,
+    // Installation en cours (mot de passe demandé par le système).
+    installing,
+    // Installée : l'interface doit être relancée.
+    installed,
+}
+
+// Échec de la mise à jour (détail : Status.update-error-detail).
+export enum UpdateError {
+    none,
+    // GitHub injoignable ou réponse refusée.
+    check,
+    // Pas de paquet pour cette architecture (détail : architecture).
+    no-package,
+    download,
+    // Empreinte du paquet absente ou fausse.
+    checksum,
+    // apt-get ou pkexec en échec.
+    install,
+}
+
 // Information de succès.
 export enum NoticeKind {
     none,
@@ -65,7 +91,15 @@ export global Status {
     // Remarques d'un import ckb-next ou iCue (une par ligne), vide sinon.
     in property <string> notice-warnings;
 
+    // Mise à jour automatique (D74).
+    in-out property <UpdateState> update-state;
+    in property <string> update-version;
+    in-out property <UpdateError> update-error;
+    in property <string> update-error-detail;
+
     callback start-daemon();
+    callback install-update();
+    callback relaunch();
     callback select-loadout(id: string);
 }
 
