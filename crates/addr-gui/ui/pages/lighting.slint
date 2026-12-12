@@ -1,9 +1,11 @@
-// Page RGB : couleurs fixes par zone du Loadout ouvert, appliquées par le démon (D62). Un
+// Page RGB : couleurs fixes et intensité par zone du Loadout ouvert, appliquées par le démon
+// (D62). L'intensité générale règle toutes les zones ; chaque zone peut ensuite être réglée
+// à part (le dernier réglage prévaut). Un
 // Loadout sans couleurs affiche celles enregistrées dans la souris. Chaque modification est
 // enregistrée aussitôt : la souris change de couleur en direct si le Loadout est actif.
 
 import { Theme } from "../theme.slint";
-import { Button, Hint, SectionTitle, Select, SelectItem, TextField } from "../widgets.slint";
+import { Button, Hint, SectionTitle, Select, SelectItem, Slider, TextField } from "../widgets.slint";
 import { Loadouts, Rgb, Status, Swatch, ZoneRow } from "../state.slint";
 
 // Textes de la page.
@@ -41,7 +43,7 @@ component Light inherits Rectangle {
     in property <bool> selected;
     callback clicked();
 
-    background: root.zone.effect == "static" ? root.zone.color
+    background: root.zone.effect == "static" ? root.zone.shown
         : root.zone.effect == "stage" ? Theme.text-muted
         : Theme.bg;
     border-width: root.selected ? 2px : 1px;
@@ -128,6 +130,7 @@ component ZoneLine inherits Rectangle {
     callback clicked();
     // Renvoie faux si la couleur est invalide.
     callback changed(effect: string, hex: string) -> bool;
+    callback brightness(percent: int);
 
     property <bool> bad;
     height: layout.preferred-height;
@@ -139,54 +142,96 @@ component ZoneLine inherits Rectangle {
         clicked => { root.clicked(); }
     }
 
-    layout := HorizontalLayout {
+    layout := VerticalLayout {
         padding: Theme.spacing * 0.5;
         padding-left: Theme.spacing;
-        spacing: Theme.spacing * 1.5;
+        spacing: Theme.spacing * 0.5;
 
-        Rectangle {
-            width: Theme.font-size * 1.6;
-            height: self.width;
-            y: (parent.height - self.height) / 2;
-            border-radius: Theme.radius * 0.5;
-            border-width: 1px;
-            border-color: Theme.border;
-            background: root.zone.effect == "static" ? root.zone.color : Theme.bg;
-        }
+        HorizontalLayout {
+            spacing: Theme.spacing * 1.5;
 
-        Text {
-            text: LightNames.zone(root.zone.id);
-            color: Theme.text;
-            font-size: Theme.font-size;
-            vertical-alignment: center;
-            min-width: Theme.font-size * 8;
-        }
 
-        Select {
-            items: LightNames.effects(root.zone.id);
-            current-id: root.zone.effect;
-            display-text: LightNames.effect(root.zone.effect);
-            selected(id) => {
-                root.clicked();
-                root.bad = !root.changed(id, root.zone.hex);
+            Rectangle {
+                width: Theme.font-size * 1.6;
+                height: self.width;
+                y: (parent.height - self.height) / 2;
+                border-radius: Theme.radius * 0.5;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: root.zone.effect == "static" ? root.zone.shown : Theme.bg;
             }
-        }
 
-        field := TextField {
-            text: root.zone.effect == "static" ? root.zone.hex : "";
-            enabled: root.zone.effect == "static";
-            placeholder: root.zone.effect == "static" ? "#rrggbb" : "";
-            min-width: Theme.font-size * 6;
-            horizontal-stretch: 0;
-            border-color: root.bad ? Theme.danger : self.has-focus ? Theme.accent : Theme.border;
-            edited(text) => {
-                // Écrit dès qu'une couleur complète `#rrggbb` est saisie (sans `#` : Entrée).
-                root.bad = text.character-count >= 7 && !root.changed("static", text);
+            Text {
+                text: LightNames.zone(root.zone.id);
+                color: Theme.text;
+                font-size: Theme.font-size;
+                vertical-alignment: center;
+                min-width: Theme.font-size * 8;
             }
-            accepted(text) => { root.bad = !root.changed("static", text); }
+
+            Select {
+                items: LightNames.effects(root.zone.id);
+                current-id: root.zone.effect;
+                display-text: LightNames.effect(root.zone.effect);
+                selected(id) => {
+                    root.clicked();
+                    root.bad = !root.changed(id, root.zone.hex);
+                }
+            }
+
+            field := TextField {
+                text: root.zone.effect == "static" ? root.zone.hex : "";
+                enabled: root.zone.effect == "static";
+                placeholder: root.zone.effect == "static" ? "#rrggbb" : "";
+                min-width: Theme.font-size * 6;
+                horizontal-stretch: 0;
+                border-color: root.bad ? Theme.danger : self.has-focus ? Theme.accent : Theme.border;
+                edited(text) => {
+                    // Écrit dès qu'une couleur complète `#rrggbb` est saisie (sans `#` : Entrée).
+                    root.bad = text.character-count >= 7 && !root.changed("static", text);
+                }
+                accepted(text) => { root.bad = !root.changed("static", text); }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
         }
 
-        Rectangle { horizontal-stretch: 1; }
+        // Intensité, sous le réglage de la couleur.
+        HorizontalLayout {
+            spacing: Theme.spacing * 1.5;
+
+            Rectangle { width: Theme.font-size * 1.6; }
+
+            Text {
+                text: @tr("Intensité");
+                color: Theme.text-muted;
+                font-size: Theme.font-size-small;
+                vertical-alignment: center;
+                min-width: Theme.font-size * 8;
+            }
+
+            Slider {
+                y: (parent.height - self.height) / 2;
+                preferred-width: Theme.font-size * 17;
+                value: root.zone.brightness;
+                enabled: root.zone.effect == "static";
+                label: @tr("Intensité : {}", LightNames.zone(root.zone.id));
+                changed(v) => {
+                    root.clicked();
+                    root.brightness(v);
+                }
+            }
+
+            Text {
+                text: root.zone.effect == "static" ? @tr("{} %", root.zone.brightness) : "";
+                color: Theme.text-muted;
+                font-size: Theme.font-size-small;
+                vertical-alignment: center;
+                min-width: Theme.font-size * 3;
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+        }
     }
 }
 
@@ -288,6 +333,36 @@ export component LightingPage inherits Rectangle {
                             changed(effect, hex) => {
                                 return Rgb.set-zone(Loadouts.selected-id, zone.id, effect, hex);
                             }
+                            brightness(v) => { Rgb.set-brightness(Loadouts.selected-id, zone.id, v); }
+                        }
+
+                        Rectangle { height: Theme.spacing * 0.5; }
+
+                        SectionTitle { text: @tr("Intensité générale"); }
+
+                        HorizontalLayout {
+                            spacing: Theme.spacing * 1.5;
+                            alignment: start;
+
+                            Slider {
+                                y: (parent.height - self.height) / 2;
+                                preferred-width: Theme.font-size * 16;
+                                // Réglages différents : curseur au maximum, valeur « variable ».
+                                value: Rgb.common-brightness < 0 ? 100 : Rgb.common-brightness;
+                                label: @tr("Intensité générale");
+                                changed(v) => { Rgb.set-brightness-all(Loadouts.selected-id, v); }
+                            }
+
+                            Text {
+                                text: Rgb.common-brightness < 0 ? @tr("variable") : @tr("{} %", Rgb.common-brightness);
+                                color: Theme.text-muted;
+                                font-size: Theme.font-size-small;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        Hint {
+                            text: @tr("Règle d'un coup toutes les zones en couleur fixe ; chaque zone peut ensuite être réglée à part. Appliqué en direct.");
                         }
 
                         Rectangle { height: Theme.spacing * 0.5; }
