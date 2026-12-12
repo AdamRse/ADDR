@@ -141,6 +141,8 @@ pub struct Snapshot {
     pub daemon_running: bool,
     /// Souris branchée (connu seulement avec le démon).
     pub mouse_connected: bool,
+    /// Boutons non remappables sur la souris branchée (identifiants).
+    pub fixed_buttons: Vec<String>,
     /// Identifiant du Loadout actif.
     pub active: String,
     /// Tous les Loadouts du dossier, triés par identifiant.
@@ -588,6 +590,8 @@ async fn reload(bus: Option<&Bus>, running: bool) {
 async fn read_daemon(proxy: &AddrProxy<'_>, snap: &mut Snapshot) -> zbus::Result<String> {
     let active = proxy.active_loadout().await?;
     snap.mouse_connected = proxy.mouse_connected().await?;
+    // Démon plus ancien sans cette propriété : aucun bouton bloqué en plus.
+    snap.fixed_buttons = proxy.fixed_buttons().await.unwrap_or_default();
     snap.window_class = proxy.active_window().await?.0;
     snap.window_backend = proxy.window_backend().await?;
     snap.version = proxy.version().await?;

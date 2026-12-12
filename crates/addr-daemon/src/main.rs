@@ -135,8 +135,15 @@ async fn run() -> anyhow::Result<()> {
 
 async fn on_hotplug(service: &InterfaceRef<Service>) {
     let mut s = service.get_mut().await;
+    let fixed = s.daemon.fixed_buttons();
     if s.daemon.on_scan(hotplug::scan())
         && let Err(e) = s.mouse_connected_changed(service.signal_emitter()).await
+    {
+        log::warn!("signal D-Bus : {e}");
+    }
+    // Change aussi quand une souris en remplace une autre d'un autre modèle.
+    if s.daemon.fixed_buttons() != fixed
+        && let Err(e) = s.fixed_buttons_changed(service.signal_emitter()).await
     {
         log::warn!("signal D-Bus : {e}");
     }

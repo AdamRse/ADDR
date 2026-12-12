@@ -217,7 +217,9 @@ fn button_row(p: &Pages, button: Button, binding: Option<&Binding>) -> ui::Butto
         label: draft.label.into(),
         kind: draft.kind.id().into(),
         detail: detail.into(),
-        editable: button.is_remappable() && !matches!(button, Button::WheelUp | Button::WheelDown),
+        editable: button.is_remappable()
+            && !matches!(button, Button::WheelUp | Button::WheelDown)
+            && !p.snap.fixed_buttons.iter().any(|b| b == button.id()),
     }
 }
 

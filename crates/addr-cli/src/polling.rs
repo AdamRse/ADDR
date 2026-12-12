@@ -4,8 +4,10 @@
 //! chaque branchement ; sans démon, la commande l'écrit directement.
 
 use addr_core::{PollingRate, Store};
-use addr_device::nxp;
+use addr_device::{bragi, nxp};
 use anyhow::Context;
+
+use crate::mouse::Mouse;
 
 /// Sous-commandes de `addr polling`.
 #[derive(clap::Subcommand, Debug, PartialEq, Eq)]
@@ -45,12 +47,16 @@ pub fn run(cmd: Option<Command>) -> anyhow::Result<()> {
             // Sans démon : écriture directe si la souris n'est pas déjà à cette fréquence.
             match mouse_rate()? {
                 Some((_, Some(current))) if current == rate => {}
-                Some(_) => {
-                    if let Some(mut t) = crate::dpi::open_mouse()? {
+                Some(_) => match crate::mouse::open()? {
+                    Some((_, Mouse::Nxp(mut t))) => {
                         nxp::set_poll_interval(&mut t, rate.interval_ms())?;
                         println!("La souris se reconnecte (environ 1 s).");
                     }
-                }
+                    Some((_, Mouse::Bragi(mut t))) => {
+                        bragi::set_poll_interval(&mut t, rate.interval_ms())?;
+                    }
+                    None => {}
+                },
                 None => println!("Souris absente : appliqué à son prochain branchement par addrd."),
             }
         }
@@ -64,11 +70,18 @@ pub fn run(cmd: Option<Command>) -> anyhow::Result<()> {
 
 /// Intervalle lu dans la souris (ms) et fréquence correspondante, ou `None` si absente.
 fn mouse_rate() -> anyhow::Result<Option<(u8, Option<PollingRate>)>> {
-    let Some(mut t) = crate::dpi::open_mouse()? else {
-        return Ok(None);
+    let ms = match crate::mouse::open()? {
+        None => return Ok(None),
+        Some((_, Mouse::Nxp(mut t))) => {
+            nxp::read_firmware(&mut t)
+                .context("lecture du polling rate")?
+                .poll_interval_ms
+        }
+        Some((_, Mouse::Bragi(mut t))) => {
+            bragi::read_info(&mut t)
+                .context("lecture du polling rate")?
+                .poll_interval_ms
+        }
     };
-    let ms = nxp::read_firmware(&mut t)
-        .context("lecture du polling rate")?
-        .poll_interval_ms;
     Ok(Some((ms, PollingRate::from_interval_ms(ms))))
 }

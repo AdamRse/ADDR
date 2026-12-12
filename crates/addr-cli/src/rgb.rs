@@ -131,9 +131,16 @@ fn show(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
     for line in describe(loadout.rgb.as_ref()) {
         println!("  {line}");
     }
-    let Some(mut t) = crate::dpi::open_mouse()? else {
-        println!("Souris absente.");
-        return Ok(());
+    let mut t = match crate::mouse::open()? {
+        None => {
+            println!("Souris absente.");
+            return Ok(());
+        }
+        Some((_, crate::mouse::Mouse::Bragi(_))) => {
+            println!("Souris : couleurs affichées non lisibles sur ce modèle.");
+            return Ok(());
+        }
+        Some((_, crate::mouse::Mouse::Nxp(t))) => t,
     };
     let shown = nxp::read_colors(&mut t, Storage::Current).context("lecture des couleurs")?;
     // Ordre du protocole : avant, logo, molette, côté (indicateur DPI illisible).

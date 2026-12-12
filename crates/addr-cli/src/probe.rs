@@ -32,7 +32,7 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
         }
     }
     if found.is_empty() {
-        bail!("aucune souris prise en charge détectée (Scimitar RGB Elite 1b1c:1b8b)");
+        bail!("aucune souris prise en charge détectée (Scimitar RGB Elite 1b1c:1b8b ou 1b1c:1be3)");
     }
 
     for (model, dev) in &found {
@@ -66,10 +66,14 @@ fn print_sysfs(model: &Model, dev: &DetectedDevice) {
     println!("  Série      : {}", u.serial);
     let cmd = dev.command_node().map(|n| n.name.as_str());
     for n in &dev.hidraw {
-        let role = if Some(n.name.as_str()) == cmd {
-            "envoi des commandes"
-        } else {
-            "entrées + réponses"
+        let buttons = dev.buttons_node().map(|n| n.name.as_str());
+        let role = match dev.model.protocol {
+            _ if Some(n.name.as_str()) == cmd => "envoi des commandes",
+            addr_device::Protocol::Bragi if Some(n.name.as_str()) == buttons => {
+                "boutons (mode logiciel)"
+            }
+            addr_device::Protocol::Bragi => "entrées",
+            addr_device::Protocol::Nxp => "entrées + réponses",
         };
         let iface = n.interface.map_or("?".to_owned(), |i| i.to_string());
         println!(
@@ -96,6 +100,10 @@ fn print_sysfs(model: &Model, dev: &DetectedDevice) {
 }
 
 fn print_hid(dev: &DetectedDevice) {
+    if dev.model.protocol == addr_device::Protocol::Bragi {
+        print_bragi(dev);
+        return;
+    }
     let (Some(cmd), Some(resp)) = (dev.command_node(), dev.response_node(nxp::CMD_GET)) else {
         println!("  (interfaces de commande/réponse introuvables)");
         return;
@@ -174,6 +182,52 @@ fn print_hid(dev: &DetectedDevice) {
             }
             Err(e) => println!("  Couleurs ({label}) : {e}"),
         }
+    }
+}
+
+/// Lectures seules d'une souris Bragi.
+fn print_bragi(dev: &DetectedDevice) {
+    use addr_device::bragi;
+    let Some(cmd) = dev.command_node() else {
+        println!("  (interface de commande introuvable)");
+        return;
+    };
+    let mut t = match addr_device::hid::BragiHidraw::open(&cmd.dev_path) {
+        Ok(t) => t,
+        Err(e) => {
+            println!("  HID : {e}");
+            return;
+        }
+    };
+    match bragi::read_info(&mut t) {
+        Ok(info) => {
+            println!(
+                "  Firmware   : {} · bootloader {} (protocole Bragi)",
+                info.firmware, info.bootloader
+            );
+            match info.poll_rate_hz() {
+                Some(hz) => println!("  Polling    : {hz} Hz"),
+                None => println!("  Polling    : inconnu"),
+            }
+        }
+        Err(e) => {
+            println!("  Firmware   : {e}");
+            return;
+        }
+    }
+    let mode = match bragi::read_mode(&mut t) {
+        Ok(bragi::Mode::Hardware) => "matériel (profil de la souris)".to_owned(),
+        Ok(bragi::Mode::Software) => "logiciel (piloté par ADDR)".to_owned(),
+        Err(e) => e.to_string(),
+    };
+    println!("  Mode       : {mode}");
+    match bragi::read_dpi(&mut t) {
+        Ok((x, y)) => println!("  DPI        : {x} x {y} (courant ; paliers non lisibles)"),
+        Err(e) => println!("  DPI        : {e}"),
+    }
+    match bragi::read_angle_snap(&mut t) {
+        Ok(s) => println!("  Angle snap : {}", if s { "oui" } else { "non" }),
+        Err(e) => println!("  Angle snap : {e}"),
     }
 }
 

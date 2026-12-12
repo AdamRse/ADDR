@@ -3,7 +3,7 @@
 //! Le démon publie un objet sur le bus de **session** :
 //! - service [`BUS_NAME`], objet [`OBJECT_PATH`], interface [`INTERFACE`] ;
 //! - propriétés `ActiveLoadout` (identifiant), `ActiveWindow` (classe, nom), `WindowBackend`,
-//!   `MouseConnected`, `Version` (le signal standard `PropertiesChanged` annonce chaque
+//!   `MouseConnected`, `FixedButtons`, `Version` (le signal standard `PropertiesChanged` annonce chaque
 //!   changement) ;
 //! - méthodes `SetActiveLoadout(id)`, `Reload()` et `WindowActivated(classe, nom)` (appelée
 //!   par le script KWin).
@@ -54,6 +54,11 @@ pub trait Addr {
     /// Vrai quand la souris est branchée et prête.
     #[zbus(property)]
     fn mouse_connected(&self) -> zbus::Result<bool>;
+
+    /// Boutons non remappables sur la souris branchée (identifiants `wheel_click`…), en plus
+    /// de ceux qui ne le sont sur aucune. Vide si aucune souris.
+    #[zbus(property)]
+    fn fixed_buttons(&self) -> zbus::Result<Vec<String>>;
 
     /// Version du démon.
     #[zbus(property)]

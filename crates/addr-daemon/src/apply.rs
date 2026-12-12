@@ -510,6 +510,16 @@ fn open_transport(device: &DetectedDevice) -> anyhow::Result<HidrawTransport> {
     Ok(HidrawTransport::open(&cmd.dev_path, &resp.dev_path)?)
 }
 
+/// Boutons qu'un modèle ne permet pas de remapper (en plus de ceux qui ne le sont sur
+/// aucun : clics gauche/droit, molette haut/bas).
+pub fn fixed_buttons(model: &addr_device::Model) -> &'static [Button] {
+    match model.protocol {
+        addr_device::Protocol::Nxp => &[],
+        // Le clic molette reste sur le pointeur (cf. `apply_bragi`).
+        addr_device::Protocol::Bragi => &[Button::WheelClick],
+    }
+}
+
 /// Applicateur réel : délègue à celui du protocole de la souris attachée. Les deux restent
 /// en vie (leur mémoire du polling rate écrit survit aux reconnexions).
 pub struct ModelApplier {

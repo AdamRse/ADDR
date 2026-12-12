@@ -109,6 +109,12 @@ impl Service {
         self.daemon.connected()
     }
 
+    /// Boutons non remappables sur la souris branchée (identifiants), vide si aucune.
+    #[zbus(property)]
+    async fn fixed_buttons(&self) -> Vec<String> {
+        self.daemon.fixed_buttons()
+    }
+
     /// Version du démon.
     #[zbus(property)]
     async fn version(&self) -> &str {
