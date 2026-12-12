@@ -1,29 +1,24 @@
 //! Bulle de notification du bureau (`org.freedesktop.Notifications`) quand le Loadout change
 //! avec la fenêtre active (réglage `notifications`). Textes sans langue : le nom du Loadout et
-//! la classe de la fenêtre.
+//! la classe de la fenêtre. Chaque bulle est nouvelle et éphémère : remplacer la précédente
+//! (`replaces_id`) la met à jour sans la réafficher sous Plasma si elle vient de disparaître.
 
 use std::collections::HashMap;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use zbus::Variant;
 
 /// Durée d'affichage demandée, en ms.
 const TIMEOUT_MS: i32 = 3000;
 
-/// Envoie les bulles ; chaque nouvelle bulle remplace la précédente.
+/// Envoie les bulles.
 #[derive(Debug, Default)]
-pub struct Notifier {
-    /// Identifiant de la dernière bulle (0 = aucune), partagé avec la tâche d'envoi.
-    last: Arc<AtomicU32>,
-}
+pub struct Notifier;
 
 impl Notifier {
     /// Affiche « Loadout appliqué » sans attendre la réponse (tâche du runtime) : une
     /// notification lente ou absente ne retarde jamais le démon.
     pub fn show(&self, conn: &zbus::Connection, loadout: &str, window_class: &str) {
         let conn = conn.clone();
-        let last = Arc::clone(&self.last);
         let summary = loadout.to_owned();
         let body = escape(window_class);
         tokio::spawn(async move {
@@ -39,7 +34,7 @@ impl Notifier {
                     "Notify",
                     &(
                         "ADDR",
-                        last.load(Ordering::Relaxed),
+                        0u32,
                         addr_ipc::BUS_NAME,
                         summary.as_str(),
                         body.as_str(),
@@ -49,9 +44,8 @@ impl Notifier {
                     ),
                 )
                 .await;
-            match reply.and_then(|m| m.body().deserialize::<u32>()) {
-                Ok(id) => last.store(id, Ordering::Relaxed),
-                Err(e) => log::debug!("notification : {e}"),
+            if let Err(e) = reply {
+                log::debug!("notification : {e}");
             }
         });
     }

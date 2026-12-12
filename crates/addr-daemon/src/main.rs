@@ -76,7 +76,7 @@ async fn run() -> anyhow::Result<()> {
             Service {
                 daemon,
                 window_backend: String::new(),
-                notifier: notify::Notifier::default(),
+                notifier: notify::Notifier,
             },
         )
         .name(addr_ipc::BUS_NAME)

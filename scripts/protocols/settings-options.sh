@@ -48,7 +48,7 @@ active() {
 }
 
 N=0
-TOTAL=16
+TOTAL=8
 ask() { # ask "titre" "action" "question" ['commande de relevé', lancée après la réponse]
     N=$((N + 1))
     echo
@@ -70,9 +70,8 @@ start_gui() { # start_gui [VAR=valeur…] : interface de test, page Réglages
     sleep 2
 }
 
-echo "But : vérifier les nouvelles options des Réglages d'ADDR. Durée : ~10 min. Pas de sudo."
+echo "But : vérifier les nouvelles options des Réglages d'ADDR. Durée : ~3 min. Pas de sudo."
 echo "Pendant le test, la souris garde son comportement d'origine (Loadouts de test vides)."
-echo "Les couleurs du bureau passeront en clair quelques secondes (essai du thème Système)."
 if pgrep -x ckb-next-daemon >/dev/null; then
     echo "Arrête ckb-next d'abord."
     exit 1
@@ -126,69 +125,26 @@ note "Mémoire du démon" "RSS $(ps -o rss= -p "$(pgrep -nf "^$ADDRD")") Ko (bud
 ask "Bulle en entrant dans un jeu" \
     "Ouvre Dolphin (le gestionnaire de fichiers) et clique dans sa fenêtre." \
     "Une bulle « Jeu » apparaît-elle (près de l'horloge) ?" 'echo "actif=$(active)"'
-ask "Repli en quittant le jeu" \
-    "Clique dans ce terminal (une fenêtre sans règle)." \
+ask "Bulle du repli" \
+    "Attends 5 secondes, puis clique dans ce terminal (une fenêtre sans règle)." \
     "Une bulle « Repli » apparaît-elle ?" 'echo "actif=$(active)"'
+ask "Bulles rapprochées" \
+    "Clique dans Dolphin, puis tout de suite dans ce terminal." \
+    "Vois-tu une bulle « Jeu » puis une bulle « Repli » ?" 'echo "actif=$(active)"'
 
 start_gui
-ask "Couleur d'accent" \
-    "Une fenêtre ADDR s'est ouverte sur les Réglages. Dans « Apparence », clique sur la pastille orange." \
-    "Les boutons principaux et les cases cochées deviennent-ils orange ?"
-ask "Taille du texte" \
-    "Toujours dans « Apparence » : « Taille du texte » → « Grande »." \
-    "Tout le texte grandit-il, sans rien de coupé ni de chevauché ?"
-echo
-echo "   (Les couleurs du bureau passent en clair…)"
-plasma-apply-colorscheme BreezeLight >/dev/null 2>&1 && SCHEME_CHANGED=1
-sleep 2
-ask "Thème Système (clair)" \
-    "Regarde la fenêtre ADDR (thème « Système » par défaut)." \
-    "Est-elle passée en clair toute seule ?"
-plasma-apply-colorscheme "${SCHEME:-BreezeDark}" >/dev/null 2>&1 && SCHEME_CHANGED=
-sleep 2
-ask "Thème Système (retour)" \
-    "Le bureau est revenu à ses couleurs." \
-    "La fenêtre ADDR est-elle revenue en sombre ?"
-ask "Layout forcé" \
-    "Section « Clavier » : choisis « Anglais américain (QWERTY) ». Puis page Boutons → clique un bouton latéral → ouvre le clavier visuel." \
-    "La 1re rangée de lettres commence-t-elle par Q W E R T Y ? (ensuite Annuler, puis reviens aux Réglages)" \
-    'grep keyboard_layout "$XDG_CONFIG_HOME/addr/config.toml"'
 ask "Démarrage automatique (activer)" \
-    "Section « Démarrage et fenêtre » : coche « Démarrer le démon à l'ouverture de session »." \
+    "Une fenêtre ADDR s'est ouverte sur les Réglages. Section « Démarrage et fenêtre » : clique sur la case « Démarrer le démon à l'ouverture de session »." \
     "La case est-elle cochée ?" 'systemctl --user is-enabled addr-autostart.target'
 ask "Démarrage automatique (couper)" \
-    "Décoche cette même case." \
-    "La case est-elle décochée, sans message d'erreur rouge ?" \
-    'systemctl --user is-enabled addr-autostart.target'
-ask "Sauvegarde" \
-    "Section « Sauvegarde » : « Sauvegarder… », puis enregistre le fichier proposé dans ton dossier personnel." \
-    "Un bandeau vert « Sauvegarde écrite dans … » apparaît-il ?"
-"$ADDR" loadout rm bureau >> "$OUT/cli.log" 2>&1
-ask "Restauration" \
-    "Le Loadout « Bureau » vient d'être supprimé. « Restaurer… » → « Choisir le fichier… » → le fichier sauvegardé." \
-    "Un bandeau vert « Sauvegarde restaurée » apparaît-il, et « Bureau » est-il revenu (sélecteur en haut) ?" \
-    '"$ADDR" loadout list | tr "\n" " "'
-ask "Fermer dans la zone de notification" \
-    "Ferme la fenêtre ADDR avec sa croix ✕ (en haut à droite)." \
-    "La fenêtre disparaît-elle, avec l'icône souris d'ADDR près de l'horloge (peut-être sous la flèche ^ des icônes cachées) ?" \
-    'pgrep -f "^$GUI" >/dev/null && echo "interface vivante" || echo "interface arrêtée"'
-ask "Rouvrir par l'icône" \
-    "Clique (clic gauche) sur cette icône." \
-    "La fenêtre ADDR réapparaît-elle ?"
-timeout 10 "$GUI" >> "$OUT/gui.log" 2>&1
-second=$?
-ask "Une seule interface" \
-    "Le script vient de lancer ADDR une 2e fois." \
-    "Y a-t-il toujours UNE seule fenêtre ADDR ?" 'echo "2e lancement : code $second, interfaces=$(pgrep -cf "^$GUI")"'
-ask "Quitter par le menu" \
-    "Clic droit sur l'icône ADDR → « Quitter »." \
-    "La fenêtre et l'icône disparaissent-elles ?" \
-    'pgrep -f "^$GUI" >/dev/null && echo "interface vivante" || echo "interface arrêtée"'
-
-start_gui ADDR_GUI_UPDATE_FROM=0.0.1
-ask "Vérifier maintenant" \
-    "Une fenêtre ADDR s'est rouverte. Section « Mises à jour » : clique « Vérifier »." \
-    "Un bandeau « Nouvelle version d'ADDR disponible » apparaît-il en haut ? (ne clique pas sur Installer)"
+    "Clique de nouveau sur cette case." \
+    "La case est-elle décochée, sans bandeau rouge ?" 'systemctl --user is-enabled addr-autostart.target'
+ask "Fermeture dans la zone de notification (case)" \
+    "Clique sur la case « Fermer la fenêtre la réduit dans la zone de notification » (elle est cochée)." \
+    "La case est-elle décochée ?" 'grep -c close_to_tray "$XDG_CONFIG_HOME/addr/config.toml"'
+ask "Case avec texte (non-régression)" \
+    "Page Loadouts → Loadout « Jeu » → règle « dolphin » : clique sur le mot « Contient »." \
+    "La case « Contient » se décoche-t-elle ?" 'grep -A3 window_classes "$XDG_CONFIG_HOME/addr/loadouts/jeu.toml" | tr "\n" " "'
 
 echo
 echo "Bilan :"
