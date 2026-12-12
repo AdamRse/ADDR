@@ -7,6 +7,7 @@
 import { LoadoutsPage } from "loadouts.slint";
 import { ButtonsPage } from "buttons.slint";
 import { LightingPage } from "lighting.slint";
+import { DpiPage } from "dpi.slint";
 
 // Description d'une page pour la navigation.
 export struct PageInfo {
@@ -26,6 +27,8 @@ export global Pages {
           icon: "M12 3 C7 3 6 7 6 11 V15 C6 19 9 21 12 21 C15 21 18 19 18 15 V11 C18 7 17 3 12 3 Z M12 3 V10 M6 10 H18" },
         { id: "rgb", title: @tr("RGB"),
           icon: "M12 3 C8 8 6 11 6 14 A6 6 0 0 0 18 14 C18 11 16 8 12 3 Z" },
+        { id: "dpi", title: @tr("DPI"),
+          icon: "M5 21 A9 9 0 1 1 19 21 M12 13 L16 8" },
     ];
 }
 
@@ -36,4 +39,5 @@ export component PageHost inherits Rectangle {
     if root.current == "loadouts": LoadoutsPage { }
     if root.current == "buttons": ButtonsPage { }
     if root.current == "rgb": LightingPage { }
+    if root.current == "dpi": DpiPage { }
 }

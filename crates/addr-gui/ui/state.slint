@@ -257,3 +257,34 @@ export global Rgb {
     // Même couleur fixe pour toutes les zones sauf l'indicateur DPI ; faux si invalide.
     callback set-all(id: string, hex: string) -> bool;
 }
+
+// Palier DPI du Loadout ouvert (page DPI).
+export struct StageRow {
+    // DPI en texte.
+    dpi: string,
+    // Couleur de l'indicateur `#rrggbb` ; vide : celle de la souris.
+    hex: string,
+    color: color,
+}
+
+export global Dpi {
+    // Vrai si le Loadout règle ses DPI (section `[dpi]`) ; faux : réglages de la souris.
+    in property <bool> custom;
+    in property <[StageRow]> stages;
+    // Palier par défaut (à partir de 0) ; -1 : palier courant de la souris.
+    in property <int> start: -1;
+    // DPI du sniper ; vide : celui de la souris.
+    in property <string> sniper;
+    // Hauteur de décollage `1` à `5` ; vide : celle de la souris.
+    in property <string> lift;
+    // Correction d'angle `on`, `off` ; vide : celle de la souris.
+    in property <string> snap;
+
+    // Personnalise les DPI du Loadout (paliers proposés).
+    callback customize(id: string);
+    // Rend au Loadout les réglages DPI de la souris.
+    callback reset(id: string);
+    // Modifie un réglage (`field` : stage, color, add, remove, start, sniper, lift, snap) ;
+    // faux si la saisie est invalide (rien n'est écrit).
+    callback change(id: string, field: string, index: int, value: string) -> bool;
+}
