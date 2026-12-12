@@ -36,7 +36,8 @@ crates/
   addr-daemon/        # bin `addrd` : hotplug, D-Bus, moteur de remap, détection de fenêtre
   addr-cli/           # bin `addr`
   addr-gui/           # bin `addr-gui` (Slint) : ui/ (.slint), lang/ (.po), src/ (thème, i18n, client)
-packaging/              # udev/, systemd/ (unit utilisateur, `@BINDIR@`), kwin/ (script intégré à addrd), desktop/ (.desktop + icône + metainfo AppStream), deb/ (control `@…@`, postinst/prerm/postrm, copyright)
+packaging/              # udev/, systemd/ (unit utilisateur, `@BINDIR@`), kwin/ (script intégré à addrd), desktop/ (.desktop + metainfo AppStream), deb/ (control `@…@`, postinst/prerm/postrm, copyright)
+images/                 # logos/ : originaux (sources, non embarqués) ; icons/ : versions réduites utilisées par la GUI et le paquet (`scripts/resize-images.sh`, D72)
 scripts/                # check.sh (fmt + clippy + tests) ; protocols/ (tests matériels guidés, créé au besoin) ; build-deb.sh / test-deb.sh (paquet, D64–D67) ; développement : install.sh (sudo : udev), install-user.sh / uninstall-user.sh (binaires + service)
 ```
 Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` ← `daemon`, `cli`, `gui`. `core` ne dépend de rien de spécifique au système. La GUI et la CLI parlent au démon par D-Bus quand il tourne, sinon elles utilisent directement `core` et `device`.
@@ -92,7 +93,7 @@ Les deux sont exclusives (D66). Nouveau fichier installé : l'ajouter à `build-
 
 ## Fichiers utilisateur (XDG)
 - `~/.config/addr/config.toml` : réglages globaux (`active_loadout`, `keyboard_layout` manuel, `polling_rate`, `language` et table `[theme]` de la GUI).
-- `~/.local/share/applications/io.github.adamrse.Addr.desktop` + icône `hicolor/scalable/apps` : entrée du menu (installation utilisateur). `app_id` Wayland = `io.github.adamrse.Addr`.
+- `~/.local/share/applications/io.github.adamrse.Addr.desktop` + icône `hicolor/256x256/apps` (PNG) : entrée du menu (installation utilisateur). `app_id` Wayland = `io.github.adamrse.Addr`.
 - `$XDG_RUNTIME_DIR/addr-kwin-window.js` : script KWin, le temps que le démon tourne.
 - `~/.config/addr/loadouts/<id>.toml` : un fichier par Loadout (export = version canonique du fichier). Accès uniquement via `addr_core::Store` (validation, écriture atomique, « Défaut » garanti).
 - Format versionné : `addr_core::format` (`SCHEMA_VERSION`, tableau `MIGRATIONS` vN → vN+1 sur la table TOML brute).

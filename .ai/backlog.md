@@ -3,9 +3,7 @@ Une entrée = une fonctionnalité ou une correction = un agent (une conversation
 Pas de tache terminée, la tache est supprimée dans le dernier commit.
 
 ## À faire
-- **Ajouter des images** pour personnaliser les loadouts, les images seront uploadées par l'utilisateur.
 - **Mise à jour automatique** par rapport au repo github.
-- **Ajouter un vrai logo**, l'image logo choisie est dans ./images
 - **Polling rate dans l'interface** : réglage global (`config.toml`), à placer dans la future page Réglages ; un changement reconnecte la souris.
 - **Gestion des mises à jour** avec le démon et l'interface déjà installée : Gérer le cas où on installe un nouveau .deb
 

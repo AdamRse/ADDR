@@ -71,11 +71,25 @@ component Sidebar inherits Rectangle {
         padding: Theme.spacing * 1.5;
         spacing: Theme.spacing * 0.5;
 
-        Text {
-            text: "ADDR";
-            color: Theme.text;
-            font-size: Theme.font-size-title;
-            font-weight: 700;
+        HorizontalLayout {
+            spacing: Theme.spacing;
+
+            // Silhouette blanche recolorée par le thème : lisible en clair comme en sombre.
+            Image {
+                source: @image-url("../../../images/icons/sidebar-128.png");
+                colorize: Theme.accent;
+                width: Theme.font-size-title * 1.6;
+                height: self.width;
+                image-rendering: smooth;
+            }
+
+            Text {
+                text: "ADDR";
+                color: Theme.text;
+                font-size: Theme.font-size-title;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
         }
 
         Text {
@@ -195,6 +209,7 @@ export component AppWindow inherits Window {
     in-out property <string> current-page: Pages.all[0].id;
 
     title: "ADDR";
+    icon: @image-url("../../../images/icons/app-256.png");
     background: Theme.bg;
     default-font-size: Theme.font-size;
     preferred-width: Theme.font-size * 68;

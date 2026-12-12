@@ -15,7 +15,7 @@ APP_ID=io.github.adamrse.Addr
 
 systemctl --user disable --now addrd.service 2>/dev/null || true
 rm -f "$UNIT" "$BIN_DIR/addrd" "$BIN_DIR/addr" "$BIN_DIR/addr-gui"
-rm -f "$DATA_DIR/applications/$APP_ID.desktop" "$DATA_DIR/icons/hicolor/scalable/apps/$APP_ID.svg"
+rm -f "$DATA_DIR/applications/$APP_ID.desktop" "$DATA_DIR/icons/hicolor/256x256/apps/$APP_ID.png" "$DATA_DIR/icons/hicolor/scalable/apps/$APP_ID.svg"
 systemctl --user daemon-reload
 if dpkg-query -W -f '${Status}' addr 2>/dev/null | grep -q 'ok installed'; then
     systemctl --user start addrd.service && echo "Démon du paquet (/usr/bin/addrd) lancé."
