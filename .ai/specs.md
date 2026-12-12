@@ -40,7 +40,7 @@
 ## RGB
 - Zones (`Zone`) : `front` (avant), `wheel` (molette), `dpi` (indicateur DPI), `side` (bloc latéral), `logo`. Effets (`Lighting`, extensible) : `static` (couleur) et `off`. Pas d'effet animé : la souris n'en expose aucun, et le démon n'anime pas (D62).
 - Toujours des couleurs fixes, appliquées en valeurs actives par le démon (D78). Section `[rgb]` optionnelle du Loadout. Absente ou vide : couleurs enregistrées dans la souris (propriété D-Bus `MouseLighting`, blanc si illisibles). Présente : zone absente = éteinte, sauf `dpi` = couleur du palier courant. Modifier une zone d'un Loadout sans `[rgb]` part des couleurs qu'il affiche.
-- Importer depuis la souris : recopie les 4 couleurs enregistrées dans le Loadout (`dpi` inchangé). Enregistrer dans la souris (`SaveLighting`) : écrit les couleurs du Loadout en mémoire (sans `dpi`), puis le démon réapplique. 1b8b seulement ; à l'arrêt du démon, la souris reprend l'éclairage de son profil.
+- Importer depuis la souris : recopie les 4 couleurs enregistrées dans le Loadout (`dpi` inchangé). Enregistrer dans la souris (`SaveLighting`) : écrit les couleurs du Loadout en mémoire (sans `dpi`), puis le démon réapplique. 1b8b seulement ; démon arrêté, les zones animées par le profil iCUE gardent leur animation (seules les zones fixes prennent les couleurs enregistrées).
 - CLI : `addr rgb [show|set ZONE|all COULEUR|off|unset ZONE|all|import|save] [--loadout ID]` ; `all` = toutes les zones sauf `dpi` ; `save` passe par le démon s'il tourne, sinon écrit directement.
 
 ## Détection de fenêtre (très important)

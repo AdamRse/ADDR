@@ -517,14 +517,14 @@ msgstr "The daemon must be running and the mouse plugged in."
 msgid "Cette souris ne permet pas de lire ni d'enregistrer ses couleurs."
 msgstr "This mouse does not allow reading or saving its colors."
 
-msgid "Importer remplace les couleurs de ce Loadout par celles de la souris. Enregistrer écrit les couleurs de ce Loadout dans la souris (sans l'indicateur DPI, qui suit les paliers) : elle les affiche quand le démon est arrêté."
-msgstr "Import replaces this Loadout's colors with the mouse colors. Save writes this Loadout's colors to the mouse (except the DPI indicator, which follows the stages): it shows them when the daemon is stopped."
+msgid "Importer remplace les couleurs de ce Loadout par celles de la souris. Enregistrer écrit les couleurs de ce Loadout dans la souris (sans l'indicateur DPI, qui suit les paliers) : elle les affiche quand le démon est arrêté, sauf sur les zones qu'un effet animé de son profil (iCUE) anime."
+msgstr "Import replaces this Loadout's colors with the mouse colors. Save writes this Loadout's colors to the mouse (except the DPI indicator, which follows the stages): it shows them when the daemon is stopped, except on zones animated by an effect of its profile (iCUE)."
 
 msgid "Couleurs non enregistrées dans la souris : {}"
 msgstr "Colors not saved to the mouse: {}"
 
-msgid "Couleurs enregistrées dans la souris : elle les garde quand le démon est arrêté."
-msgstr "Colors saved to the mouse: it keeps them when the daemon is stopped."
+msgid "Couleurs enregistrées dans la souris."
+msgstr "Colors saved to the mouse."
 
 msgid "Le démon est arrêté : l'éclairage sera appliqué à son démarrage."
 msgstr "The daemon is stopped: the lighting will be applied when it starts."

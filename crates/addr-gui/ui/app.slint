@@ -339,7 +339,7 @@ export component AppWindow inherits Window {
                         : Status.notice == NoticeKind.backed-up ? @tr("Sauvegarde écrite dans {}", Status.notice-detail)
                             + (Status.notice-warnings == "" ? "" : "\n" + @tr("Fichiers illisibles non sauvegardés : {}", Status.notice-warnings))
                         : Status.notice == NoticeKind.restored ? @tr("Sauvegarde restaurée. L'état précédent est copié dans {}", Status.notice-detail)
-                        : Status.notice == NoticeKind.lighting-saved ? @tr("Couleurs enregistrées dans la souris : elle les garde quand le démon est arrêté.")
+                        : Status.notice == NoticeKind.lighting-saved ? @tr("Couleurs enregistrées dans la souris.")
                         : @tr("Règle ajoutée pour la fenêtre « {} ».", Status.notice-detail);
                     action: @tr("Fermer");
                     action-clicked => { Status.notice = NoticeKind.none; }

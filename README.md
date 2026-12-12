@@ -133,7 +133,7 @@ addr rgb unset dpi               # l'indicateur DPI reprend la couleur du palier
 addr rgb import                  # recopie dans le Loadout les couleurs enregistrées dans la souris
 addr rgb save                    # enregistre les couleurs du Loadout dans la souris
 ```
-Le démon applique les couleurs à chaque branchement et changement de Loadout. Seul `save` (ou « Enregistrer dans la souris » dans l'interface) écrit dans la mémoire de la souris (révision 1b8b seulement), sans l'indicateur DPI.
+Le démon applique les couleurs à chaque branchement et changement de Loadout. Seul `save` (ou « Enregistrer dans la souris » dans l'interface) écrit dans la mémoire de la souris (révision 1b8b seulement), sans l'indicateur DPI. Limite : démon arrêté, une zone animée par le profil de la souris (iCUE) garde son animation.
 
 ### Polling rate
 Réglage global (pas par Loadout) : le changer fait se reconnecter la souris (environ 1 s sans pointeur).
