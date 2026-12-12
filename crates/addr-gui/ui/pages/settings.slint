@@ -3,12 +3,19 @@
 // enregistré aussitôt ; thème et langue s'appliquent sans relancer.
 
 import { Theme } from "../theme.slint";
-import { CheckBox, Hint, IconButton, SectionTitle, Select, SelectItem } from "../widgets.slint";
-import { Settings, Status } from "../state.slint";
+import { Button, CheckBox, Hint, IconButton, SectionTitle, Select, SelectItem } from "../widgets.slint";
+import { Buttons, Settings, Status, UpdateState } from "../state.slint";
 
 // Icône de l'engrenage (syntaxe SVG `d`, carré 24×24).
 export global SettingsIcon {
     out property <string> data: "M19.2 10.4 L21.9 10.7 L21.9 13.3 L19.2 13.6 L18.2 16.0 L19.9 18.1 L18.1 19.9 L16.0 18.2 L13.6 19.2 L13.3 21.9 L10.7 21.9 L10.4 19.2 L8.0 18.2 L5.9 19.9 L4.1 18.1 L5.8 16.0 L4.8 13.6 L2.1 13.3 L2.1 10.7 L4.8 10.4 L5.8 8.0 L4.1 5.9 L5.9 4.1 L8.0 5.8 L10.4 4.8 L10.7 2.1 L13.3 2.1 L13.6 4.8 L16.0 5.8 L18.1 4.1 L19.9 5.9 L18.2 8.0 Z M12 8.8 A3.2 3.2 0 1 0 12 15.2 A3.2 3.2 0 1 0 12 8.8 Z";
+}
+
+// Couleur d'accent proposée.
+struct AccentItem {
+    id: string,
+    color: color,
+    name: string,
 }
 
 // Choix proposés et texte du choix courant.
@@ -21,8 +28,43 @@ global SettingsNames {
         { id: "1000", text: "1000 Hz" },
     ];
     out property <[SelectItem]> themes: [
+        { id: "system", text: @tr("Système") },
         { id: "dark", text: @tr("Sombre") },
         { id: "light", text: @tr("Clair") },
+    ];
+    // Tailles du texte ("" : 14 px, celle par défaut du thème).
+    out property <[SelectItem]> font-sizes: [
+        { id: "12", text: @tr("Petite") },
+        { id: "", text: @tr("Normale") },
+        { id: "16", text: @tr("Grande") },
+        { id: "18", text: @tr("Très grande") },
+        { id: "20", text: @tr("Immense") },
+    ];
+    out property <[AccentItem]> accents: [
+        { id: "#3b82f6", color: #3b82f6, name: @tr("Bleu") },
+        { id: "#6366f1", color: #6366f1, name: @tr("Indigo") },
+        { id: "#a855f7", color: #a855f7, name: @tr("Violet") },
+        { id: "#ec4899", color: #ec4899, name: @tr("Rose") },
+        { id: "#ef4444", color: #ef4444, name: @tr("Rouge") },
+        { id: "#f97316", color: #f97316, name: @tr("Orange") },
+        { id: "#f59e0b", color: #f59e0b, name: @tr("Ambre") },
+        { id: "#22c55e", color: #22c55e, name: @tr("Vert") },
+        { id: "#14b8a6", color: #14b8a6, name: @tr("Turquoise") },
+    ];
+    // Layouts XKB courants ; un autre layout (fixé par `addr layout set`) s'affiche par son nom.
+    out property <[SelectItem]> layouts: [
+        { id: "fr", text: @tr("Français (AZERTY)") },
+        { id: "fr(bepo)", text: @tr("Français (BÉPO)") },
+        { id: "be", text: @tr("Belge (AZERTY)") },
+        { id: "ch(fr)", text: @tr("Suisse romand (QWERTZ)") },
+        { id: "ca", text: @tr("Français canadien") },
+        { id: "us", text: @tr("Anglais américain (QWERTY)") },
+        { id: "us(intl)", text: @tr("Anglais international") },
+        { id: "gb", text: @tr("Anglais britannique") },
+        { id: "de", text: @tr("Allemand (QWERTZ)") },
+        { id: "es", text: @tr("Espagnol") },
+        { id: "it", text: @tr("Italien") },
+        { id: "pt", text: @tr("Portugais") },
     ];
     // Noms des langues dans leur propre langue (non traduits).
     out property <[SelectItem]> languages: [
@@ -36,7 +78,23 @@ global SettingsNames {
     }
 
     public pure function theme(id: string) -> string {
-        return id == "light" ? themes[1].text : themes[0].text;
+        return id == "light" ? themes[2].text : id == "dark" ? themes[1].text : themes[0].text;
+    }
+
+    public pure function font-size(id: string) -> string {
+        return id == "12" ? font-sizes[0].text : id == "16" ? font-sizes[2].text
+            : id == "18" ? font-sizes[3].text : id == "20" ? font-sizes[4].text
+            : id == "" ? font-sizes[1].text : id + " px";
+    }
+
+    public pure function layout(id: string) -> string {
+        return id == "" ? @tr("Automatique")
+            : id == "fr" ? layouts[0].text : id == "fr(bepo)" ? layouts[1].text
+            : id == "be" ? layouts[2].text : id == "ch(fr)" ? layouts[3].text
+            : id == "ca" ? layouts[4].text : id == "us" ? layouts[5].text
+            : id == "us(intl)" ? layouts[6].text : id == "gb" ? layouts[7].text
+            : id == "de" ? layouts[8].text : id == "es" ? layouts[9].text
+            : id == "it" ? layouts[10].text : id == "pt" ? layouts[11].text : id;
     }
 
     public pure function language(id: string) -> string {
@@ -66,6 +124,35 @@ component SettingRow inherits VerticalLayout {
     }
 
     if root.hint != "": Hint { text: root.hint; }
+}
+
+// Pastille de couleur d'accent : cliquable, cerclée quand elle est choisie.
+component AccentSwatch inherits Rectangle {
+    in property <color> swatch;
+    in property <string> name;
+    in property <bool> current;
+    callback clicked();
+
+    width: Theme.font-size * 1.8;
+    height: self.width;
+    border-radius: self.width / 2;
+    border-width: root.current ? 2px : (area.has-hover ? 1px : 0px);
+    border-color: Theme.text;
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { area.clicked(); }
+
+    Rectangle {
+        width: parent.width - 6px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.swatch;
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 }
 
 // Section : titre puis lignes, dans une carte.
@@ -141,11 +228,62 @@ export component SettingsPage inherits Rectangle {
                 }
 
                 Section {
+                    title: @tr("Changement de fenêtre");
+
+                    SettingRow {
+                        label: @tr("Loadout de repli");
+                        hint: @tr("Loadout remis quand on quitte une fenêtre qui a une règle (un jeu). Un Loadout choisi à la main hors jeu reste en place d'une fenêtre à l'autre.");
+
+                        Select {
+                            width: Theme.font-size * 14;
+                            none-text: @tr("Dernier choix manuel");
+                            items: Status.loadouts;
+                            current-id: Settings.fallback-loadout;
+                            display-text: Settings.fallback-loadout == "" ? @tr("Dernier choix manuel") : Settings.fallback-name;
+                            selected(id) => { Settings.set-fallback-loadout(id); }
+                        }
+                    }
+
+                    SettingRow {
+                        label: @tr("Notification quand le Loadout change avec la fenêtre");
+                        hint: @tr("Une bulle du bureau affiche le nom du Loadout appliqué.")
+                            + (Status.daemon-running ? "" : "\n" + @tr("Le démon est arrêté : le réglage sera appliqué à son prochain démarrage."));
+
+                        CheckBox {
+                            checked: Settings.notifications;
+                            toggled(on) => { Settings.set-notifications(on); }
+                        }
+                    }
+                }
+
+                Section {
+                    title: @tr("Clavier");
+
+                    SettingRow {
+                        label: @tr("Layout clavier");
+                        hint: Settings.keyboard-layout == ""
+                            ? @tr("Détecté : {} ({}).", Buttons.layout, Buttons.layout-source)
+                            : @tr("Touches affichées et texte tapé selon ce layout, quel que soit celui du système.");
+
+                        Select {
+                            width: Theme.font-size * 14;
+                            none-text: @tr("Automatique");
+                            items: SettingsNames.layouts;
+                            current-id: Settings.keyboard-layout;
+                            display-text: SettingsNames.layout(Settings.keyboard-layout);
+                            selected(id) => { Settings.set-keyboard-layout(id); }
+                        }
+                    }
+                }
+
+                Section {
                     title: @tr("Apparence");
 
                     SettingRow {
                         label: @tr("Thème");
-                        hint: @tr("Les couleurs personnalisées de config.toml ([theme]) sont conservées.");
+                        hint: Settings.theme-base == "system"
+                            ? @tr("Suit le choix clair ou sombre du bureau.")
+                            : @tr("Les couleurs personnalisées de config.toml ([theme]) sont conservées.");
 
                         Select {
                             width: Theme.font-size * 14;
@@ -153,6 +291,42 @@ export component SettingsPage inherits Rectangle {
                             current-id: Settings.theme-base;
                             display-text: SettingsNames.theme(Settings.theme-base);
                             selected(id) => { Settings.set-theme-base(id); }
+                        }
+                    }
+
+                    SettingRow {
+                        label: @tr("Couleur d'accent");
+                        hint: @tr("Boutons principaux, sélection et cases cochées.");
+
+                        Button {
+                            text: @tr("Par défaut");
+                            primary: Settings.accent == "";
+                            clicked => { Settings.set-accent(""); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: Theme.spacing;
+                        alignment: start;
+
+                        for accent in SettingsNames.accents: AccentSwatch {
+                            swatch: accent.color;
+                            name: accent.name;
+                            current: Settings.accent == accent.id;
+                            clicked => { Settings.set-accent(accent.id); }
+                        }
+                    }
+
+                    SettingRow {
+                        label: @tr("Taille du texte");
+                        hint: @tr("Agrandit toute l'interface, utile sur un grand écran.");
+
+                        Select {
+                            width: Theme.font-size * 14;
+                            items: SettingsNames.font-sizes;
+                            current-id: Settings.font-size;
+                            display-text: SettingsNames.font-size(Settings.font-size);
+                            selected(id) => { Settings.set-font-size(id); }
                         }
                     }
 
@@ -179,6 +353,20 @@ export component SettingsPage inherits Rectangle {
                         CheckBox {
                             checked: Settings.check-updates;
                             toggled(on) => { Settings.set-check-updates(on); }
+                        }
+                    }
+
+                    SettingRow {
+                        label: @tr("Vérifier maintenant");
+                        hint: !Status.update-checkable ? @tr("Disponible seulement pour le paquet installé (.deb).")
+                            : Status.update-checking ? @tr("Vérification en cours…")
+                            : Status.update-up-to-date ? @tr("ADDR est à jour.")
+                            : Status.update-state != UpdateState.none ? @tr("Nouvelle version : {}.", Status.update-version) : "";
+
+                        Button {
+                            text: @tr("Vérifier");
+                            enabled: Status.update-checkable && !Status.update-checking;
+                            clicked => { Status.check-update(); }
                         }
                     }
                 }

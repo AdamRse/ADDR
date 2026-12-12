@@ -1,9 +1,12 @@
-//! Page Réglages : réglages globaux de `config.toml` (mises à jour, polling rate, langue,
-//! thème). Chaque changement est enregistré aussitôt par le thread du client ; la config
-//! relue revient par [`crate::client::Update::Config`] et s'applique à chaud (thème, langue).
+//! Page Réglages : réglages globaux de `config.toml` (polling rate, Loadout de repli,
+//! notifications, layout clavier, apparence, mises à jour…). Chaque changement est enregistré
+//! aussitôt par le thread du client ; la config relue revient par
+//! [`crate::client::Update::Config`] et s'applique à chaud (thème, langue).
+
+use std::cell::{Cell, RefCell};
 
 use addr_core::config::Config;
-use addr_core::{PollingRate, Theme, ThemeBase};
+use addr_core::{Color, KeyboardLayout, LoadoutId, PollingRate, Theme, ThemeBase};
 use slint::ComponentHandle;
 
 use crate::client::Command;
@@ -22,6 +25,18 @@ pub enum Setting {
     Language(Option<String>),
     /// Palette de départ du thème.
     ThemeBase(ThemeBase),
+    /// Couleur d'accent (`None` : celle de la palette).
+    Accent(Option<Color>),
+    /// Taille du texte en px (`None` : celle par défaut).
+    FontSize(Option<u32>),
+    /// Layout clavier forcé (`None` : détection automatique).
+    KeyboardLayout(Option<KeyboardLayout>),
+    /// Loadout remis en quittant un jeu (`None` : le dernier choisi à la main).
+    FallbackLoadout(Option<LoadoutId>),
+    /// Bulle quand le Loadout change avec la fenêtre.
+    Notifications(bool),
+    /// Fermer la fenêtre la réduit dans la zone de notification.
+    CloseToTray(bool),
 }
 
 impl Setting {
@@ -32,12 +47,21 @@ impl Setting {
             Self::PollingRate(rate) => config.polling_rate = rate,
             Self::Language(lang) => config.language = lang,
             Self::ThemeBase(base) => config.set_theme_base(base),
+            Self::Accent(color) => config.set_accent(color),
+            Self::FontSize(px) => config.set_font_size(px),
+            Self::KeyboardLayout(layout) => config.keyboard_layout = layout,
+            Self::FallbackLoadout(id) => config.fallback_loadout = id,
+            Self::Notifications(on) => config.notifications = on,
+            Self::CloseToTray(on) => config.close_to_tray = on,
         }
     }
 
-    /// Vrai si le démon doit relire la configuration (il applique le polling rate).
+    /// Vrai si le démon doit relire la configuration (polling rate, repli, notifications).
     pub fn concerns_daemon(&self) -> bool {
-        matches!(self, Self::PollingRate(_))
+        matches!(
+            self,
+            Self::PollingRate(_) | Self::FallbackLoadout(_) | Self::Notifications(_)
+        )
     }
 }
 
@@ -47,6 +71,47 @@ fn parse_polling(id: &str) -> Option<Option<PollingRate>> {
         return Some(None);
     }
     id.parse().ok().map(Some)
+}
+
+/// Valeur facultative choisie dans la page : `""` = aucune, sinon analysée.
+fn parse_optional<T: std::str::FromStr>(id: &str) -> Option<Option<T>> {
+    if id.is_empty() {
+        return Some(None);
+    }
+    id.parse().ok().map(Some)
+}
+
+thread_local! {
+    /// Dernière configuration reçue et préférence sombre du bureau : le thème « Système »
+    /// dépend des deux (thread de Slint).
+    static LAST: RefCell<Option<Config>> = const { RefCell::new(None) };
+    static SYSTEM_DARK: Cell<bool> = const { Cell::new(true) };
+    /// Noms des Loadouts (identifiant, nom), pour afficher le Loadout de repli.
+    static NAMES: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Nouvelle liste des Loadouts : le nom du Loadout de repli peut avoir changé.
+pub fn on_loadouts(window: &ui::AppWindow, names: Vec<(String, String)>) {
+    NAMES.with(|n| n.replace(names));
+    show_fallback_name(window);
+}
+
+/// Nom du Loadout de repli (son identifiant s'il est introuvable).
+fn show_fallback_name(window: &ui::AppWindow) {
+    let g = window.global::<ui::Settings>();
+    let id = g.get_fallback_loadout();
+    let name = NAMES.with(|n| {
+        n.borrow()
+            .iter()
+            .find(|(i, _)| *i == id.as_str())
+            .map_or_else(|| id.to_string(), |(_, name)| name.clone())
+    });
+    g.set_fallback_name(name.into());
+}
+
+/// Préférence du bureau connue avant le premier affichage.
+pub fn set_system_dark(dark: bool) {
+    SYSTEM_DARK.with(|d| d.set(dark));
 }
 
 /// Branche les callbacks du global `Settings`.
@@ -70,34 +135,81 @@ pub fn connect(window: &ui::AppWindow, pages: &Shared) {
         Some(base) => send(&p, Setting::ThemeBase(base)),
         None => log::warn!("thème inconnu : {id}"),
     });
+    let p = std::rc::Rc::clone(pages);
+    g.on_set_accent(move |id| match parse_optional::<Color>(&id) {
+        Some(c) => send(&p, Setting::Accent(c)),
+        None => log::warn!("couleur d'accent invalide : {id}"),
+    });
+    let p = std::rc::Rc::clone(pages);
+    g.on_set_font_size(move |id| match parse_optional::<u32>(&id) {
+        Some(px) => send(&p, Setting::FontSize(px)),
+        None => log::warn!("taille de texte invalide : {id}"),
+    });
+    let p = std::rc::Rc::clone(pages);
+    g.on_set_keyboard_layout(move |id| match parse_optional::<KeyboardLayout>(&id) {
+        Some(l) => send(&p, Setting::KeyboardLayout(l)),
+        None => log::warn!("layout invalide : {id}"),
+    });
+    let p = std::rc::Rc::clone(pages);
+    g.on_set_fallback_loadout(move |id| match parse_optional::<LoadoutId>(&id) {
+        Some(l) => send(&p, Setting::FallbackLoadout(l)),
+        None => log::warn!("Loadout de repli invalide : {id}"),
+    });
+    let p = std::rc::Rc::clone(pages);
+    g.on_set_notifications(move |on| send(&p, Setting::Notifications(on)));
+    let p = std::rc::Rc::clone(pages);
+    g.on_set_close_to_tray(move |on| send(&p, Setting::CloseToTray(on)));
 }
 
 /// Affiche la configuration dans la page et applique thème et langue (au démarrage puis à
 /// chaque modification de `config.toml`, par l'interface ou à la main).
 pub fn on_config(window: &ui::AppWindow, config: &Config) {
-    let (t, warnings) = Theme::from_table(&config.theme, true);
-    for w in &warnings {
-        log::warn!("{w}");
-    }
-    theme::apply(window, &t);
-
+    apply_theme(window, config);
     let g = window.global::<ui::Settings>();
     let language = config.language.clone().unwrap_or_default();
     // Changer de langue retraduit toute l'interface : seulement si elle a changé.
     if g.get_language() != language.as_str() || !g.get_ready() {
         i18n::select(config.language.as_deref());
     }
+    let text = |v: Option<String>| slint::SharedString::from(v.unwrap_or_default());
     g.set_language(language.into());
     g.set_check_updates(config.checks_updates());
-    g.set_polling_rate(
-        config
-            .polling_rate
-            .map(|r| r.hz().to_string())
-            .unwrap_or_default()
-            .into(),
-    );
+    g.set_polling_rate(text(config.polling_rate.map(|r| r.hz().to_string())));
     g.set_theme_base(config.theme_base().name().into());
+    g.set_accent(text(config.accent().map(|c| c.to_string())));
+    g.set_font_size(text(config.font_size().map(|px| px.to_string())));
+    g.set_keyboard_layout(text(
+        config.keyboard_layout.as_ref().map(ToString::to_string),
+    ));
+    g.set_fallback_loadout(text(
+        config.fallback_loadout.as_ref().map(ToString::to_string),
+    ));
+    g.set_notifications(config.notifications);
+    g.set_close_to_tray(config.close_to_tray);
+    show_fallback_name(window);
     g.set_ready(true);
+    LAST.with(|l| l.replace(Some(config.clone())));
+}
+
+/// Nouvelle préférence clair/sombre du bureau : le thème est réappliqué s'il la suit.
+pub fn on_color_scheme(window: &ui::AppWindow, dark: bool) {
+    if SYSTEM_DARK.with(|d| d.replace(dark)) == dark {
+        return;
+    }
+    LAST.with(|l| {
+        if let Some(config) = l.borrow().as_ref() {
+            apply_theme(window, config);
+        }
+    });
+}
+
+/// Thème de la configuration, `base = "system"` résolu avec la préférence du bureau.
+fn apply_theme(window: &ui::AppWindow, config: &Config) {
+    let (t, warnings) = Theme::from_table(&config.theme, SYSTEM_DARK.with(Cell::get));
+    for w in &warnings {
+        log::warn!("{w}");
+    }
+    theme::apply(window, &t);
 }
 
 #[cfg(test)]
@@ -113,20 +225,43 @@ mod tests {
         Setting::CheckUpdates(false).apply(&mut c);
         Setting::PollingRate(Some(PollingRate::Hz500)).apply(&mut c);
         Setting::ThemeBase(ThemeBase::Light).apply(&mut c);
+        Setting::FontSize(Some(18)).apply(&mut c);
+        Setting::Notifications(true).apply(&mut c);
         assert_eq!(c.check_updates, Some(false));
         assert_eq!(c.polling_rate, Some(PollingRate::Hz500));
         assert_eq!(c.theme_base(), ThemeBase::Light);
+        assert_eq!(c.font_size(), Some(18));
+        assert!(c.notifications && !c.close_to_tray);
         assert_eq!(c.language.as_deref(), Some("en"));
         Setting::Language(None).apply(&mut c);
         assert_eq!(c.language, None);
     }
 
     #[test]
-    fn polling_ids() {
+    fn page_ids() {
         assert_eq!(parse_polling(""), Some(None));
         assert_eq!(parse_polling("250"), Some(Some(PollingRate::Hz250)));
         assert_eq!(parse_polling("300"), None);
+        assert_eq!(
+            parse_optional::<KeyboardLayout>("fr(bepo)"),
+            Some(Some(KeyboardLayout::new("fr", Some("bepo")).unwrap()))
+        );
+        assert_eq!(parse_optional::<Color>(""), Some(None));
+        assert_eq!(parse_optional::<Color>("#zz0000"), None);
+        assert_eq!(parse_optional::<LoadoutId>("Pas Valide"), None);
         assert!(Setting::PollingRate(None).concerns_daemon());
+        assert!(Setting::FallbackLoadout(None).concerns_daemon());
         assert!(!Setting::CheckUpdates(true).concerns_daemon());
+        assert!(!Setting::KeyboardLayout(None).concerns_daemon());
+    }
+
+    /// Les tailles proposées dans `settings.slint` doivent être acceptées par le thème.
+    #[test]
+    fn font_sizes_are_valid_theme_values() {
+        for px in [12, 16, 18, 20] {
+            let mut c = Config::default();
+            c.set_font_size(Some(px));
+            assert!(Theme::from_table(&c.theme, true).1.is_empty(), "{px}");
+        }
     }
 }

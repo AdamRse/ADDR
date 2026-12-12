@@ -54,6 +54,11 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
     match update {
         Update::State(snap) => {
             apply_snapshot(&status, &snap);
+            let names = snap
+                .loadouts
+                .iter()
+                .map(|l| (l.id.clone(), l.name().to_owned()));
+            settings::on_loadouts(window, names.collect());
             pages::on_snapshot(window, pages, snap);
         }
         Update::Starting(on) => status.set_daemon_starting(on),
@@ -101,6 +106,7 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
         Update::Capturing(on) => window.global::<ui::Loadouts>().set_capturing(on),
         Update::Layout(layout) => pages::on_layout(window, pages, layout),
         Update::Config(config) => settings::on_config(window, &config),
+        Update::ColorScheme(dark) => settings::on_color_scheme(window, dark),
     }
 }
 

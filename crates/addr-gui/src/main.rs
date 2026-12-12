@@ -8,11 +8,13 @@
 //!   [`status`] le relie aux globals Slint. [`edit`] : modifications des Loadouts.
 //! - [`pages`] : pages Loadouts et Boutons ; [`editor`] (brouillon d'un binding),
 //!   [`capture`] (touche au clavier), [`keyboard`] (clavier visuel).
-//! - [`settings`] : page Réglages (`config.toml`), thème et langue appliqués à chaud.
+//! - [`settings`] : page Réglages (`config.toml`), thème et langue appliqués à chaud ;
+//!   [`appearance`] : préférence clair/sombre du bureau (thème « Système »).
 //! - [`update`] : recherche et installation d'une nouvelle version (GitHub).
 //!
 //! Le processus ne vit que le temps de la fenêtre : la fermer quitte l'application.
 
+mod appearance;
 mod capture;
 mod client;
 mod dpi;
@@ -57,6 +59,12 @@ fn main() -> anyhow::Result<()> {
     slint::set_xdg_app_id(APP_ID).context("identifiant d'application")?;
 
     // Thème et langue posés avant l'affichage (le client renverra la même configuration).
+    // Thème « Système » : préférence du bureau lue d'abord, pour ne pas clignoter.
+    if config.theme_base() == addr_core::ThemeBase::System
+        && let Some(dark) = appearance::read_blocking(std::time::Duration::from_millis(150))
+    {
+        settings::set_system_dark(dark);
+    }
     settings::on_config(&window, &config);
 
     status::connect(&window, store).context("démarrage du client du démon")?;

@@ -24,6 +24,7 @@ use addr_ipc::{AddrProxy, BUS_NAME, OBJECT_PATH};
 use tokio::sync::mpsc;
 use zbus::export::futures_core::Stream;
 
+use crate::appearance::{self, SchemeWatcher};
 use crate::edit::{self, Done, Edit};
 use crate::portal::{self, Dialog, PortalError};
 use crate::settings::Setting;
@@ -192,6 +193,8 @@ pub enum Update {
     Layout(LayoutInfo),
     /// Réglages globaux (à chaque modification de `config.toml`).
     Config(Box<Config>),
+    /// Préférence clair/sombre du bureau (vrai = sombre), au démarrage et à chaque changement.
+    ColorScheme(bool),
 }
 
 /// Lance le client dans son thread. `notify` reçoit chaque [`Update`] (depuis ce thread).
@@ -298,6 +301,18 @@ impl<F: Fn(Update)> Client<F> {
             None => None,
         };
         self.send_layout().await;
+        let mut schemes = match &bus {
+            Some(b) => {
+                if let Some(dark) = appearance::read(&b.conn).await {
+                    (self.notify)(Update::ColorScheme(dark));
+                }
+                SchemeWatcher::new(&b.conn)
+                    .await
+                    .map_err(|e| log::debug!("préférence clair/sombre : {e}"))
+                    .ok()
+            }
+            None => None,
+        };
 
         let mut start_deadline: Option<Pin<Box<tokio::time::Sleep>>> = None;
         let mut files_deadline: Option<Pin<Box<tokio::time::Sleep>>> = None;
@@ -397,6 +412,13 @@ impl<F: Fn(Update)> Client<F> {
                         self.send_layout().await;
                         self.send_config();
                     }
+                }
+                dark = next_scheme(&mut schemes) => {
+                    match dark {
+                        Some(dark) => (self.notify)(Update::ColorScheme(dark)),
+                        None => schemes = None,
+                    }
+                    continue;
                 }
                 changed = next_layout(&mut layouts) => {
                     if changed {
@@ -691,6 +713,14 @@ async fn bus_event(bus: &mut Option<Bus>) {
 async fn next_layout(watcher: &mut Option<LayoutWatcher>) -> bool {
     match watcher {
         Some(w) => w.next().await.is_some(),
+        None => std::future::pending().await,
+    }
+}
+
+/// Attend une nouvelle préférence clair/sombre (`None` : portail disparu), jamais sans suivi.
+async fn next_scheme(watcher: &mut Option<SchemeWatcher>) -> Option<bool> {
+    match watcher {
+        Some(w) => w.next().await,
         None => std::future::pending().await,
     }
 }

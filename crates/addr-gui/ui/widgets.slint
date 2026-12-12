@@ -83,12 +83,41 @@ export struct SelectItem {
 }
 
 // Liste déroulante thémée (remplace la ComboBox standard, qui suit le style Slint et non `Theme`).
+// Entrée de la liste d'un Select.
+component SelectEntry inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    callback clicked();
+
+    height: Theme.font-size + 2 * Theme.spacing;
+    border-radius: Theme.radius * 0.75;
+    background: entry-area.has-hover ? Theme.surface-alt : transparent;
+
+    Text {
+        x: Theme.spacing;
+        width: parent.width - 2 * Theme.spacing;
+        text: root.text;
+        color: root.current ? Theme.accent : Theme.text;
+        font-size: Theme.font-size;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    entry-area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 export component Select inherits Rectangle {
     in property <[SelectItem]> items;
     in property <string> current-id;
     // Texte affiché (fourni par l'appelant : Slint ne sait pas chercher dans un tableau).
     in property <string> display-text;
     in property <bool> enabled: true;
+    // Entrée en tête de liste (identifiant "") quand la liste vient de Rust et que ce choix,
+    // lui, doit être traduit dans Slint ; vide = aucune.
+    in property <string> none-text;
     callback selected(id: string);
 
     border-radius: Theme.radius;
@@ -146,25 +175,16 @@ export component Select inherits Rectangle {
             VerticalLayout {
                 padding: Theme.spacing * 0.5;
 
-                for item in root.items: Rectangle {
-                    height: Theme.font-size + 2 * Theme.spacing;
-                    border-radius: Theme.radius * 0.75;
-                    background: item-area.has-hover ? Theme.surface-alt : transparent;
+                if root.none-text != "": SelectEntry {
+                    text: root.none-text;
+                    current: root.current-id == "";
+                    clicked => { root.selected(""); }
+                }
 
-                    Text {
-                        x: Theme.spacing;
-                        width: parent.width - 2 * Theme.spacing;
-                        text: item.text;
-                        color: item.id == root.current-id ? Theme.accent : Theme.text;
-                        font-size: Theme.font-size;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-
-                    item-area := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.selected(item.id); }
-                    }
+                for item in root.items: SelectEntry {
+                    text: item.text;
+                    current: item.id == root.current-id;
+                    clicked => { root.selected(item.id); }
                 }
             }
         }

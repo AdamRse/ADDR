@@ -681,3 +681,153 @@ msgstr "Check for a new version when the interface opens"
 
 msgid "Interroge GitHub une fois à chaque ouverture. Rien n'est installé sans votre accord."
 msgstr "Asks GitHub once each time it opens. Nothing is installed without your consent."
+
+msgid "Système"
+msgstr "System"
+
+msgid "Petite"
+msgstr "Small"
+
+msgid "Normale"
+msgstr "Normal"
+
+msgid "Grande"
+msgstr "Large"
+
+msgid "Très grande"
+msgstr "Very large"
+
+msgid "Immense"
+msgstr "Huge"
+
+msgid "Bleu"
+msgstr "Blue"
+
+msgid "Indigo"
+msgstr "Indigo"
+
+msgid "Violet"
+msgstr "Purple"
+
+msgid "Rose"
+msgstr "Pink"
+
+msgid "Rouge"
+msgstr "Red"
+
+msgid "Orange"
+msgstr "Orange"
+
+msgid "Ambre"
+msgstr "Amber"
+
+msgid "Vert"
+msgstr "Green"
+
+msgid "Turquoise"
+msgstr "Teal"
+
+msgid "Français (AZERTY)"
+msgstr "French (AZERTY)"
+
+msgid "Français (BÉPO)"
+msgstr "French (BÉPO)"
+
+msgid "Belge (AZERTY)"
+msgstr "Belgian (AZERTY)"
+
+msgid "Suisse romand (QWERTZ)"
+msgstr "Swiss French (QWERTZ)"
+
+msgid "Français canadien"
+msgstr "Canadian French"
+
+msgid "Anglais américain (QWERTY)"
+msgstr "English (US, QWERTY)"
+
+msgid "Anglais international"
+msgstr "English (international)"
+
+msgid "Anglais britannique"
+msgstr "English (UK)"
+
+msgid "Allemand (QWERTZ)"
+msgstr "German (QWERTZ)"
+
+msgid "Espagnol"
+msgstr "Spanish"
+
+msgid "Italien"
+msgstr "Italian"
+
+msgid "Portugais"
+msgstr "Portuguese"
+
+msgid "Automatique"
+msgstr "Automatic"
+
+msgid "Changement de fenêtre"
+msgstr "Window switching"
+
+msgid "Loadout de repli"
+msgstr "Fallback Loadout"
+
+msgid "Loadout remis quand on quitte une fenêtre qui a une règle (un jeu). Un Loadout choisi à la main hors jeu reste en place d'une fenêtre à l'autre."
+msgstr "Loadout restored when leaving a window that has a rule (a game). A Loadout picked by hand outside games stays in place from one window to the next."
+
+msgid "Dernier choix manuel"
+msgstr "Last manual choice"
+
+msgid "Notification quand le Loadout change avec la fenêtre"
+msgstr "Notify when the Loadout changes with the window"
+
+msgid "Une bulle du bureau affiche le nom du Loadout appliqué."
+msgstr "A desktop notification shows the name of the applied Loadout."
+
+msgid "Clavier"
+msgstr "Keyboard"
+
+msgid "Layout clavier"
+msgstr "Keyboard layout"
+
+msgid "Détecté : {} ({})."
+msgstr "Detected: {} ({})."
+
+msgid "Touches affichées et texte tapé selon ce layout, quel que soit celui du système."
+msgstr "Keys are shown and text is typed with this layout, whatever the system one is."
+
+msgid "Suit le choix clair ou sombre du bureau."
+msgstr "Follows the light or dark choice of the desktop."
+
+msgid "Couleur d'accent"
+msgstr "Accent color"
+
+msgid "Boutons principaux, sélection et cases cochées."
+msgstr "Main buttons, selection and checked boxes."
+
+msgid "Par défaut"
+msgstr "Default"
+
+msgid "Taille du texte"
+msgstr "Text size"
+
+msgid "Agrandit toute l'interface, utile sur un grand écran."
+msgstr "Enlarges the whole interface, useful on a big screen."
+
+msgid "Vérifier maintenant"
+msgstr "Check now"
+
+msgid "Disponible seulement pour le paquet installé (.deb)."
+msgstr "Only available for the installed package (.deb)."
+
+msgid "Vérification en cours…"
+msgstr "Checking…"
+
+msgid "ADDR est à jour."
+msgstr "ADDR is up to date."
+
+msgid "Nouvelle version : {}."
+msgstr "New version: {}."
+
+msgid "Vérifier"
+msgstr "Check"
