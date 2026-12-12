@@ -105,7 +105,7 @@ pub fn connect(window: &ui::AppWindow, enabled: bool) {
     std::thread::spawn(move || {
         let result = check(&current);
         let _ = weak.upgrade_in_event_loop(move |w| match result {
-            Ok(None) => {}
+            Ok(None) => log::debug!("aucune mise à jour"),
             Ok(Some(available)) => {
                 w.global::<ui::Status>()
                     .set_update_version(SharedString::from(available.version.as_str()));

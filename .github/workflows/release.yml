@@ -1,0 +1,71 @@
+# Publie une release quand la version de Cargo.toml change sur master (D74) :
+# compile le .deb sur Ubuntu 22.04 (bibliothèque C ancienne = paquet compatible avec
+# Ubuntu 22.04+ et Debian 12+, D64), le vérifie (scripts/test-deb.sh), puis crée la
+# release v<version> avec le .deb et SHA256SUMS. Version déjà publiée : rien à faire.
+name: release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version to publish
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "Release v$version already published: nothing to do."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build dependencies
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential pkg-config libudev-dev libxkbcommon-dev libfontconfig-dev dpkg-dev
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.version.outputs.publish == 'true'
+
+      - name: Unit tests
+        if: steps.version.outputs.publish == 'true'
+        run: cargo test --workspace --locked
+
+      - name: Build the package
+        if: steps.version.outputs.publish == 'true'
+        run: scripts/build-deb.sh
+
+      - name: Test the package
+        if: steps.version.outputs.publish == 'true'
+        run: scripts/test-deb.sh "" ubuntu:22.04
+
+      - name: Publish the release
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cd target/deb
+          sha256sum addr_*.deb > SHA256SUMS
+          gh release create "v$VERSION" addr_*.deb SHA256SUMS \
+            --target "$GITHUB_SHA" --title "ADDR $VERSION" --generate-notes
