@@ -40,7 +40,7 @@ enum Command {
     Unbind(bind::UnbindArgs),
     /// Réglages DPI du Loadout actif (ou --loadout ID) : show, stages, start, sniper, lift, snap, reset.
     Dpi(dpi::Args),
-    /// Éclairage du Loadout actif (ou --loadout ID) : show, set, unset, reset.
+    /// Éclairage du Loadout actif (ou --loadout ID) : show, set, unset, import, save.
     Rgb(rgb::Args),
     /// Polling rate global : show (défaut), set, unset.
     Polling {

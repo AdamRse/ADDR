@@ -39,9 +39,9 @@
 
 ## RGB
 - Zones (`Zone`) : `front` (avant), `wheel` (molette), `dpi` (indicateur DPI), `side` (bloc latéral), `logo`. Effets (`Lighting`, extensible) : `static` (couleur) et `off`. Pas d'effet animé : la souris n'en expose aucun, et le démon n'anime pas (D62).
-- Section `[rgb]` optionnelle du Loadout. Absente ou vide : éclairage de la souris (effet de son profil). Présente : ADDR pilote tout ; zone absente = éteinte, sauf `dpi` = couleur du palier courant.
-- Appliqué en valeurs actives par le démon ; éclairage de la souris rendu pour un Loadout sans `[rgb]` et à l'arrêt. Un Loadout en mode logiciel (DPI± ou clic molette remappés) fige l'effet animé de la souris.
-- CLI : `addr rgb [show|set ZONE|all COULEUR|off|unset ZONE|all|reset] [--loadout ID]` ; `all` = toutes les zones sauf `dpi`.
+- Toujours des couleurs fixes, appliquées en valeurs actives par le démon (D78). Section `[rgb]` optionnelle du Loadout. Absente ou vide : couleurs enregistrées dans la souris (propriété D-Bus `MouseLighting`, blanc si illisibles). Présente : zone absente = éteinte, sauf `dpi` = couleur du palier courant. Modifier une zone d'un Loadout sans `[rgb]` part des couleurs qu'il affiche.
+- Importer depuis la souris : recopie les 4 couleurs enregistrées dans le Loadout (`dpi` inchangé). Enregistrer dans la souris (`SaveLighting`) : écrit les couleurs du Loadout en mémoire (sans `dpi`), puis le démon réapplique. 1b8b seulement ; à l'arrêt du démon, la souris reprend l'éclairage de son profil.
+- CLI : `addr rgb [show|set ZONE|all COULEUR|off|unset ZONE|all|import|save] [--loadout ID]` ; `all` = toutes les zones sauf `dpi` ; `save` passe par le démon s'il tourne, sinon écrit directement.
 
 ## Détection de fenêtre (très important)
 - Chaque Loadout porte une liste de règles `window_classes` (D49) : texte comparé à la classe de la fenêtre (`resourceClass` ou `resourceName`), `match = "exact"` (défaut) ou `"contains"`, `case_sensitive` (faux par défaut). Quand la fenêtre active correspond, le Loadout est appliqué ; en la quittant (autre fenêtre sans règle, bureau vide), le Loadout choisi à la main revient (D51), ou le **Loadout de repli** s'il est réglé (`fallback_loadout`, qui devient alors le Loadout de base ; un choix manuel hors jeu reste en place d'une fenêtre à l'autre). Option `notifications` : une bulle du bureau (nom du Loadout, classe de la fenêtre) à chaque changement dû à la fenêtre. Une règle exacte l'emporte sur « contient », puis l'ordre des identifiants.
