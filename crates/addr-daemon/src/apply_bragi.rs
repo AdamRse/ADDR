@@ -303,8 +303,8 @@ impl Applier for BragiApplier {
         }
         bragi::set_poll_interval(&mut t, rate.interval_ms())?;
         self.polling_written = Some((rate, Instant::now()));
-        log::info!("polling rate {rate} appliqué");
-        Ok(false)
+        log::info!("polling rate {rate} : la souris se reconnecte");
+        Ok(true)
     }
 
     fn apply(&mut self, id: &LoadoutId, loadout: &Loadout) -> anyhow::Result<()> {
