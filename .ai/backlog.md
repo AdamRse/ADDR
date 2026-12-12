@@ -6,6 +6,8 @@ Pas de tache terminée, la tache est supprimée dans le dernier commit.
 
 - **Intensité des LED** sur chaque zones dans le menu RGB. Ainsi qu'une intensité générale en bas. L'intensité générale force toutes les zones, et chaque zone peut ensuite être réglé séparément, le dernier réglage prévaut, tout s'applique en temps réel.
 
+- **Leds arc en ciel**, ajouter la fonctionnalité pour que les leds changent de couleur selon des patterns définis par l'utilisateur. Avant de faire cette fonctionalité, il faudra vérifier que ça ne charge pas trop le démon ou le processus addr. Le démon et l'interface doivent rester très légers.
+
 - **RGB : couleurs fixes uniquement, import et enregistrement dans la souris** (revoit D62).
   - Supprimer les boutons « Éclairage de la souris » / « Couleurs fixes » : la page RGB est toujours en couleurs fixes. Un Loadout sans `[rgb]` reçoit des couleurs par défaut, à décider (couleurs de la souris lues au moment de la création ?).
   - Option « Importer depuis la souris » : remplit les couleurs du Loadout sélectionné avec celles de la souris.
