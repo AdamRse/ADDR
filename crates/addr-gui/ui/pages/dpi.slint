@@ -1,0 +1,349 @@
+// Page DPI : paliers et capteur du Loadout ouvert. Soit les réglages de la souris, soit ceux
+// du Loadout, appliqués par le démon en valeurs actives (D46). Chaque modification est
+// enregistrée aussitôt : la souris change de DPI en direct si le Loadout est actif.
+
+import { Theme } from "../theme.slint";
+import { Button, Hint, IconButton, SectionTitle, Select, SelectItem, TextField } from "../widgets.slint";
+import { Dpi, Loadouts, StageRow, Status } from "../state.slint";
+
+// Textes de la page.
+global DpiNames {
+    out property <[SelectItem]> lifts: [
+        { id: "", text: @tr("Réglage de la souris") },
+        { id: "1", text: @tr("1 (le plus bas)") },
+        { id: "2", text: "2" },
+        { id: "3", text: "3" },
+        { id: "4", text: "4" },
+        { id: "5", text: @tr("5 (le plus haut)") },
+    ];
+    out property <[SelectItem]> snaps: [
+        { id: "", text: @tr("Réglage de la souris") },
+        { id: "on", text: @tr("Activée") },
+        { id: "off", text: @tr("Désactivée") },
+    ];
+
+    public pure function item(items: [SelectItem], id: string) -> string {
+        return id == "" ? items[0].text
+            : id == "1" || id == "on" ? items[1].text
+            : id == "2" || id == "off" ? items[2].text
+            : id == "3" ? items[3].text
+            : id == "4" ? items[4].text
+            : id == "5" ? items[5].text
+            : id;
+    }
+}
+
+// Champ écrit sur Entrée ou à la perte du focus, s'il a changé. Bordure rouge si invalide.
+component CommitField inherits TextField {
+    in property <string> value;
+    // Renvoie faux si la saisie est invalide.
+    callback commit(text: string) -> bool;
+
+    property <bool> bad;
+    text: root.value;
+    border-color: root.bad ? Theme.danger : self.has-focus ? Theme.accent : Theme.border;
+    accepted(text) => { root.bad = !root.commit(text); }
+    changed has-focus => {
+        if !self.has-focus && self.text != root.value {
+            root.bad = !root.commit(self.text);
+        }
+    }
+}
+
+// Ligne d'un palier : palier par défaut, DPI, couleur de l'indicateur, suppression.
+component StageLine inherits Rectangle {
+    in property <StageRow> stage;
+    in property <int> index;
+    in property <bool> is-default;
+    in property <bool> removable;
+    callback make-default();
+    callback remove();
+    callback set-dpi(text: string) -> bool;
+    callback set-color(text: string) -> bool;
+
+    height: layout.preferred-height;
+    border-radius: Theme.radius;
+    background: root.is-default ? Theme.surface-alt : transparent;
+
+    layout := HorizontalLayout {
+        padding: Theme.spacing * 0.5;
+        padding-left: Theme.spacing;
+        spacing: Theme.spacing * 1.5;
+
+        // Bouton radio « par défaut ».
+        Rectangle {
+            width: Theme.font-size * 1.2;
+            height: self.width;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.width / 2;
+            border-width: 2px;
+            border-color: root.is-default ? Theme.accent : radio.has-hover ? Theme.text : Theme.border;
+            accessible-role: button;
+            accessible-label: @tr("Palier par défaut");
+
+            Rectangle {
+                width: parent.width * 0.5;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: Theme.accent;
+                visible: root.is-default;
+            }
+
+            radio := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.make-default(); }
+            }
+        }
+
+        Text {
+            text: @tr("Palier {}", root.index + 1);
+            color: Theme.text;
+            font-size: Theme.font-size;
+            font-weight: root.is-default ? 600 : 400;
+            vertical-alignment: center;
+            min-width: Theme.font-size * 5;
+        }
+
+        CommitField {
+            value: root.stage.dpi;
+            input-type: number;
+            placeholder: "800";
+            min-width: Theme.font-size * 5;
+            horizontal-stretch: 0;
+            commit(text) => { return root.set-dpi(text); }
+        }
+
+        Text {
+            text: @tr("DPI");
+            color: Theme.text-muted;
+            font-size: Theme.font-size-small;
+            vertical-alignment: center;
+        }
+
+        Rectangle { width: Theme.spacing; }
+
+        // Couleur de l'indicateur pour ce palier.
+        Rectangle {
+            width: Theme.font-size * 1.6;
+            height: self.width;
+            y: (parent.height - self.height) / 2;
+            border-radius: Theme.radius * 0.5;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: root.stage.hex != "" ? root.stage.color : Theme.bg;
+        }
+
+        CommitField {
+            value: root.stage.hex;
+            placeholder: @tr("Couleur de la souris");
+            min-width: Theme.font-size * 9;
+            horizontal-stretch: 0;
+            commit(text) => { return root.set-color(text); }
+        }
+
+        IconButton {
+            icon: "M4 7 H20 M9 7 V4 H15 V7 M6 7 L7 20 H17 L18 7";
+            label: @tr("Supprimer le palier");
+            tone: Theme.danger;
+            enabled: root.removable;
+            y: (parent.height - self.height) / 2;
+            clicked => { root.remove(); }
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+    }
+}
+
+// Ligne « libellé : réglage ».
+component SettingLine inherits HorizontalLayout {
+    in property <string> label;
+    spacing: Theme.spacing * 1.5;
+    alignment: start;
+
+    Text {
+        text: root.label;
+        color: Theme.text;
+        font-size: Theme.font-size;
+        vertical-alignment: center;
+        min-width: Theme.font-size * 12;
+    }
+
+    @children
+}
+
+export component DpiPage inherits Rectangle {
+    // Change un réglage du Loadout ouvert.
+    function change(field: string, index: int, value: string) -> bool {
+        return Dpi.change(Loadouts.selected-id, field, index, value);
+    }
+
+    VerticalLayout {
+        padding: Theme.spacing * 2;
+        spacing: Theme.spacing * 1.5;
+
+        HorizontalLayout {
+            spacing: Theme.spacing * 1.5;
+
+            Text {
+                text: @tr("DPI");
+                color: Theme.text;
+                font-size: Theme.font-size-title;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            Text {
+                text: @tr("Loadout modifié");
+                color: Theme.text-muted;
+                font-size: Theme.font-size-small;
+                vertical-alignment: center;
+            }
+
+            Select {
+                items: Status.loadouts;
+                current-id: Loadouts.selected-id;
+                display-text: Loadouts.selected-name;
+                selected(id) => { Loadouts.select(id); }
+            }
+        }
+
+        if Loadouts.selected-error != "": Text {
+            text: @tr("Ce Loadout est invalide : {}", Loadouts.selected-error);
+            color: Theme.danger;
+            font-size: Theme.font-size;
+            wrap: word-wrap;
+        }
+
+        if Loadouts.selected-error == "": flick := Flickable {
+            vertical-stretch: 1;
+            content-height: form.preferred-height;
+
+            form := VerticalLayout {
+                width: flick.width;
+                spacing: Theme.spacing;
+                alignment: start;
+
+                HorizontalLayout {
+                    spacing: Theme.spacing;
+                    alignment: start;
+
+                    Button {
+                        text: @tr("Réglages de la souris");
+                        primary: !Dpi.custom;
+                        clicked => {
+                            if Dpi.custom {
+                                Dpi.reset(Loadouts.selected-id);
+                            }
+                        }
+                    }
+
+                    Button {
+                        text: @tr("Réglages du Loadout");
+                        primary: Dpi.custom;
+                        clicked => {
+                            if !Dpi.custom {
+                                Dpi.customize(Loadouts.selected-id);
+                            }
+                        }
+                    }
+                }
+
+                Hint {
+                    text: Dpi.custom
+                        ? @tr("Réglages appliqués par le démon addrd dès que ce Loadout devient actif, sans rien écrire dans la mémoire de la souris. Quand le démon s'arrête, la souris reprend ses propres réglages.")
+                        : @tr("La souris garde ses propres paliers DPI, changés par ses boutons DPI+ et DPI−. Si ces boutons sont remappés, choisissez « Réglages du Loadout » pour régler le DPI ici.");
+                }
+
+                if !Status.daemon-running: Hint {
+                    text: @tr("Le démon est arrêté : les réglages seront appliqués à son démarrage.");
+                    color: Theme.warning;
+                }
+
+                if Dpi.custom: VerticalLayout {
+                    spacing: Theme.spacing;
+
+                    Rectangle { height: Theme.spacing * 0.5; }
+
+                    SectionTitle { text: @tr("Paliers"); }
+
+                    Hint {
+                        text: @tr("Le palier par défaut (rond coché) est appliqué dès que le Loadout devient actif : c'est lui qui fixe le DPI quand DPI+ et DPI− sont remappés. DPI de 100 à 18000 par pas de 50, couleur au format #rrggbb.");
+                    }
+
+                    if Dpi.stages.length == 0: Hint {
+                        text: @tr("Aucun palier : la souris garde les siens.");
+                    }
+
+                    for stage[i] in Dpi.stages: StageLine {
+                        stage: stage;
+                        index: i;
+                        is-default: Dpi.start == i;
+                        removable: Dpi.stages.length > 1;
+                        make-default => { root.change("start", i, ""); }
+                        remove => { root.change("remove", i, ""); }
+                        set-dpi(text) => { return root.change("stage", i, text); }
+                        set-color(text) => { return root.change("color", i, text); }
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+
+                        Button {
+                            text: @tr("Ajouter un palier");
+                            enabled: Dpi.stages.length < 5;
+                            clicked => { root.change("add", -1, ""); }
+                        }
+                    }
+
+                    Rectangle { height: Theme.spacing * 0.5; }
+
+                    SectionTitle { text: @tr("Capteur"); }
+
+                    SettingLine {
+                        label: @tr("DPI du sniper");
+
+                        CommitField {
+                            value: Dpi.sniper;
+                            input-type: number;
+                            placeholder: @tr("Souris");
+                            min-width: Theme.font-size * 6;
+                            commit(text) => { return root.change("sniper", -1, text); }
+                        }
+                    }
+
+                    Hint {
+                        text: @tr("DPI utilisé tant qu'un bouton « Sniper » sans DPI précis est maintenu. Vide : palier sniper de la souris.");
+                    }
+
+                    SettingLine {
+                        label: @tr("Hauteur de décollage");
+
+                        Select {
+                            items: DpiNames.lifts;
+                            current-id: Dpi.lift;
+                            display-text: DpiNames.item(DpiNames.lifts, Dpi.lift);
+                            selected(id) => { root.change("lift", -1, id); }
+                        }
+                    }
+
+                    SettingLine {
+                        label: @tr("Correction d'angle");
+
+                        Select {
+                            items: DpiNames.snaps;
+                            current-id: Dpi.snap;
+                            display-text: DpiNames.item(DpiNames.snaps, Dpi.snap);
+                            selected(id) => { root.change("snap", -1, id); }
+                        }
+                    }
+
+                    Hint {
+                        text: @tr("La correction d'angle redresse les mouvements presque horizontaux ou verticaux. La hauteur de décollage est la distance à laquelle le capteur cesse de suivre la surface.");
+                    }
+                }
+            }
+        }
+    }
+}

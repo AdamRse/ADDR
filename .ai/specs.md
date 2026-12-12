@@ -34,7 +34,7 @@
 ## DPI et capteur
 - Section `[dpi]` optionnelle du Loadout ; tout réglage absent garde celui de la souris. Paliers 1 à 5 (100 à 18000 par 50, X et Y séparables), couleur de l'indicateur par palier (absente = celle de la souris), palier de départ, sniper (DPI de `dpi_shift` sans valeur), lift 1–5, angle snap.
 - Appliqué en valeurs actives par le démon à chaque branchement/changement de Loadout ; réglages d'origine rendus pour un Loadout sans `[dpi]` et à l'arrêt (D46).
-- CLI : `addr dpi [show|stages|start|sniper|lift|snap|reset] [--loadout ID]` ; `none` remet un réglage à celui de la souris.
+- CLI : `addr dpi [show|stages|start|sniper|lift|snap|reset] [--loadout ID]` ; `none` remet un réglage à celui de la souris. GUI : page DPI (`ui.md`), sans DPI X/Y séparés.
 - Polling rate : réglage **global** (`config.toml`), 125/250/500/1000 Hz, `addr polling [show|set|unset]` ; un changement reconnecte la souris (~1 s, D47).
 
 ## RGB

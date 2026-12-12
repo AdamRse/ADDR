@@ -519,3 +519,81 @@ msgstr "Apply to all zones"
 
 msgid "« Toutes les zones » laisse l'indicateur DPI de côté : il garde son propre réglage."
 msgstr "“All zones” leaves the DPI indicator out: it keeps its own setting."
+
+msgid "DPI"
+msgstr "DPI"
+
+msgid "Réglage de la souris"
+msgstr "Mouse setting"
+
+msgid "1 (le plus bas)"
+msgstr "1 (lowest)"
+
+msgid "5 (le plus haut)"
+msgstr "5 (highest)"
+
+msgid "Activée"
+msgstr "On"
+
+msgid "Désactivée"
+msgstr "Off"
+
+msgid "Palier par défaut"
+msgstr "Default stage"
+
+msgid "Palier {}"
+msgstr "Stage {}"
+
+msgid "Couleur de la souris"
+msgstr "Mouse color"
+
+msgid "Supprimer le palier"
+msgstr "Remove stage"
+
+msgid "Réglages de la souris"
+msgstr "Mouse settings"
+
+msgid "Réglages du Loadout"
+msgstr "Loadout settings"
+
+msgid "Réglages appliqués par le démon addrd dès que ce Loadout devient actif, sans rien écrire dans la mémoire de la souris. Quand le démon s'arrête, la souris reprend ses propres réglages."
+msgstr "Settings are applied by the addrd daemon as soon as this Loadout becomes active, without writing anything to the mouse memory. When the daemon stops, the mouse goes back to its own settings."
+
+msgid "La souris garde ses propres paliers DPI, changés par ses boutons DPI+ et DPI−. Si ces boutons sont remappés, choisissez « Réglages du Loadout » pour régler le DPI ici."
+msgstr "The mouse keeps its own DPI stages, changed with its DPI+ and DPI− buttons. If these buttons are remapped, choose “Loadout settings” to set the DPI here."
+
+msgid "Le démon est arrêté : les réglages seront appliqués à son démarrage."
+msgstr "The daemon is stopped: the settings will be applied when it starts."
+
+msgid "Paliers"
+msgstr "Stages"
+
+msgid "Le palier par défaut (rond coché) est appliqué dès que le Loadout devient actif : c'est lui qui fixe le DPI quand DPI+ et DPI− sont remappés. DPI de 100 à 18000 par pas de 50, couleur au format #rrggbb."
+msgstr "The default stage (checked circle) is applied as soon as the Loadout becomes active: it sets the DPI when DPI+ and DPI− are remapped. DPI from 100 to 18000 in steps of 50, color as #rrggbb."
+
+msgid "Aucun palier : la souris garde les siens."
+msgstr "No stages: the mouse keeps its own."
+
+msgid "Ajouter un palier"
+msgstr "Add a stage"
+
+msgid "Capteur"
+msgstr "Sensor"
+
+msgid "DPI du sniper"
+msgstr "Sniper DPI"
+
+msgid "Souris"
+msgstr "Mouse"
+
+msgid "DPI utilisé tant qu'un bouton « Sniper » sans DPI précis est maintenu. Vide : palier sniper de la souris."
+msgstr "DPI used while a “Sniper” button without a precise DPI is held. Empty: the mouse sniper stage."
+
+msgid "Hauteur de décollage"
+msgstr "Lift-off distance"
+
+msgid "Correction d'angle"
+msgstr "Angle snapping"
+
+msgid "La correction d'angle redresse les mouvements presque horizontaux ou verticaux. La hauteur de décollage est la distance à laquelle le capteur cesse de suivre la surface."
+msgstr "Angle snapping straightens nearly horizontal or vertical movements. Lift-off distance is the height at which the sensor stops tracking the surface."

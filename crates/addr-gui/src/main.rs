@@ -13,6 +13,7 @@
 
 mod capture;
 mod client;
+mod dpi;
 mod edit;
 mod editor;
 mod i18n;
