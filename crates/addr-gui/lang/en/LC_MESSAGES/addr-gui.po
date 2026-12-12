@@ -597,3 +597,6 @@ msgstr "Angle snapping"
 
 msgid "La correction d'angle redresse les mouvements presque horizontaux ou verticaux. La hauteur de décollage est la distance à laquelle le capteur cesse de suivre la surface."
 msgstr "Angle snapping straightens nearly horizontal or vertical movements. Lift-off distance is the height at which the sensor stops tracking the surface."
+
+msgid "ADDR a été mis à jour : fermez puis rouvrez l'interface pour utiliser la nouvelle version."
+msgstr "ADDR has been updated: close and reopen the interface to use the new version."

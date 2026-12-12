@@ -114,6 +114,7 @@ fn apply_snapshot(status: &ui::Status<'_>, snap: &Snapshot) {
     status.set_window_class(snap.window_class.as_str().into());
     status.set_window_backend(snap.window_backend.as_str().into());
     status.set_version(snap.version.as_str().into());
+    status.set_gui_outdated(snap.gui_outdated);
     let items: Vec<ui::SelectItem> = snap
         .loadouts
         .iter()

@@ -15,7 +15,7 @@ Le paquet installe tout : les commandes `addr`, `addrd` et `addr-gui`, la règle
    ```sh
    sudo dpkg -i target/deb/addr_0.1.0_amd64.deb
    ```
-   Le démon démarre aussitôt pour les sessions ouvertes, puis à chaque connexion, et **ADDR** apparaît dans le menu. **ckb-next**, qui pilote la même souris, est arrêté et désactivé automatiquement (il est rétabli à la désinstallation). Mise à jour : reconstruire puis relancer la même commande ; le démon redémarre avec le nouveau binaire.
+   Le démon démarre aussitôt pour les sessions ouvertes, puis à chaque connexion, et **ADDR** apparaît dans le menu. **ckb-next**, qui pilote la même souris, est arrêté et désactivé automatiquement (il est rétabli à la désinstallation). Mise à jour : relancer la même commande avec le nouveau paquet ; le démon redémarre avec le nouveau binaire et une interface ouverte demande à être relancée. Un paquet plus ancien que la version installée est refusé (les deux versions sont affichées, rien n'est modifié) ; la même version est réinstallée après confirmation.
 
 Les bibliothèques requises sont présentes sur tout bureau Ubuntu ; si `dpkg` signale malgré tout une dépendance manquante, `sudo apt -f install` la complète.
 

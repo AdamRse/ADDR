@@ -153,6 +153,8 @@ pub struct Snapshot {
     pub window_backend: String,
     /// Version du démon (vide si absent).
     pub version: String,
+    /// Interface périmée : ADDR a été mis à jour depuis son lancement (à relancer).
+    pub gui_outdated: bool,
 }
 
 /// Layout clavier actif, compilé.
@@ -561,6 +563,8 @@ impl<F: Fn(Update)> Client<F> {
             }
             Err(e) => self.error(ErrorKind::ReadLoadouts, e.to_string()),
         }
+        // Vérifié à chaque nouvel état (redémarrage du démon après une mise à jour…).
+        snap.gui_outdated = is_outdated(&snap.version, env!("CARGO_PKG_VERSION"), exe_replaced());
         snap.active = active.unwrap_or_else(|| {
             self.store
                 .active()
@@ -575,6 +579,18 @@ impl<F: Fn(Update)> Client<F> {
 /// Fenêtre bonne à capturer : une vraie fenêtre, autre qu'ADDR et que celle du départ.
 fn is_capturable(class: &str, initial: &str) -> bool {
     !class.is_empty() && class != initial && !class.eq_ignore_ascii_case(SELF_CLASS)
+}
+
+/// Interface à relancer : le démon a une autre version qu'elle (vide = démon absent,
+/// inconnu), ou son propre programme a été remplacé sur le disque (réinstallation).
+fn is_outdated(daemon_version: &str, own_version: &str, exe_replaced: bool) -> bool {
+    exe_replaced || (!daemon_version.is_empty() && daemon_version != own_version)
+}
+
+/// Programme en cours remplacé sur le disque : l'ancien fichier, encore exécuté, a été
+/// supprimé (le noyau ajoute « (deleted) » au lien `/proc/self/exe`).
+fn exe_replaced() -> bool {
+    std::fs::read_link("/proc/self/exe").is_ok_and(|p| p.to_string_lossy().ends_with(" (deleted)"))
 }
 
 /// Demande au démon de relire les fichiers (sans effet s'il est absent).
@@ -677,6 +693,16 @@ mod tests {
         assert!(!is_capturable("io.github.adamrse.Addr", "org.kde.konsole"));
         assert!(!is_capturable("", "io.github.adamrse.Addr"));
         assert!(!is_capturable("org.kde.konsole", "org.kde.konsole"));
+    }
+
+    #[test]
+    fn gui_is_outdated_after_an_update() {
+        assert!(!is_outdated("0.1.0", "0.1.0", false));
+        assert!(!is_outdated("", "0.1.0", false));
+        assert!(is_outdated("0.2.0", "0.1.0", false));
+        assert!(is_outdated("0.1.0", "0.1.0", true));
+        assert!(is_outdated("", "0.1.0", true));
+        assert!(!exe_replaced());
     }
 
     #[test]

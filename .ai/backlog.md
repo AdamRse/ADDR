@@ -5,7 +5,6 @@ Pas de tache terminée, la tache est supprimée dans le dernier commit.
 ## À faire
 - **Mise à jour automatique** par rapport au repo github.
 - **Polling rate dans l'interface** : réglage global (`config.toml`), à placer dans la future page Réglages ; un changement reconnecte la souris.
-- **Gestion des mises à jour** avec le démon et l'interface déjà installée : Gérer le cas où on installe un nouveau .deb
 
 # A corriger
 - **Le bureau** ne doit pas être compté comme fenêtre quand on capture la prochaine fenêtre pour configurer un loadout.

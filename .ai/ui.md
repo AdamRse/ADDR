@@ -9,7 +9,7 @@
 ## Cadre (étape 8)
 - Barre latérale : nom, pages du registre, version du démon.
 - Barre d'état en haut, en direct : souris (connue seulement avec le démon), démon, fenêtre active, sélecteur du Loadout actif.
-- Bandeaux sous la barre d'état : bus introuvable, démon arrêté (bouton « Démarrer le démon »), erreur (bouton « Fermer »).
+- Bandeaux sous la barre d'état : interface périmée par une mise à jour (relancer), bus introuvable, démon arrêté (bouton « Démarrer le démon »), erreur (bouton « Fermer »).
 - Langue : celle du système, ou `language` dans `config.toml` (`fr`, `en`).
 
 ## Pages
