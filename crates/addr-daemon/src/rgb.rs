@@ -1,12 +1,13 @@
 //! Éclairage : couleurs fixes du Loadout (section `[rgb]`), en valeurs actives (D62).
 //!
-//! Prendre la main fige l'effet du profil de la souris (`07 05 02`) puis affiche les couleurs
-//! (`07 22`). Seul le retour au mode matériel des boutons (`07 04 01`) rend l'éclairage du
-//! profil : c'est [`RemapApplier`](crate::apply::RemapApplier) qui l'envoie quand
+//! Les couleurs (`07 22`) ne s'affichent qu'en mode logiciel des boutons (`07 04 02`, posé
+//! par [`RemapApplier`](crate::apply::RemapApplier) pour tout Loadout avec `[rgb]`), qui fige
+//! l'effet du profil. `07 05 02` éteint les LED : jamais envoyé (D76). Seul le retour au mode
+//! matériel des boutons (`07 04 01`) rend l'éclairage du profil : c'est [`RemapApplier`](crate::apply::RemapApplier) qui l'envoie quand
 //! [`Rgb::needs_profile`] le demande, puis appelle [`Rgb::hardware_reset`].
 
 use addr_core::{Color, RgbSettings, Zone};
-use addr_device::nxp::{self, LightingMode, Rgb as DeviceRgb, Transport, led};
+use addr_device::nxp::{self, Rgb as DeviceRgb, Transport, led};
 
 /// Couleurs affichées par ADDR, dans l'ordre de [`Zone::ALL`].
 type Frame = Vec<(Zone, Color)>;
@@ -40,8 +41,8 @@ impl Rgb {
         frame.is_empty() || (has_dpi(shown) && !has_dpi(&frame))
     }
 
-    /// Affiche les couleurs de `wanted` si elles diffèrent de celles affichées. Sans
-    /// effet pour une section vide (voir [`needs_profile`](Self::needs_profile)).
+    /// Affiche les couleurs de `wanted` si elles diffèrent de celles affichées. La souris
+    /// doit être en mode logiciel des boutons. Sans effet pour une section vide (voir [`needs_profile`](Self::needs_profile)).
     pub fn apply<T: Transport + ?Sized>(
         &mut self,
         t: &mut T,
@@ -50,9 +51,6 @@ impl Rgb {
         let frame = frame_of(wanted);
         if frame.is_empty() || self.shown.as_ref() == Some(&frame) {
             return Ok(false);
-        }
-        if self.shown.is_none() {
-            nxp::set_lighting_mode(t, LightingMode::Software)?;
         }
         // En cas d'échec, l'état est inconnu : tout sera réécrit la prochaine fois.
         self.shown = Some(Vec::new());
@@ -129,22 +127,23 @@ mod tests {
         assert!(!rgb.needs_profile(None));
         let s = settings(&[(Zone::Logo, RED)]);
         assert!(rgb.apply(&mut m, Some(&s)).unwrap());
-        // Prise de main puis 4 zones (indicateur DPI non réglé : laissé au palier).
-        assert_eq!(&m.sent[0][..3], &[0x07, 0x05, 0x02]);
-        assert_eq!(&m.sent[1][..4], &[0x07, 0x22, 0x04, 0x01]);
-        assert_eq!(&m.sent[1][4..8], &[led::FRONT, 0, 0, 0]);
+        // 4 zones (indicateur DPI non réglé : laissé au palier), jamais `07 05` qui éteint
+        // les LED.
+        assert!(m.sent.iter().all(|p| p[1] != 0x05));
+        assert_eq!(&m.sent[0][..4], &[0x07, 0x22, 0x04, 0x01]);
+        assert_eq!(&m.sent[0][4..8], &[led::FRONT, 0, 0, 0]);
         assert!(
-            m.sent[1][..24]
+            m.sent[0][..24]
                 .windows(4)
                 .any(|w| w == [led::LOGO, 255, 0, 0])
         );
         // Même Loadout : rien n'est envoyé.
         assert!(!rgb.apply(&mut m, Some(&s)).unwrap());
-        // Autre couleur : pas de nouvelle prise de main.
+        // Autre couleur : un seul paquet.
         let s2 = settings(&[(Zone::Logo, Lighting::Off)]);
         assert!(rgb.apply(&mut m, Some(&s2)).unwrap());
-        assert_eq!(m.sent.len(), 3);
-        assert_eq!(m.sent[2][1], 0x22);
+        assert_eq!(m.sent.len(), 2);
+        assert_eq!(m.sent[1][1], 0x22);
     }
 
     #[test]
@@ -160,8 +159,9 @@ mod tests {
         assert!(!rgb.needs_profile(Some(&with_dpi)));
         rgb.hardware_reset();
         assert!(!rgb.modified());
-        // Après le retour au profil, une nouvelle prise de main est nécessaire.
-        rgb.apply(&mut m, Some(&with_dpi)).unwrap();
-        assert_eq!(m.sent[m.sent.len() - 2][1], 0x05);
+        // Après le retour au profil, les couleurs sont réécrites.
+        let n = m.sent.len();
+        assert!(rgb.apply(&mut m, Some(&with_dpi)).unwrap());
+        assert_eq!(m.sent.len(), n + 1);
     }
 }

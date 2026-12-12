@@ -62,22 +62,32 @@ impl Hotplug {
 
 /// Relit sysfs et renvoie la première souris prise en charge **prête** : interfaces de
 /// commande et de réponse, nœud des boutons latéraux, tous initialisés par udev.
+/// Une seule souris est pilotée : si plusieurs sont branchées, les autres sont signalées.
 pub fn scan() -> Option<DetectedDevice> {
-    for model in addr_device::MODELS {
-        match sysfs::find(
+    let mut ready = addr_device::MODELS.iter().flat_map(|model| {
+        sysfs::find(
             sysfs::SYSFS_ROOT.as_ref(),
             model.vendor_id,
             model.product_id,
-        ) {
-            Ok(devices) => {
-                if let Some(d) = devices.into_iter().find(is_ready) {
-                    return Some(d);
-                }
-            }
-            Err(e) => log::warn!("lecture de sysfs : {e}"),
-        }
+        )
+        .unwrap_or_else(|e| {
+            log::warn!("lecture de sysfs : {e}");
+            Vec::new()
+        })
+        .into_iter()
+        .filter(is_ready)
+    });
+    let first = ready.next()?;
+    for other in ready {
+        log::warn!(
+            "plusieurs souris branchées : seule {} ({}) est pilotée, {} ({}) est ignorée",
+            first.model.name,
+            first.usb.bus_dev,
+            other.model.name,
+            other.usb.bus_dev
+        );
     }
-    None
+    Some(first)
 }
 
 /// Tous les nœuds utiles existent et udev a fini de les traiter (sinon les droits ne sont

@@ -712,7 +712,7 @@ fn connect_lighting(window: &ui::AppWindow, pages: &Shared) {
     g.on_customize(move |id| {
         send(Edit::SetLighting {
             id: id.into(),
-            zones: lighting::all_zones(),
+            zones: lighting::custom_zones(),
             lighting: Some(addr_core::Lighting::Static {
                 color: lighting::DEFAULT_COLOR,
             }),

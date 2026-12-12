@@ -137,11 +137,12 @@ fn changes_active_sensor_settings_and_restores_them() {
 #[test]
 #[ignore = "nécessite la souris et la règle udev (affiche des couleurs puis rend l'éclairage d'origine)"]
 fn shows_colors_and_gives_lighting_back() {
-    use nxp::{ButtonMode, LightingMode, Rgb, Storage, led, mouse};
+    use nxp::{ButtonMode, Rgb, Storage, led, mouse};
     let (_lock, mut t) = open();
     let stored = nxp::read_colors(&mut t, Storage::Stored).unwrap();
     let stage = nxp::read_mouse_byte(&mut t, mouse::DPI_CURRENT, Storage::Current).unwrap();
-    nxp::set_lighting_mode(&mut t, LightingMode::Software).unwrap();
+    // Les couleurs ne s'affichent qu'en mode logiciel des boutons (`07 05 02` éteint les LED).
+    nxp::set_button_mode(&mut t, ButtonMode::Software).unwrap();
     let wanted = [
         (led::FRONT, Rgb(1, 2, 3)),
         (led::LOGO, Rgb(4, 5, 6)),
