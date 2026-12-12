@@ -37,8 +37,8 @@ Octet 3 des sous-commandes `0x13` : `00` = valeur active, `01` = mémoire intern
 | GUID du profil stocké | `0e 15 01 0E` (E = 0 profil, 1 mode) | [4..20] | lecture oui (vide ici) |
 | Nom du profil stocké | `0e 16 01 0E` | [4..64] UTF-16LE terminé par 0 (« Adam » / « Default ») | oui |
 
-## Écritures (`07`) — aucune réponse, aucune n'écrit en mémoire interne
-Seules celles-ci existent dans ADDR (`nxp::set_*`, D18). Vérifiées sur la souris (`tests/hardware.rs` : écrit, relit, restaure, mémoire inchangée).
+## Écritures (`07`) — aucune réponse
+Seules celles-ci existent dans ADDR (`nxp::set_*`, `nxp::save_colors`, D18). Une seule écrit en mémoire interne : les couleurs enregistrées. Vérifiées sur la souris (`tests/hardware.rs` : écrit, relit, restaure, mémoire inchangée).
 
 | But | Paquet (hex) | Constat |
 |---|---|---|
@@ -51,9 +51,10 @@ Seules celles-ci existent dans ADDR (`nxp::set_*`, D18). Vérifiées sur la sour
 | Polling rate | `07 0a 00 00 ms` (1, 2, 4, 8) | OK. **La souris se déconnecte et se reconnecte** (~1 s, nouveau numéro USB) ; la valeur tient après la reconnexion (`IDENT` [16]). Stocké dans la souris : la valeur tient après un redémarrage du PC sans démon (confirmé par l'humain, étape 7). |
 | Mode d'éclairage | `07 05 MM` (02 ADDR, 01 profil) | Volatile. **`02` éteint toutes les LED** (vu par l'humain ; la relecture `0e 13 1N 00` donne pourtant les couleurs écrites) et `07 22` ne les rallume pas ; `01` ne les rallume pas non plus : seul `07 04 01` rend l'éclairage. **Ne pas utiliser** (D76) |
 | Couleurs (actives) | `07 22 n 01` + n × `(zone, R, G, B)` ; zones 1 avant, 2 logo, 3 indicateur DPI, 4 molette, 5 côté | OK, vu par l'humain **en mode logiciel des boutons** (`07 04 02`, méthode de ckb-next) : toutes les zones s'affichent. En mode matériel, un effet animé écrase aussitôt les zones qu'il anime ; une zone fixe du profil prend la couleur jusqu'au prochain `07 04 01`. Mémoire inchangée |
+| Couleurs enregistrées (mémoire) | `07 13 1N 01 R G B` (N = 0–3 : avant, logo, molette, côté ; 10 ms entre paquets) | Source : ckb-next `savergb_mouse` (`cmd_hwsave_mouse`). OK : relu aussitôt par `0e 13 1N 01`, couleurs affichées inchangées (`tests/hardware.rs` écrit, relit, restaure). `[à vérifier]` affichage en mode matériel avec un profil iCUE animé. L'indicateur DPI n'a pas de couleur enregistrée propre (couleurs des paliers) |
 | Routage des boutons (logiciel) | `07 40 14 00` + 20 × `(index 1–20, route)` ; route `80` HID, `40` Corsair | OK. Index = bit du rapport Corsair + 1 |
 
-Non utilisées : `07 13 xx 01` (mémoire : format des paliers incohérent à la lecture, X = 0 / Y = `0xBCBC`, alors que les valeurs actives d'origine sont correctes — les réglages d'origine viennent d'ailleurs), `07 13 1N 01` (couleurs stockées), `07 13 1N 00` (sans effet visible : l'effet du profil l'écrase).
+Non utilisées : `07 13 xx 01` (mémoire : format des paliers incohérent à la lecture, X = 0 / Y = `0xBCBC`, alors que les valeurs actives d'origine sont correctes — les réglages d'origine viennent d'ailleurs), `07 13 1N 00` (sans effet visible : l'effet du profil l'écrase).
 **Interdits** : `07 02` (reset), `07 0c`/`07 0d` (firmware).
 
 ## Mode logiciel (`07 04 02`)
