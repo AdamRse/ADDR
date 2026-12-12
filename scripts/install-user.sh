@@ -1,7 +1,8 @@
 #!/bin/sh
 # Installe ADDR pour l'utilisateur courant, sans sudo : compile, copie `addr`, `addrd` et
 # `addr-gui` dans ~/.local/bin, ajoute ADDR au menu des applications, installe le service
-# systemd utilisateur, l'active et le (re)démarre.
+# systemd utilisateur (~/.local/share/systemd/user, pour que les Réglages puissent masquer
+# le démarrage automatique dans ~/.config), l'active et le (re)démarre.
 # À relancer après chaque modification du code. La règle udev reste à installer une fois
 # avec : sudo scripts/install.sh
 # Le paquet .deb installé, cette installation le masquerait pour vous (~/.local/bin passe
@@ -27,7 +28,9 @@ fi
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 BIN_DIR="$HOME/.local/bin"
-UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+UNIT_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/systemd/user"
+# Emplacement et lien des versions <= 0.2.0, retirés.
+LEGACY_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
 APP_ID=io.github.adamrse.Addr
 
@@ -44,11 +47,16 @@ install -D -m 0644 images/icons/app-256.png "$DATA_DIR/icons/hicolor/256x256/app
 command -v update-desktop-database >/dev/null && update-desktop-database "$DATA_DIR/applications" || true
 echo "Installé : $BIN_DIR/addr-gui, ADDR dans le menu des applications"
 mkdir -p "$UNIT_DIR"
+rm -f "$LEGACY_DIR/addrd.service" "$LEGACY_DIR/default.target.wants/addrd.service"
 sed "s|@BINDIR@|$BIN_DIR|g" packaging/systemd/addrd.service > "$UNIT_DIR/addrd.service"
+install -m 0644 packaging/systemd/addr-autostart.target "$UNIT_DIR/addr-autostart.target"
 echo "Installé : $BIN_DIR/addr, $BIN_DIR/addrd, $UNIT_DIR/addrd.service"
 
 systemctl --user daemon-reload
-systemctl --user enable addrd.service
+# Démarrage automatique : activé, sauf si l'utilisateur l'a coupé (cible masquée).
+if [ "$(systemctl --user is-enabled addr-autostart.target 2>/dev/null)" != masked ]; then
+    systemctl --user enable addr-autostart.target
+fi
 # restart : prend le nouveau binaire si le démon tournait déjà.
 systemctl --user restart addrd.service
 echo "Démon actif et lancé à chaque connexion. État : systemctl --user status addrd"

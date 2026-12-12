@@ -28,7 +28,7 @@ Le démon dort tant que rien ne se passe (0 % CPU, < 5 Mo de mémoire) et appliq
 systemctl --user status addrd      # état du service
 journalctl --user -u addrd -f      # journal en direct
 systemctl --user restart addrd     # redémarrage (stop / start / reload aussi)
-systemctl --user mask --now addrd  # ne plus le lancer pour vous (annuler : unmask puis start)
+systemctl --user mask addr-autostart.target  # ne plus le lancer à l'ouverture de session (aussi dans les Réglages)
 ```
 
 ## Installation depuis les sources (développement)
@@ -37,7 +37,7 @@ Pour tester le code sans construire de paquet, sans sudo au quotidien. Incompati
 sudo scripts/install.sh        # une fois : règle udev /etc/udev/rules.d/70-addr.rules
 scripts/install-user.sh        # à chaque mise à jour du code, SANS sudo
 ```
-`install-user.sh` compile, copie `addr`, `addrd` et `addr-gui` dans `~/.local/bin`, ajoute **ADDR** au menu, installe le service `~/.config/systemd/user/addrd.service`, l'active et le (re)lance. Vérification des droits : `ls -l /dev/hidraw*` affiche un `+` (ACL) sur les nœuds de la souris.
+`install-user.sh` compile, copie `addr`, `addrd` et `addr-gui` dans `~/.local/bin`, ajoute **ADDR** au menu, installe le service et sa cible de démarrage dans `~/.local/share/systemd/user/`, l'active et le (re)lance. Vérification des droits : `ls -l /dev/hidraw*` affiche un `+` (ACL) sur les nœuds de la souris.
 
 ## Prérequis (compilation)
 1. **Rust stable** ≥ 1.95 via rustup (installation utilisateur, sans sudo) :
@@ -148,7 +148,7 @@ Lancez **ADDR** depuis le menu des applications (ou `addr-gui`). Elle n'existe q
 - **Boutons** : schéma de la souris (dessus + 12 boutons latéraux). Cliquez un bouton pour l'éditer : label, type d'action, touche (cliquez le champ puis appuyez sur la touche, ou choisissez-la au **clavier visuel**, dessiné selon votre layout), séquences (pas, délais, mode, « texte à taper »). Rien n'est écrit avant **Enregistrer**. Touches mortes (`^`) et pavé numérique : passez par le clavier visuel.
 - **RGB** : aperçu de la souris et une ligne par zone (couleur fixe, éteinte, ou couleur du palier pour l'indicateur DPI), code `#rrggbb` et palette. **Éclairage de la souris** / **Couleurs fixes** basculent entre les deux modes. Chaque changement est enregistré aussitôt : la souris change de couleur en direct si le Loadout est actif.
 - **DPI** : **Réglages de la souris** ou **Réglages du Loadout** : jusqu'à 5 paliers (DPI et couleur de l'indicateur), le **palier par défaut** (appliqué dès que le Loadout devient actif : c'est lui qui fixe le DPI si DPI+ et DPI− sont remappés), le DPI du sniper, la hauteur de décollage (ignorée sur la `1be3`) et la correction d'angle. Chaque changement est enregistré aussitôt.
-- **Réglages** (engrenage en bas à gauche, accessible depuis toutes les pages) : polling rate de la souris (reconnecte la souris, vaut pour tous les Loadouts), thème sombre ou clair, langue, recherche des mises à jour. Appliqués aussitôt, sans relancer.
+- **Réglages** (engrenage en bas à gauche, accessible depuis toutes les pages) : polling rate de la souris (reconnecte la souris, vaut pour tous les Loadouts), **Loadout de repli** (remis en quittant un jeu) et bulle de notification quand le Loadout change avec la fenêtre, layout clavier (automatique ou forcé), thème (système, sombre ou clair), couleur d'accent, taille du texte, langue, démarrage du démon à l'ouverture de session, fermeture dans la zone de notification, **Sauvegarder… / Restaurer…** tous les Loadouts et réglages en un seul fichier (avant de tout remplacer, l'état actuel est copié dans `~/.config/addr/backups/`), recherche des mises à jour (**Vérifier** maintenant). Appliqués aussitôt, sans relancer.
 - Toute modification faite ailleurs (CLI, éditeur de texte) apparaît aussitôt.
 
 Les mêmes réglages, et les couleurs du thème, dans `~/.config/addr/config.toml` :

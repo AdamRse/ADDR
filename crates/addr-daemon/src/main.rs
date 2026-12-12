@@ -13,6 +13,7 @@ mod dbus;
 mod dpi;
 mod dpi_bragi;
 mod hotplug;
+mod notify;
 mod presence;
 mod remap;
 mod rgb;
@@ -75,6 +76,7 @@ async fn run() -> anyhow::Result<()> {
             Service {
                 daemon,
                 window_backend: String::new(),
+                notifier: notify::Notifier,
             },
         )
         .name(addr_ipc::BUS_NAME)
@@ -118,7 +120,7 @@ async fn run() -> anyhow::Result<()> {
                 on_hotplug(&service).await;
             }
             Some(request) = requests.recv() => on_request(&service, &request).await,
-            Some(window) = windows.recv() => on_window(&service, window).await,
+            Some(window) = windows.recv() => on_window(&service, window, &conn).await,
             _ = sighup.recv() => on_reload(&service).await,
             _ = sigterm.recv() => break Ok(()),
             _ = sigint.recv() => break Ok(()),
@@ -158,12 +160,14 @@ async fn on_request(service: &InterfaceRef<Service>, request: &remap::Request) {
     notify(service, &s, &before).await;
 }
 
-async fn on_window(service: &InterfaceRef<Service>, window: addr_core::WindowInfo) {
+async fn on_window(
+    service: &InterfaceRef<Service>,
+    window: addr_core::WindowInfo,
+    conn: &zbus::Connection,
+) {
     let mut s = service.get_mut().await;
     let before = s.snapshot();
-    if let Err(e) = s.daemon.on_window(window) {
-        log::error!("{e}");
-    }
+    s.on_window(window, conn);
     notify(service, &s, &before).await;
 }
 

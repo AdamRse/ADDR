@@ -98,23 +98,60 @@ pub fn connect(window: &ui::AppWindow, enabled: bool) {
     });
     status.on_relaunch(relaunch);
 
-    if !enabled || (!packaged && forced.is_none()) {
+    let checkable = packaged || forced.is_some();
+    status.set_update_checkable(checkable);
+    let weak = window.as_weak();
+    let (c, f) = (current.clone(), Arc::clone(&found));
+    status.on_check_update(move || start_check(&weak, c.clone(), Arc::clone(&f), true));
+    if enabled && checkable {
+        start_check(&window.as_weak(), current, found, false);
+    }
+}
+
+/// Lance une vérification dans un thread (rien si une est déjà en cours). `manual` : bouton
+/// « Vérifier maintenant », qui signale aussi « à jour ».
+fn start_check(
+    weak: &slint::Weak<ui::AppWindow>,
+    current: String,
+    found: Arc<Mutex<Option<Available>>>,
+    manual: bool,
+) {
+    let Some(w) = weak.upgrade() else { return };
+    let status = w.global::<ui::Status>();
+    if status.get_update_checking() {
         return;
     }
-    let weak = window.as_weak();
+    status.set_update_checking(true);
+    status.set_update_up_to_date(false);
+    if manual {
+        status.set_update_error(ui::UpdateError::None);
+    }
+    let weak = weak.clone();
     std::thread::spawn(move || {
         let result = check(&current);
-        let _ = weak.upgrade_in_event_loop(move |w| match result {
-            Ok(None) => log::debug!("aucune mise à jour"),
-            Ok(Some(available)) => {
-                w.global::<ui::Status>()
-                    .set_update_version(SharedString::from(available.version.as_str()));
-                if let Ok(mut slot) = found.lock() {
-                    *slot = Some(available);
+        let _ = weak.upgrade_in_event_loop(move |w| {
+            let status = w.global::<ui::Status>();
+            status.set_update_checking(false);
+            match result {
+                Ok(None) => {
+                    log::debug!("aucune mise à jour");
+                    status.set_update_up_to_date(manual);
                 }
-                set_state(&w, ui::UpdateState::Available);
+                Ok(Some(available)) => {
+                    status.set_update_version(SharedString::from(available.version.as_str()));
+                    if let Ok(mut slot) = found.lock() {
+                        *slot = Some(available);
+                    }
+                    // Téléchargement ou installation en cours : le bandeau reste tel quel.
+                    if matches!(
+                        status.get_update_state(),
+                        ui::UpdateState::None | ui::UpdateState::Available
+                    ) {
+                        set_state(&w, ui::UpdateState::Available);
+                    }
+                }
+                Err(e) => show_failure(&w, e),
             }
-            Err(e) => show_failure(&w, e),
         });
     });
 }
@@ -305,7 +342,10 @@ fn run_apt(path: &Path) -> Result<bool, Failure> {
 
 /// Relance l'interface (nouvelle version) puis ferme celle-ci.
 fn relaunch() {
-    match std::process::Command::new(own_path()).spawn() {
+    // La nouvelle interface prend la place de celle-ci (sinon elle l'afficherait et s'arrêterait).
+    let mut command = std::process::Command::new(own_path());
+    command.env(crate::instance::REPLACE_ENV, "1");
+    match command.spawn() {
         Ok(_) => {
             let _ = slint::quit_event_loop();
         }

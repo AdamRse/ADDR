@@ -54,6 +54,11 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
     match update {
         Update::State(snap) => {
             apply_snapshot(&status, &snap);
+            let names = snap
+                .loadouts
+                .iter()
+                .map(|l| (l.id.clone(), l.name().to_owned()));
+            settings::on_loadouts(window, names.collect());
             pages::on_snapshot(window, pages, snap);
         }
         Update::Starting(on) => status.set_daemon_starting(on),
@@ -68,6 +73,8 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
                 ErrorKind::Export => ui::ErrorKind::Export,
                 ErrorKind::FileDialog => ui::ErrorKind::FileDialog,
                 ErrorKind::Settings => ui::ErrorKind::Settings,
+                ErrorKind::Backup => ui::ErrorKind::Backup,
+                ErrorKind::Restore => ui::ErrorKind::Restore,
             });
         }
         Update::Notice(notice) => {
@@ -92,6 +99,11 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
                 } => (ui::NoticeKind::ImportedRenamed, name),
                 Notice::Exported(path) => (ui::NoticeKind::Exported, path),
                 Notice::Captured(class) => (ui::NoticeKind::Captured, class),
+                Notice::BackedUp { path, skipped } => {
+                    warnings = skipped.join(", ");
+                    (ui::NoticeKind::BackedUp, path)
+                }
+                Notice::Restored(previous) => (ui::NoticeKind::Restored, previous),
             };
             status.set_notice_detail(detail.into());
             status.set_notice_warnings(warnings.into());
@@ -101,6 +113,14 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
         Update::Capturing(on) => window.global::<ui::Loadouts>().set_capturing(on),
         Update::Layout(layout) => pages::on_layout(window, pages, layout),
         Update::Config(config) => settings::on_config(window, &config),
+        Update::ColorScheme(dark) => settings::on_color_scheme(window, dark),
+        Update::TrayActive(on) => settings::on_tray_active(window, on),
+        Update::Window(event) => settings::on_window_event(window, event),
+        Update::Autostart(state) => {
+            let g = window.global::<ui::Settings>();
+            g.set_autostart_known(state.is_some());
+            g.set_autostart(state.unwrap_or(false));
+        }
     }
 }
 

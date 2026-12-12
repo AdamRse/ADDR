@@ -681,3 +681,228 @@ msgstr "Check for a new version when the interface opens"
 
 msgid "Interroge GitHub une fois à chaque ouverture. Rien n'est installé sans votre accord."
 msgstr "Asks GitHub once each time it opens. Nothing is installed without your consent."
+
+msgid "Système"
+msgstr "System"
+
+msgid "Petite"
+msgstr "Small"
+
+msgid "Normale"
+msgstr "Normal"
+
+msgid "Grande"
+msgstr "Large"
+
+msgid "Très grande"
+msgstr "Very large"
+
+msgid "Immense"
+msgstr "Huge"
+
+msgid "Bleu"
+msgstr "Blue"
+
+msgid "Indigo"
+msgstr "Indigo"
+
+msgid "Violet"
+msgstr "Purple"
+
+msgid "Rose"
+msgstr "Pink"
+
+msgid "Rouge"
+msgstr "Red"
+
+msgid "Orange"
+msgstr "Orange"
+
+msgid "Ambre"
+msgstr "Amber"
+
+msgid "Vert"
+msgstr "Green"
+
+msgid "Turquoise"
+msgstr "Teal"
+
+msgid "Français (AZERTY)"
+msgstr "French (AZERTY)"
+
+msgid "Français (BÉPO)"
+msgstr "French (BÉPO)"
+
+msgid "Belge (AZERTY)"
+msgstr "Belgian (AZERTY)"
+
+msgid "Suisse romand (QWERTZ)"
+msgstr "Swiss French (QWERTZ)"
+
+msgid "Français canadien"
+msgstr "Canadian French"
+
+msgid "Anglais américain (QWERTY)"
+msgstr "English (US, QWERTY)"
+
+msgid "Anglais international"
+msgstr "English (international)"
+
+msgid "Anglais britannique"
+msgstr "English (UK)"
+
+msgid "Allemand (QWERTZ)"
+msgstr "German (QWERTZ)"
+
+msgid "Espagnol"
+msgstr "Spanish"
+
+msgid "Italien"
+msgstr "Italian"
+
+msgid "Portugais"
+msgstr "Portuguese"
+
+msgid "Automatique"
+msgstr "Automatic"
+
+msgid "Changement de fenêtre"
+msgstr "Window switching"
+
+msgid "Loadout de repli"
+msgstr "Fallback Loadout"
+
+msgid "Loadout remis quand on quitte une fenêtre qui a une règle (un jeu). Un Loadout choisi à la main hors jeu reste en place d'une fenêtre à l'autre."
+msgstr "Loadout restored when leaving a window that has a rule (a game). A Loadout picked by hand outside games stays in place from one window to the next."
+
+msgid "Dernier choix manuel"
+msgstr "Last manual choice"
+
+msgid "Notification quand le Loadout change avec la fenêtre"
+msgstr "Notify when the Loadout changes with the window"
+
+msgid "Une bulle du bureau affiche le nom du Loadout appliqué."
+msgstr "A desktop notification shows the name of the applied Loadout."
+
+msgid "Clavier"
+msgstr "Keyboard"
+
+msgid "Layout clavier"
+msgstr "Keyboard layout"
+
+msgid "Détecté : {} ({})."
+msgstr "Detected: {} ({})."
+
+msgid "Touches affichées et texte tapé selon ce layout, quel que soit celui du système."
+msgstr "Keys are shown and text is typed with this layout, whatever the system one is."
+
+msgid "Suit le choix clair ou sombre du bureau."
+msgstr "Follows the light or dark choice of the desktop."
+
+msgid "Couleur d'accent"
+msgstr "Accent color"
+
+msgid "Boutons principaux, sélection et cases cochées."
+msgstr "Main buttons, selection and checked boxes."
+
+msgid "Par défaut"
+msgstr "Default"
+
+msgid "Taille du texte"
+msgstr "Text size"
+
+msgid "Agrandit toute l'interface, utile sur un grand écran."
+msgstr "Enlarges the whole interface, useful on a big screen."
+
+msgid "Vérifier maintenant"
+msgstr "Check now"
+
+msgid "Disponible seulement pour le paquet installé (.deb)."
+msgstr "Only available for the installed package (.deb)."
+
+msgid "Vérification en cours…"
+msgstr "Checking…"
+
+msgid "ADDR est à jour."
+msgstr "ADDR is up to date."
+
+msgid "Nouvelle version : {}."
+msgstr "New version: {}."
+
+msgid "Vérifier"
+msgstr "Check"
+
+msgid "Démarrage"
+msgstr "Startup"
+
+msgid "Démarrer le démon à l'ouverture de session"
+msgstr "Start the daemon when the session opens"
+
+msgid "Le démon applique vos Loadouts sans ouvrir l'interface. Décoché, il reste démarrable depuis l'interface."
+msgstr "The daemon applies your Loadouts without opening the interface. Unchecked, it can still be started from the interface."
+
+msgid "Réglage indisponible : réinstallez ADDR pour en profiter."
+msgstr "Setting unavailable: reinstall ADDR to use it."
+
+msgid "Sauvegarde impossible : {}"
+msgstr "Backup failed: {}"
+
+msgid "Restauration refusée, rien n'a été modifié : {}"
+msgstr "Restore refused, nothing was changed: {}"
+
+msgid "Sauvegarde écrite dans {}"
+msgstr "Backup written to {}"
+
+msgid "Fichiers illisibles non sauvegardés : {}"
+msgstr "Unreadable files not backed up: {}"
+
+msgid "Sauvegarde restaurée. L'état précédent est copié dans {}"
+msgstr "Backup restored. The previous state is copied to {}"
+
+msgid "Sauvegarde"
+msgstr "Backup"
+
+msgid "Tous les Loadouts et réglages dans un seul fichier"
+msgstr "All Loadouts and settings in a single file"
+
+msgid "Pour changer d'ordinateur ou revenir en arrière. Restaurer remplace tout ; l'état actuel est d'abord copié dans ~/.config/addr/backups."
+msgstr "To move to another computer or go back. Restoring replaces everything; the current state is first copied to ~/.config/addr/backups."
+
+msgid "Sauvegarder…"
+msgstr "Back up…"
+
+msgid "Sauvegarder les Loadouts et réglages"
+msgstr "Back up Loadouts and settings"
+
+msgid "Restaurer…"
+msgstr "Restore…"
+
+msgid "Restaurer une sauvegarde ?"
+msgstr "Restore a backup?"
+
+msgid "Tous les Loadouts et réglages seront remplacés par ceux du fichier choisi. L'état actuel est d'abord copié dans ~/.config/addr/backups."
+msgstr "All Loadouts and settings will be replaced by those of the chosen file. The current state is first copied to ~/.config/addr/backups."
+
+msgid "Choisir le fichier…"
+msgstr "Choose the file…"
+
+msgid "Restaurer une sauvegarde ADDR"
+msgstr "Restore an ADDR backup"
+
+msgid "Afficher ADDR"
+msgstr "Show ADDR"
+
+msgid "Quitter"
+msgstr "Quit"
+
+msgid "Démarrage et fenêtre"
+msgstr "Startup and window"
+
+msgid "Fermer la fenêtre la réduit dans la zone de notification"
+msgstr "Closing the window minimizes it to the system tray"
+
+msgid "Zone de notification introuvable : fermer la fenêtre quitte l'interface."
+msgstr "System tray not found: closing the window quits the interface."
+
+msgid "L'icône près de l'horloge rouvre la fenêtre ; son menu permet de quitter."
+msgstr "The icon near the clock reopens the window; its menu lets you quit."

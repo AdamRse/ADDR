@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::color::Color;
 use crate::id::LoadoutId;
 use crate::keyboard_layout::KeyboardLayout;
 use crate::theme::ThemeBase;
@@ -29,6 +30,16 @@ pub struct Config {
     /// activée ([`Config::checks_updates`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub check_updates: Option<bool>,
+    /// Loadout remis en quittant une fenêtre qui avait une règle (un jeu) ; absent = celui
+    /// choisi à la main en dernier (D51).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fallback_loadout: Option<LoadoutId>,
+    /// Bulle de notification du bureau quand le Loadout change avec la fenêtre active.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub notifications: bool,
+    /// Fermer la fenêtre de l'interface la réduit dans la zone de notification.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub close_to_tray: bool,
     /// Thème de l'interface graphique, gardé brut : seule la GUI l'interprète, de façon
     /// tolérante ([`crate::theme::Theme::from_table`]). Une faute ici ne bloque jamais le démon.
     #[serde(skip_serializing_if = "toml::Table::is_empty")]
@@ -41,7 +52,8 @@ impl Config {
         self.check_updates.unwrap_or(true)
     }
 
-    /// Palette de départ du thème (`base` de `[theme]`) ; sombre si absente ou invalide.
+    /// Palette de départ du thème (`base` de `[theme]`) ; celle du système si absente ou
+    /// invalide.
     pub fn theme_base(&self) -> ThemeBase {
         self.theme
             .get("base")
@@ -56,6 +68,53 @@ impl Config {
             "base".to_owned(),
             toml::Value::String(base.name().to_owned()),
         );
+    }
+
+    /// Couleur d'accent choisie (`accent` de `[theme]`), `None` si celle de la palette.
+    pub fn accent(&self) -> Option<Color> {
+        self.theme
+            .get("accent")
+            .and_then(toml::Value::as_str)
+            .and_then(|s| s.parse().ok())
+    }
+
+    /// Change la couleur d'accent et le texte posé dessus (blanc ou noir, le plus lisible) ;
+    /// `None` revient à ceux de la palette.
+    pub fn set_accent(&mut self, accent: Option<Color>) {
+        match accent {
+            Some(c) => {
+                let text = |c: Color| toml::Value::String(c.to_string());
+                self.theme.insert("accent".to_owned(), text(c));
+                self.theme
+                    .insert("accent_text".to_owned(), text(c.readable_text()));
+            }
+            None => {
+                self.theme.remove("accent");
+                self.theme.remove("accent_text");
+            }
+        }
+    }
+
+    /// Taille du texte choisie (`font_size` de `[theme]`, entière), `None` si celle par défaut.
+    pub fn font_size(&self) -> Option<u32> {
+        match self.theme.get("font_size")? {
+            toml::Value::Integer(i) => u32::try_from(*i).ok(),
+            toml::Value::Float(f) if f.fract() == 0.0 && *f >= 0.0 => Some(*f as u32),
+            _ => None,
+        }
+    }
+
+    /// Change la taille du texte ; `None` revient à celle par défaut.
+    pub fn set_font_size(&mut self, size: Option<u32>) {
+        match size {
+            Some(px) => {
+                self.theme
+                    .insert("font_size".to_owned(), toml::Value::Integer(i64::from(px)));
+            }
+            None => {
+                self.theme.remove("font_size");
+            }
+        }
     }
 }
 
@@ -152,13 +211,45 @@ mod tests {
     fn theme_base_keeps_custom_colors() {
         let mut c: Config =
             toml::from_str("[theme]\nbase = \"pink\"\naccent = \"#ff0000\"").unwrap();
-        assert_eq!(c.theme_base(), ThemeBase::Dark);
+        assert_eq!(c.theme_base(), ThemeBase::System);
         c.set_theme_base(ThemeBase::Light);
         assert_eq!(c.theme_base(), ThemeBase::Light);
         let text = toml::to_string(&c).unwrap();
         assert!(
             text.contains("base = \"light\"") && text.contains("accent"),
             "{text}"
+        );
+    }
+
+    #[test]
+    fn accent_and_font_size_edit_the_theme_table() {
+        let mut c = Config::default();
+        assert_eq!((c.accent(), c.font_size()), (None, None));
+        c.set_accent(Some(Color::new(0xf5, 0xc2, 0x11)));
+        c.set_font_size(Some(18));
+        assert_eq!(c.accent(), Some(Color::new(0xf5, 0xc2, 0x11)));
+        assert_eq!(c.font_size(), Some(18));
+        let (theme, warnings) = crate::Theme::from_table(&c.theme, true);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(theme.accent_text, Color::new(0, 0, 0));
+        assert_eq!(theme.font_size, 18.0);
+        c.set_accent(None);
+        c.set_font_size(None);
+        assert!(c.theme.is_empty(), "{:?}", c.theme);
+    }
+
+    #[test]
+    fn new_switches_are_off_and_omitted_by_default() {
+        let text = toml::to_string(&Config::default()).unwrap();
+        assert!(!text.contains("notifications") && !text.contains("close_to_tray"));
+        let c: Config = toml::from_str(
+            "notifications = true\nclose_to_tray = true\nfallback_loadout = \"cs2\"",
+        )
+        .unwrap();
+        assert!(c.notifications && c.close_to_tray);
+        assert_eq!(
+            c.fallback_loadout.map(|i| i.to_string()).as_deref(),
+            Some("cs2")
         );
     }
 

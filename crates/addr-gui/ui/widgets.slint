@@ -83,12 +83,41 @@ export struct SelectItem {
 }
 
 // Liste déroulante thémée (remplace la ComboBox standard, qui suit le style Slint et non `Theme`).
+// Entrée de la liste d'un Select.
+component SelectEntry inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    callback clicked();
+
+    height: Theme.font-size + 2 * Theme.spacing;
+    border-radius: Theme.radius * 0.75;
+    background: entry-area.has-hover ? Theme.surface-alt : transparent;
+
+    Text {
+        x: Theme.spacing;
+        width: parent.width - 2 * Theme.spacing;
+        text: root.text;
+        color: root.current ? Theme.accent : Theme.text;
+        font-size: Theme.font-size;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    entry-area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 export component Select inherits Rectangle {
     in property <[SelectItem]> items;
     in property <string> current-id;
     // Texte affiché (fourni par l'appelant : Slint ne sait pas chercher dans un tableau).
     in property <string> display-text;
     in property <bool> enabled: true;
+    // Entrée en tête de liste (identifiant "") quand la liste vient de Rust et que ce choix,
+    // lui, doit être traduit dans Slint ; vide = aucune.
+    in property <string> none-text;
     callback selected(id: string);
 
     border-radius: Theme.radius;
@@ -146,25 +175,16 @@ export component Select inherits Rectangle {
             VerticalLayout {
                 padding: Theme.spacing * 0.5;
 
-                for item in root.items: Rectangle {
-                    height: Theme.font-size + 2 * Theme.spacing;
-                    border-radius: Theme.radius * 0.75;
-                    background: item-area.has-hover ? Theme.surface-alt : transparent;
+                if root.none-text != "": SelectEntry {
+                    text: root.none-text;
+                    current: root.current-id == "";
+                    clicked => { root.selected(""); }
+                }
 
-                    Text {
-                        x: Theme.spacing;
-                        width: parent.width - 2 * Theme.spacing;
-                        text: item.text;
-                        color: item.id == root.current-id ? Theme.accent : Theme.text;
-                        font-size: Theme.font-size;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-
-                    item-area := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.selected(item.id); }
-                    }
+                for item in root.items: SelectEntry {
+                    text: item.text;
+                    current: item.id == root.current-id;
+                    clicked => { root.selected(item.id); }
                 }
             }
         }
@@ -223,39 +243,47 @@ export component TextField inherits Rectangle {
     }
 }
 
-// Case à cocher avec son texte.
-export component CheckBox inherits HorizontalLayout {
+// Case à cocher avec son texte. La zone cliquable couvre tout le composant (case et texte),
+// hors de la mise en page : sans texte, elle garde la taille de la case.
+export component CheckBox inherits Rectangle {
     in-out property <bool> checked;
     in property <string> text;
     in property <bool> enabled: true;
     callback toggled(checked: bool);
-    spacing: Theme.spacing * 0.75;
-    alignment: start;
+    min-width: row.min-width;
+    min-height: row.min-height;
+    preferred-width: row.preferred-width;
+    preferred-height: row.preferred-height;
     horizontal-stretch: 0;
 
-    box := Rectangle {
-        y: (parent.height - self.height) / 2;
-        width: Theme.font-size * 1.15;
-        height: self.width;
-        border-radius: Theme.radius * 0.5;
-        border-width: 1px;
-        border-color: root.checked ? Theme.accent : Theme.border;
-        background: root.checked ? Theme.accent : Theme.surface-alt;
-        opacity: root.enabled ? 1 : 0.6;
+    row := HorizontalLayout {
+        spacing: root.text == "" ? 0 : Theme.spacing * 0.75;
+        alignment: start;
 
-        if root.checked: Icon {
-            data: "M5 12 L10 17 L19 7";
-            color: Theme.accent-text;
-            width: parent.width;
-            height: parent.height;
+        box := Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: Theme.font-size * 1.15;
+            height: self.width;
+            border-radius: Theme.radius * 0.5;
+            border-width: 1px;
+            border-color: root.checked ? Theme.accent : Theme.border;
+            background: root.checked ? Theme.accent : Theme.surface-alt;
+            opacity: root.enabled ? 1 : 0.6;
+
+            if root.checked: Icon {
+                data: "M5 12 L10 17 L19 7";
+                color: Theme.accent-text;
+                width: parent.width;
+                height: parent.height;
+            }
         }
-    }
 
-    Text {
-        text: root.text;
-        color: root.enabled ? Theme.text : Theme.text-muted;
-        font-size: Theme.font-size;
-        vertical-alignment: center;
+        Text {
+            text: root.text;
+            color: root.enabled ? Theme.text : Theme.text-muted;
+            font-size: Theme.font-size;
+            vertical-alignment: center;
+        }
     }
 
     TouchArea {

@@ -23,6 +23,10 @@ export enum ErrorKind {
     file-dialog,
     // Réglage non enregistré (détail : erreur de config.toml).
     settings,
+    // Sauvegarde ratée (détail : erreur d'écriture).
+    backup,
+    // Restauration refusée (détail : fichier invalide…).
+    restore,
 }
 
 // Étape de la mise à jour automatique.
@@ -64,6 +68,10 @@ export enum NoticeKind {
     exported,
     // Règle de fenêtre ajoutée par la capture (détail : classe).
     captured,
+    // Sauvegarde écrite (détail : chemin ; remarques : Loadouts illisibles omis).
+    backed-up,
+    // Sauvegarde restaurée (détail : copie de l'état d'avant).
+    restored,
 }
 
 export global Status {
@@ -98,9 +106,15 @@ export global Status {
     in property <string> update-version;
     in-out property <UpdateError> update-error;
     in property <string> update-error-detail;
+    // Vérification possible (paquet installé, ou ADDR_GUI_UPDATE_FROM), en cours, et
+    // résultat « à jour » d'une vérification demandée à la main.
+    in property <bool> update-checkable;
+    in property <bool> update-checking;
+    in property <bool> update-up-to-date;
 
     callback start-daemon();
     callback install-update();
+    callback check-update();
     callback relaunch();
     callback select-loadout(id: string);
 }
@@ -115,13 +129,42 @@ export global Settings {
     in property <string> polling-rate;
     // Code de langue ("" : celle du système).
     in property <string> language;
-    // Palette du thème ("dark", "light").
-    in property <string> theme-base: "dark";
+    // Palette du thème ("system", "dark", "light").
+    in property <string> theme-base: "system";
+    // Couleur d'accent "#rrggbb" ("" : celle de la palette).
+    in property <string> accent;
+    // Taille du texte en px ("" : celle par défaut).
+    in property <string> font-size;
+    // Layout clavier forcé, écrit `fr` ou `de(nodeadkeys)` ("" : détection automatique).
+    in property <string> keyboard-layout;
+    // Loadout de repli ("" : le dernier choisi à la main) et son nom.
+    in property <string> fallback-loadout;
+    in property <string> fallback-name;
+    in property <bool> notifications;
+    in property <bool> close-to-tray;
+    // Démarrage du démon à l'ouverture de session (géré par systemd, pas dans config.toml) ;
+    // `autostart-known` faux : état inconnu (cible systemd absente, bus introuvable).
+    in property <bool> autostart;
+    in property <bool> autostart-known;
+    // Icône de la zone de notification publiée, et textes de son menu.
+    in property <bool> tray-active;
+    out property <string> tray-show: @tr("Afficher ADDR");
+    out property <string> tray-quit: @tr("Quitter");
 
     callback set-check-updates(on: bool);
     callback set-polling-rate(id: string);
     callback set-language(id: string);
     callback set-theme-base(id: string);
+    callback set-accent(id: string);
+    callback set-font-size(id: string);
+    callback set-keyboard-layout(id: string);
+    callback set-fallback-loadout(id: string);
+    callback set-notifications(on: bool);
+    callback set-close-to-tray(on: bool);
+    callback set-autostart(on: bool);
+    // Dialogues de fichiers (titre traduit).
+    callback backup(title: string);
+    callback restore(title: string);
 }
 
 // Ligne de la liste des Loadouts.

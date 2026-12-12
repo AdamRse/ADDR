@@ -8,17 +8,23 @@
 //!   [`status`] le relie aux globals Slint. [`edit`] : modifications des Loadouts.
 //! - [`pages`] : pages Loadouts et Boutons ; [`editor`] (brouillon d'un binding),
 //!   [`capture`] (touche au clavier), [`keyboard`] (clavier visuel).
-//! - [`settings`] : page Réglages (`config.toml`), thème et langue appliqués à chaud.
+//! - [`settings`] : page Réglages (`config.toml`), thème et langue appliqués à chaud ;
+//!   [`appearance`] : préférence clair/sombre du bureau (thème « Système »).
 //! - [`update`] : recherche et installation d'une nouvelle version (GitHub).
 //!
-//! Le processus ne vit que le temps de la fenêtre : la fermer quitte l'application.
+//! Le processus ne vit que le temps de la fenêtre : la fermer quitte l'application, sauf
+//! avec l'option `close_to_tray` ([`tray`] : icône de la zone de notification). Une seule
+//! interface à la fois ([`instance`]).
 
+mod appearance;
+mod autostart;
 mod capture;
 mod client;
 mod dpi;
 mod edit;
 mod editor;
 mod i18n;
+mod instance;
 mod keyboard;
 mod lighting;
 mod pages;
@@ -26,6 +32,7 @@ mod portal;
 mod settings;
 mod status;
 mod theme;
+mod tray;
 mod update;
 mod watch;
 
@@ -53,10 +60,24 @@ fn main() -> anyhow::Result<()> {
         Default::default()
     });
 
+    // Interface déjà lancée (peut-être réduite dans la zone de notification) : on l'affiche.
+    let startup = instance::probe(
+        config.theme_base() == addr_core::ThemeBase::System,
+        std::time::Duration::from_millis(150),
+    );
+    if startup.shown_existing {
+        log::info!("interface déjà ouverte : affichée");
+        return Ok(());
+    }
+
     let window = ui::AppWindow::new().context("création de la fenêtre")?;
     slint::set_xdg_app_id(APP_ID).context("identifiant d'application")?;
 
     // Thème et langue posés avant l'affichage (le client renverra la même configuration).
+    // Thème « Système » : préférence du bureau lue d'abord, pour ne pas clignoter.
+    if let Some(dark) = startup.system_dark {
+        settings::set_system_dark(dark);
+    }
     settings::on_config(&window, &config);
 
     status::connect(&window, store).context("démarrage du client du démon")?;
@@ -86,6 +107,14 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    window.run().context("boucle d'événements")?;
+    // Fermer la fenêtre quitte, sauf si l'icône de la zone de notification est publiée.
+    window.window().on_close_requested(|| {
+        if !settings::closes_to_tray() {
+            let _ = slint::quit_event_loop();
+        }
+        slint::CloseRequestResponse::HideWindow
+    });
+    window.show().context("affichage de la fenêtre")?;
+    slint::run_event_loop_until_quit().context("boucle d'événements")?;
     Ok(())
 }

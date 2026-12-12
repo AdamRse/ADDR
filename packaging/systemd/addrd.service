@@ -20,4 +20,6 @@ RestrictRealtime=yes
 SystemCallArchitectures=native
 
 [Install]
-WantedBy=default.target
+# Démarrage à l'ouverture de session : par addr-autostart.target, que chaque utilisateur peut
+# masquer sans empêcher un démarrage manuel. « enable addrd.service » active cette cible.
+Also=addr-autostart.target

@@ -82,6 +82,7 @@ dependencies = [
  "env_logger",
  "inotify",
  "log",
+ "png",
  "serde",
  "sha2",
  "slint",

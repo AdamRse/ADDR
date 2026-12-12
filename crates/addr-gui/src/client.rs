@@ -24,9 +24,13 @@ use addr_ipc::{AddrProxy, BUS_NAME, OBJECT_PATH};
 use tokio::sync::mpsc;
 use zbus::export::futures_core::Stream;
 
+use crate::appearance::{self, SchemeWatcher};
+use crate::autostart;
 use crate::edit::{self, Done, Edit};
-use crate::portal::{self, Dialog, PortalError};
+use crate::instance;
+use crate::portal::{self, Dialog, FileKind, PortalError};
 use crate::settings::Setting;
+use crate::tray::{Tray, TrayEvent, TrayLabels};
 use crate::watch;
 
 /// Délai au-delà duquel un démarrage du démon sans réponse est considéré comme raté.
@@ -63,12 +67,26 @@ pub enum Command {
         /// Titre du dialogue (traduit).
         title: String,
     },
+    /// Sauvegarde tous les Loadouts et réglages dans un fichier choisi dans le dialogue.
+    Backup {
+        /// Titre du dialogue (traduit).
+        title: String,
+    },
+    /// Remplace tous les Loadouts et réglages par une sauvegarde choisie dans le dialogue.
+    Restore {
+        /// Titre du dialogue (traduit).
+        title: String,
+    },
     /// Ajoute à ce Loadout une règle pour la prochaine fenêtre activée (hors ADDR).
     CaptureWindow(String),
     /// Abandonne la capture en cours.
     CancelCapture,
     /// Modifie un réglage global (`config.toml`).
     SetSetting(Setting),
+    /// Active ou coupe le démarrage du démon à l'ouverture de session.
+    SetAutostart(bool),
+    /// Publie l'icône de la zone de notification avec ces textes, ou la retire (`None`).
+    SetTray(Option<TrayLabels>),
 }
 
 /// Erreur à afficher (le texte est rédigé et traduit côté Slint).
@@ -91,6 +109,10 @@ pub enum ErrorKind {
     FileDialog,
     /// Réglage non enregistré.
     Settings,
+    /// Sauvegarde ratée.
+    Backup,
+    /// Restauration refusée ou ratée.
+    Restore,
 }
 
 /// Information à afficher (succès).
@@ -117,6 +139,15 @@ pub enum Notice {
     Exported(String),
     /// Règle ajoutée par la capture (classe).
     Captured(String),
+    /// Sauvegarde écrite.
+    BackedUp {
+        /// Fichier écrit.
+        path: String,
+        /// Loadouts illisibles, non sauvegardés.
+        skipped: Vec<String>,
+    },
+    /// Sauvegarde restaurée ; l'état d'avant est copié dans ce fichier.
+    Restored(String),
 }
 
 /// Un Loadout du dossier, lisible ou non.
@@ -192,6 +223,14 @@ pub enum Update {
     Layout(LayoutInfo),
     /// Réglages globaux (à chaque modification de `config.toml`).
     Config(Box<Config>),
+    /// Préférence clair/sombre du bureau (vrai = sombre), au démarrage et à chaque changement.
+    ColorScheme(bool),
+    /// Démarrage du démon à l'ouverture de session (`None` : inconnu).
+    Autostart(Option<bool>),
+    /// Icône de la zone de notification publiée (vrai) ou absente.
+    TrayActive(bool),
+    /// Action demandée depuis l'icône ou par une seconde instance.
+    Window(TrayEvent),
 }
 
 /// Lance le client dans son thread. `notify` reçoit chaque [`Update`] (depuis ce thread).
@@ -259,6 +298,8 @@ impl Bus {
 enum Purpose {
     Import,
     Export(String),
+    Backup,
+    Restore,
 }
 
 type DialogFuture = Pin<Box<dyn Future<Output = (Purpose, Result<Option<PathBuf>, PortalError>)>>>;
@@ -298,6 +339,22 @@ impl<F: Fn(Update)> Client<F> {
             None => None,
         };
         self.send_layout().await;
+        let (window_tx, mut window_rx) = mpsc::unbounded_channel();
+        let mut tray: Option<Tray> = None;
+        let mut schemes = match &bus {
+            Some(b) => {
+                instance::serve(&b.conn, window_tx.clone()).await;
+                (self.notify)(Update::Autostart(autostart::state(&b.conn).await));
+                if let Some(dark) = appearance::read(&b.conn).await {
+                    (self.notify)(Update::ColorScheme(dark));
+                }
+                SchemeWatcher::new(&b.conn)
+                    .await
+                    .map_err(|e| log::debug!("préférence clair/sombre : {e}"))
+                    .ok()
+            }
+            None => None,
+        };
 
         let mut start_deadline: Option<Pin<Box<tokio::time::Sleep>>> = None;
         let mut files_deadline: Option<Pin<Box<tokio::time::Sleep>>> = None;
@@ -334,17 +391,36 @@ impl<F: Fn(Update)> Client<F> {
                         Command::Edit(e) => {
                             self.edit(e, bus.as_ref(), snap.daemon_running).await;
                         }
-                        Command::Import { title } | Command::Export { title, .. } if dialog.is_some() => {
+                        Command::Import { title }
+                        | Command::Export { title, .. }
+                        | Command::Backup { title }
+                        | Command::Restore { title } if dialog.is_some() => {
                             log::debug!("dialogue déjà ouvert ({title})");
                             continue;
                         }
                         Command::Import { title } => {
-                            dialog = self.open_dialog(bus.as_ref(), Purpose::Import, Dialog::Open { title });
+                            let d = Dialog::Open { title, kind: FileKind::Loadout };
+                            dialog = self.open_dialog(bus.as_ref(), Purpose::Import, d);
                             continue;
                         }
                         Command::Export { id, title } => {
                             let name = format!("{id}.toml");
-                            dialog = self.open_dialog(bus.as_ref(), Purpose::Export(id), Dialog::Save { title, name });
+                            let d = Dialog::Save { title, name, kind: FileKind::Loadout };
+                            dialog = self.open_dialog(bus.as_ref(), Purpose::Export(id), d);
+                            continue;
+                        }
+                        Command::Backup { title } => {
+                            let now = std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map_or(0, |d| d.as_secs());
+                            let name = addr_core::backup::dated_name("addr-backup", now);
+                            let d = Dialog::Save { title, name, kind: FileKind::Backup };
+                            dialog = self.open_dialog(bus.as_ref(), Purpose::Backup, d);
+                            continue;
+                        }
+                        Command::Restore { title } => {
+                            let d = Dialog::Open { title, kind: FileKind::Backup };
+                            dialog = self.open_dialog(bus.as_ref(), Purpose::Restore, d);
                             continue;
                         }
                         Command::CaptureWindow(loadout) => {
@@ -355,6 +431,28 @@ impl<F: Fn(Update)> Client<F> {
                         Command::CancelCapture => {
                             if capture.take().is_some() {
                                 (self.notify)(Update::Capturing(false));
+                            }
+                            continue;
+                        }
+                        Command::SetTray(labels) => {
+                            if let Some(t) = tray.take() {
+                                t.stop().await;
+                            }
+                            if let (Some(labels), Some(b)) = (labels, &bus) {
+                                match Tray::start(&b.conn, labels, window_tx.clone()).await {
+                                    Ok(t) => tray = Some(t),
+                                    Err(e) => log::warn!("{e}"),
+                                }
+                            }
+                            (self.notify)(Update::TrayActive(tray.is_some()));
+                            continue;
+                        }
+                        Command::SetAutostart(on) => {
+                            if let Some(b) = &bus {
+                                if let Err(e) = autostart::set(&b.conn, on).await {
+                                    self.error(ErrorKind::Settings, addr_ipc::error_message(&e));
+                                }
+                                (self.notify)(Update::Autostart(autostart::state(&b.conn).await));
                             }
                             continue;
                         }
@@ -397,6 +495,17 @@ impl<F: Fn(Update)> Client<F> {
                         self.send_layout().await;
                         self.send_config();
                     }
+                }
+                Some(event) = window_rx.recv() => {
+                    (self.notify)(Update::Window(event));
+                    continue;
+                }
+                dark = next_scheme(&mut schemes) => {
+                    match dark {
+                        Some(dark) => (self.notify)(Update::ColorScheme(dark)),
+                        None => schemes = None,
+                    }
+                    continue;
                 }
                 changed = next_layout(&mut layouts) => {
                     if changed {
@@ -515,6 +624,31 @@ impl<F: Fn(Update)> Client<F> {
                     (self.notify)(Update::Notice(Notice::Exported(path.display().to_string())))
                 }
                 Err(e) => self.error(ErrorKind::Export, e.to_string()),
+            },
+            Purpose::Backup => {
+                let written = self.store.backup().and_then(|(text, skipped)| {
+                    std::fs::write(&path, text)
+                        .map(|()| skipped)
+                        .map_err(|error| addr_core::StoreError::Io {
+                            path: path.clone(),
+                            error,
+                        })
+                });
+                match written {
+                    Ok(skipped) => (self.notify)(Update::Notice(Notice::BackedUp {
+                        path: path.display().to_string(),
+                        skipped,
+                    })),
+                    Err(e) => self.error(ErrorKind::Backup, e.to_string()),
+                }
+            }
+            Purpose::Restore => match self.store.restore_file(&path) {
+                Ok(restored) => {
+                    let previous = restored.previous.display().to_string();
+                    (self.notify)(Update::Notice(Notice::Restored(previous)));
+                    reload(bus, running).await;
+                }
+                Err(e) => self.error(ErrorKind::Restore, e.to_string()),
             },
         }
     }
@@ -691,6 +825,14 @@ async fn bus_event(bus: &mut Option<Bus>) {
 async fn next_layout(watcher: &mut Option<LayoutWatcher>) -> bool {
     match watcher {
         Some(w) => w.next().await.is_some(),
+        None => std::future::pending().await,
+    }
+}
+
+/// Attend une nouvelle préférence clair/sombre (`None` : portail disparu), jamais sans suivi.
+async fn next_scheme(watcher: &mut Option<SchemeWatcher>) -> Option<bool> {
+    match watcher {
+        Some(w) => w.next().await,
         None => std::future::pending().await,
     }
 }
