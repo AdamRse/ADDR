@@ -305,13 +305,13 @@ export global Rgb {
     // Zone choisie (palette, « toutes les zones »).
     in-out property <int> selected: 0;
 
-    // Personnalise l'éclairage du Loadout (toutes les zones en couleur fixe).
+    // Personnalise l'éclairage du Loadout (couleur fixe partout, sauf l'indicateur DPI qui suit le palier).
     callback customize(id: string);
     // Rend au Loadout l'éclairage de la souris.
     callback reset(id: string);
     // Règle une zone ; faux si la couleur est invalide (rien n'est écrit).
     callback set-zone(id: string, zone: string, effect: string, hex: string) -> bool;
-    // Même couleur fixe pour toutes les zones sauf l'indicateur DPI ; faux si invalide.
+    // Même couleur fixe pour les 5 zones, indicateur DPI compris ; faux si invalide.
     callback set-all(id: string, hex: string) -> bool;
 }
 

@@ -517,9 +517,6 @@ msgstr "Palette: {}"
 msgid "Appliquer à toutes les zones"
 msgstr "Apply to all zones"
 
-msgid "« Toutes les zones » laisse l'indicateur DPI de côté : il garde son propre réglage."
-msgstr "“All zones” leaves the DPI indicator out: it keeps its own setting."
-
 msgid "DPI"
 msgstr "DPI"
 

@@ -82,9 +82,15 @@ pub fn lighting_of(effect: &str, hex: &str) -> Result<Option<Lighting>, String> 
     }
 }
 
-/// Zones réglées par « toutes les zones » : toutes sauf l'indicateur DPI (comme la CLI).
-pub fn all_zones() -> Vec<Zone> {
+/// Zones mises en couleur fixe quand on personnalise l'éclairage : toutes sauf
+/// l'indicateur DPI, qui continue de suivre le palier.
+pub fn custom_zones() -> Vec<Zone> {
     Zone::ALL.into_iter().filter(|z| *z != Zone::Dpi).collect()
+}
+
+/// Zones réglées par « Appliquer à toutes les zones » : les 5, indicateur DPI compris.
+pub fn all_zones() -> Vec<Zone> {
+    Zone::ALL.to_vec()
 }
 
 #[cfg(test)]
@@ -124,6 +130,8 @@ mod tests {
         assert_eq!(lighting_of("stage", ""), Ok(None));
         assert!(lighting_of("static", "#00ff").is_err());
         assert!(lighting_of("blink", "").is_err());
-        assert!(!all_zones().contains(&Zone::Dpi));
+        assert!(!custom_zones().contains(&Zone::Dpi));
+        assert!(all_zones().contains(&Zone::Dpi));
+        assert_eq!(all_zones().len(), Zone::ALL.len());
     }
 }
