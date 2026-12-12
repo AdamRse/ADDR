@@ -64,6 +64,8 @@ scripts/build-deb.sh [--no-build]     # paquet .deb (--no-build : binaires déj�
 scripts/test-deb.sh              # installe, essaie puis purge le paquet dans un conteneur Docker vierge
 ```
 
+**Nouveau paquet** : augmenter `version` dans le `Cargo.toml` racine avant chaque paquet distribué. Sinon, il porte la même version que celui déjà installé et l'installation demande une confirmation de réinstallation au lieu d'une simple mise à jour.
+
 ## Utilisation
 ```sh
 addr probe              # détecte la souris, affiche firmware, DPI, couleurs (lecture seule)
