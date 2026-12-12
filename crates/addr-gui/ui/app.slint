@@ -318,6 +318,10 @@ export component AppWindow inherits Window {
                         ? @tr("Dialogue de fichiers indisponible : {}", Status.error-detail)
                         : Status.error == ErrorKind.settings
                         ? @tr("Réglage non enregistré : {}", Status.error-detail)
+                        : Status.error == ErrorKind.backup
+                        ? @tr("Sauvegarde impossible : {}", Status.error-detail)
+                        : Status.error == ErrorKind.restore
+                        ? @tr("Restauration refusée, rien n'a été modifié : {}", Status.error-detail)
                         : @tr("Impossible de lire les Loadouts : {}", Status.error-detail);
                     action: @tr("Fermer");
                     action-clicked => { Status.error = ErrorKind.none; }
@@ -330,6 +334,9 @@ export component AppWindow inherits Window {
                         : Status.notice == NoticeKind.imported-foreign ? @tr("Import terminé : {}.", Status.notice-detail)
                             + (Status.notice-warnings == "" ? "" : "\n" + @tr("Ignoré ou à vérifier :") + "\n" + Status.notice-warnings)
                         : Status.notice == NoticeKind.exported ? @tr("Loadout exporté dans {}", Status.notice-detail)
+                        : Status.notice == NoticeKind.backed-up ? @tr("Sauvegarde écrite dans {}", Status.notice-detail)
+                            + (Status.notice-warnings == "" ? "" : "\n" + @tr("Fichiers illisibles non sauvegardés : {}", Status.notice-warnings))
+                        : Status.notice == NoticeKind.restored ? @tr("Sauvegarde restaurée. L'état précédent est copié dans {}", Status.notice-detail)
                         : @tr("Règle ajoutée pour la fenêtre « {} ».", Status.notice-detail);
                     action: @tr("Fermer");
                     action-clicked => { Status.notice = NoticeKind.none; }

@@ -3,7 +3,7 @@
 // enregistré aussitôt ; thème et langue s'appliquent sans relancer.
 
 import { Theme } from "../theme.slint";
-import { Button, CheckBox, Hint, IconButton, SectionTitle, Select, SelectItem } from "../widgets.slint";
+import { Button, CheckBox, Hint, IconButton, Modal, SectionTitle, Select, SelectItem } from "../widgets.slint";
 import { Buttons, Settings, Status, UpdateState } from "../state.slint";
 
 // Icône de l'engrenage (syntaxe SVG `d`, carré 24×24).
@@ -176,6 +176,8 @@ component Section inherits Rectangle {
 
 export component SettingsPage inherits Rectangle {
     callback close();
+    // Confirmation de la restauration ouverte.
+    property <bool> confirm-restore;
 
     VerticalLayout {
         padding: Theme.spacing * 2;
@@ -361,6 +363,29 @@ export component SettingsPage inherits Rectangle {
                 }
 
                 Section {
+                    title: @tr("Sauvegarde");
+
+                    SettingRow {
+                        label: @tr("Tous les Loadouts et réglages dans un seul fichier");
+                        hint: @tr("Pour changer d'ordinateur ou revenir en arrière. Restaurer remplace tout ; l'état actuel est d'abord copié dans ~/.config/addr/backups.");
+
+                        HorizontalLayout {
+                            spacing: Theme.spacing;
+
+                            Button {
+                                text: @tr("Sauvegarder…");
+                                clicked => { Settings.backup(@tr("Sauvegarder les Loadouts et réglages")); }
+                            }
+
+                            Button {
+                                text: @tr("Restaurer…");
+                                clicked => { root.confirm-restore = true; }
+                            }
+                        }
+                    }
+                }
+
+                Section {
                     title: @tr("Mises à jour");
 
                     SettingRow {
@@ -386,6 +411,36 @@ export component SettingsPage inherits Rectangle {
                             clicked => { Status.check-update(); }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    if root.confirm-restore: Modal {
+        width: root.width;
+        height: root.height;
+        title: @tr("Restaurer une sauvegarde ?");
+        dismissed => { root.confirm-restore = false; }
+
+        Hint {
+            text: @tr("Tous les Loadouts et réglages seront remplacés par ceux du fichier choisi. L'état actuel est d'abord copié dans ~/.config/addr/backups.");
+        }
+
+        HorizontalLayout {
+            spacing: Theme.spacing;
+            alignment: end;
+
+            Button {
+                text: @tr("Annuler");
+                clicked => { root.confirm-restore = false; }
+            }
+
+            Button {
+                text: @tr("Choisir le fichier…");
+                primary: true;
+                clicked => {
+                    root.confirm-restore = false;
+                    Settings.restore(@tr("Restaurer une sauvegarde ADDR"));
                 }
             }
         }

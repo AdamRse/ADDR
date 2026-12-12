@@ -23,6 +23,10 @@ export enum ErrorKind {
     file-dialog,
     // Réglage non enregistré (détail : erreur de config.toml).
     settings,
+    // Sauvegarde ratée (détail : erreur d'écriture).
+    backup,
+    // Restauration refusée (détail : fichier invalide…).
+    restore,
 }
 
 // Étape de la mise à jour automatique.
@@ -64,6 +68,10 @@ export enum NoticeKind {
     exported,
     // Règle de fenêtre ajoutée par la capture (détail : classe).
     captured,
+    // Sauvegarde écrite (détail : chemin ; remarques : Loadouts illisibles omis).
+    backed-up,
+    // Sauvegarde restaurée (détail : copie de l'état d'avant).
+    restored,
 }
 
 export global Status {
@@ -150,6 +158,9 @@ export global Settings {
     callback set-notifications(on: bool);
     callback set-close-to-tray(on: bool);
     callback set-autostart(on: bool);
+    // Dialogues de fichiers (titre traduit).
+    callback backup(title: string);
+    callback restore(title: string);
 }
 
 // Ligne de la liste des Loadouts.

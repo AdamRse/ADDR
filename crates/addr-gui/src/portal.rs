@@ -16,6 +16,15 @@ const PATH: &str = "/org/freedesktop/portal/desktop";
 const FILE_CHOOSER: &str = "org.freedesktop.portal.FileChooser";
 const REQUEST: &str = "org.freedesktop.portal.Request";
 
+/// Nature du fichier choisi (filtres du dialogue).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileKind {
+    /// Loadout (à l'ouverture, aussi les exports ckb-next et iCue).
+    Loadout,
+    /// Sauvegarde complète.
+    Backup,
+}
+
 /// Dialogue demandé.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Dialog {
@@ -23,6 +32,8 @@ pub enum Dialog {
     Open {
         /// Titre de la fenêtre.
         title: String,
+        /// Fichiers proposés.
+        kind: FileKind,
     },
     /// Choisir où enregistrer.
     Save {
@@ -30,6 +41,8 @@ pub enum Dialog {
         title: String,
         /// Nom de fichier proposé.
         name: String,
+        /// Fichiers proposés.
+        kind: FileKind,
     },
 }
 
@@ -47,9 +60,12 @@ pub enum PortalError {
     NotLocal(String),
 }
 
-/// Filtres du dialogue : à l'ouverture, aussi les exports ckb-next et iCue.
-fn filters(open: bool) -> Vec<(String, Vec<(u32, String)>)> {
+/// Filtres du dialogue : pour un Loadout à ouvrir, aussi les exports ckb-next et iCue.
+fn filters(kind: FileKind, open: bool) -> Vec<(String, Vec<(u32, String)>)> {
     let glob = |pattern: &str| (0u32, pattern.to_owned());
+    if kind == FileKind::Backup {
+        return vec![("Sauvegarde ADDR (*.toml)".to_owned(), vec![glob("*.toml")])];
+    }
     let mut filters = vec![("Loadout ADDR (*.toml)".to_owned(), vec![glob("*.toml")])];
     if open {
         filters.insert(
@@ -82,15 +98,18 @@ pub async fn choose(
     let request = zbus::Proxy::new(conn, DESTINATION, request_path.as_str(), REQUEST).await?;
     let mut responses = request.receive_signal("Response").await?;
 
-    let filters = filters(matches!(dialog, Dialog::Open { .. }));
+    let filters = match &dialog {
+        Dialog::Open { kind, .. } => filters(*kind, true),
+        Dialog::Save { kind, .. } => filters(*kind, false),
+    };
     let mut options: HashMap<&str, Variant<'_>> = HashMap::new();
     options.insert("handle_token", Variant::from(token.as_str()));
     options.insert("modal", Variant::from(true));
     options.insert("filters", Variant::from(filters));
     let chooser = zbus::Proxy::new(conn, DESTINATION, PATH, FILE_CHOOSER).await?;
     let (method, title) = match &dialog {
-        Dialog::Open { title } => ("OpenFile", title.as_str()),
-        Dialog::Save { title, name } => {
+        Dialog::Open { title, .. } => ("OpenFile", title.as_str()),
+        Dialog::Save { title, name, .. } => {
             options.insert("current_name", Variant::from(name.as_str()));
             ("SaveFile", title.as_str())
         }

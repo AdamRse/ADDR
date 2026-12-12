@@ -843,3 +843,48 @@ msgstr "The daemon applies your Loadouts without opening the interface. Unchecke
 
 msgid "Réglage indisponible : réinstallez ADDR pour en profiter."
 msgstr "Setting unavailable: reinstall ADDR to use it."
+
+msgid "Sauvegarde impossible : {}"
+msgstr "Backup failed: {}"
+
+msgid "Restauration refusée, rien n'a été modifié : {}"
+msgstr "Restore refused, nothing was changed: {}"
+
+msgid "Sauvegarde écrite dans {}"
+msgstr "Backup written to {}"
+
+msgid "Fichiers illisibles non sauvegardés : {}"
+msgstr "Unreadable files not backed up: {}"
+
+msgid "Sauvegarde restaurée. L'état précédent est copié dans {}"
+msgstr "Backup restored. The previous state is copied to {}"
+
+msgid "Sauvegarde"
+msgstr "Backup"
+
+msgid "Tous les Loadouts et réglages dans un seul fichier"
+msgstr "All Loadouts and settings in a single file"
+
+msgid "Pour changer d'ordinateur ou revenir en arrière. Restaurer remplace tout ; l'état actuel est d'abord copié dans ~/.config/addr/backups."
+msgstr "To move to another computer or go back. Restoring replaces everything; the current state is first copied to ~/.config/addr/backups."
+
+msgid "Sauvegarder…"
+msgstr "Back up…"
+
+msgid "Sauvegarder les Loadouts et réglages"
+msgstr "Back up Loadouts and settings"
+
+msgid "Restaurer…"
+msgstr "Restore…"
+
+msgid "Restaurer une sauvegarde ?"
+msgstr "Restore a backup?"
+
+msgid "Tous les Loadouts et réglages seront remplacés par ceux du fichier choisi. L'état actuel est d'abord copié dans ~/.config/addr/backups."
+msgstr "All Loadouts and settings will be replaced by those of the chosen file. The current state is first copied to ~/.config/addr/backups."
+
+msgid "Choisir le fichier…"
+msgstr "Choose the file…"
+
+msgid "Restaurer une sauvegarde ADDR"
+msgstr "Restore an ADDR backup"
