@@ -278,9 +278,10 @@ export component IconButton inherits Rectangle {
     in property <string> label;
     in property <bool> enabled: true;
     in property <color> tone: Theme.text-muted;
+    in property <length> icon-size: Theme.font-size;
     callback clicked();
 
-    width: Theme.font-size + 1.5 * Theme.spacing;
+    width: root.icon-size + 1.5 * Theme.spacing;
     height: self.width;
     border-radius: Theme.radius;
     background: area.has-hover && root.enabled ? Theme.surface-alt : transparent;
@@ -292,8 +293,8 @@ export component IconButton inherits Rectangle {
     Icon {
         data: root.icon;
         color: area.has-hover && root.enabled ? Theme.text : root.tone;
-        width: Theme.font-size;
-        height: Theme.font-size;
+        width: root.icon-size;
+        height: root.icon-size;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
     }

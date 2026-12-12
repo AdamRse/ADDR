@@ -1,0 +1,188 @@
+// Réglages globaux (`config.toml`) : ouverts par l'engrenage en bas de la barre latérale, à la
+// place de la page courante. Ce n'est pas une page du registre. Chaque changement est
+// enregistré aussitôt ; thème et langue s'appliquent sans relancer.
+
+import { Theme } from "../theme.slint";
+import { CheckBox, Hint, IconButton, SectionTitle, Select, SelectItem } from "../widgets.slint";
+import { Settings, Status } from "../state.slint";
+
+// Icône de l'engrenage (syntaxe SVG `d`, carré 24×24).
+export global SettingsIcon {
+    out property <string> data: "M19.2 10.4 L21.9 10.7 L21.9 13.3 L19.2 13.6 L18.2 16.0 L19.9 18.1 L18.1 19.9 L16.0 18.2 L13.6 19.2 L13.3 21.9 L10.7 21.9 L10.4 19.2 L8.0 18.2 L5.9 19.9 L4.1 18.1 L5.8 16.0 L4.8 13.6 L2.1 13.3 L2.1 10.7 L4.8 10.4 L5.8 8.0 L4.1 5.9 L5.9 4.1 L8.0 5.8 L10.4 4.8 L10.7 2.1 L13.3 2.1 L13.6 4.8 L16.0 5.8 L18.1 4.1 L19.9 5.9 L18.2 8.0 Z M12 8.8 A3.2 3.2 0 1 0 12 15.2 A3.2 3.2 0 1 0 12 8.8 Z";
+}
+
+// Choix proposés et texte du choix courant.
+global SettingsNames {
+    out property <[SelectItem]> polling-rates: [
+        { id: "", text: @tr("Réglage de la souris") },
+        { id: "125", text: "125 Hz" },
+        { id: "250", text: "250 Hz" },
+        { id: "500", text: "500 Hz" },
+        { id: "1000", text: "1000 Hz" },
+    ];
+    out property <[SelectItem]> themes: [
+        { id: "dark", text: @tr("Sombre") },
+        { id: "light", text: @tr("Clair") },
+    ];
+    // Noms des langues dans leur propre langue (non traduits).
+    out property <[SelectItem]> languages: [
+        { id: "", text: @tr("Langue du système") },
+        { id: "fr", text: "Français" },
+        { id: "en", text: "English" },
+    ];
+
+    public pure function polling-rate(id: string) -> string {
+        return id == "" ? polling-rates[0].text : id + " Hz";
+    }
+
+    public pure function theme(id: string) -> string {
+        return id == "light" ? themes[1].text : themes[0].text;
+    }
+
+    public pure function language(id: string) -> string {
+        return id == "fr" ? languages[1].text : id == "en" ? languages[2].text
+            : id == "" ? languages[0].text : id;
+    }
+}
+
+// Ligne de réglage : libellé et contrôle à droite, explication dessous.
+component SettingRow inherits VerticalLayout {
+    in property <string> label;
+    in property <string> hint;
+    spacing: Theme.spacing * 0.5;
+
+    HorizontalLayout {
+        spacing: Theme.spacing * 1.5;
+
+        Text {
+            text: root.label;
+            color: Theme.text;
+            font-size: Theme.font-size;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+
+        @children
+    }
+
+    if root.hint != "": Hint { text: root.hint; }
+}
+
+// Section : titre puis lignes, dans une carte.
+component Section inherits Rectangle {
+    in property <string> title;
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    height: layout.preferred-height;
+
+    layout := VerticalLayout {
+        padding: Theme.spacing * 1.5;
+        spacing: Theme.spacing * 1.25;
+
+        SectionTitle { text: root.title; }
+
+        @children
+    }
+}
+
+export component SettingsPage inherits Rectangle {
+    callback close();
+
+    VerticalLayout {
+        padding: Theme.spacing * 2;
+        spacing: Theme.spacing * 1.5;
+
+        HorizontalLayout {
+            spacing: Theme.spacing * 1.5;
+
+            Text {
+                text: @tr("Réglages");
+                color: Theme.text;
+                font-size: Theme.font-size-title;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            IconButton {
+                icon: "M6 6 L18 18 M18 6 L6 18";
+                label: @tr("Fermer les réglages");
+                clicked => { root.close(); }
+            }
+        }
+
+        flick := Flickable {
+            vertical-stretch: 1;
+            content-height: form.preferred-height;
+
+            form := VerticalLayout {
+                width: flick.width;
+                spacing: Theme.spacing * 1.5;
+                alignment: start;
+
+                Section {
+                    title: @tr("Souris");
+
+                    SettingRow {
+                        label: @tr("Polling rate");
+                        hint: @tr("Nombre de fois par seconde où la souris envoie sa position. 1000 Hz est le plus réactif. Un changement reconnecte la souris (environ une seconde) ; il vaut pour tous les Loadouts.")
+                            + (Status.daemon-running ? "" : "\n" + @tr("Le démon est arrêté : le réglage sera appliqué à son prochain démarrage."));
+
+                        Select {
+                            width: Theme.font-size * 14;
+                            items: SettingsNames.polling-rates;
+                            current-id: Settings.polling-rate;
+                            display-text: SettingsNames.polling-rate(Settings.polling-rate);
+                            selected(id) => { Settings.set-polling-rate(id); }
+                        }
+                    }
+                }
+
+                Section {
+                    title: @tr("Apparence");
+
+                    SettingRow {
+                        label: @tr("Thème");
+                        hint: @tr("Les couleurs personnalisées de config.toml ([theme]) sont conservées.");
+
+                        Select {
+                            width: Theme.font-size * 14;
+                            items: SettingsNames.themes;
+                            current-id: Settings.theme-base;
+                            display-text: SettingsNames.theme(Settings.theme-base);
+                            selected(id) => { Settings.set-theme-base(id); }
+                        }
+                    }
+
+                    SettingRow {
+                        label: @tr("Langue");
+
+                        Select {
+                            width: Theme.font-size * 14;
+                            items: SettingsNames.languages;
+                            current-id: Settings.language;
+                            display-text: SettingsNames.language(Settings.language);
+                            selected(id) => { Settings.set-language(id); }
+                        }
+                    }
+                }
+
+                Section {
+                    title: @tr("Mises à jour");
+
+                    SettingRow {
+                        label: @tr("Rechercher une nouvelle version à l'ouverture de l'interface");
+                        hint: @tr("Interroge GitHub une fois à chaque ouverture. Rien n'est installé sans votre accord.");
+
+                        CheckBox {
+                            checked: Settings.check-updates;
+                            toggled(on) => { Settings.set-check-updates(on); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

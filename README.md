@@ -17,7 +17,7 @@ Le paquet installe tout : les commandes `addr`, `addrd` et `addr-gui`, la règle
    ```
    Le démon démarre aussitôt pour les sessions ouvertes, puis à chaque connexion, et **ADDR** apparaît dans le menu. **ckb-next**, qui pilote la même souris, est arrêté et désactivé automatiquement (il est rétabli à la désinstallation). Mise à jour : relancer la même commande avec le nouveau paquet ; le démon redémarre avec le nouveau binaire et une interface ouverte demande à être relancée. Un paquet plus ancien que la version installée est refusé (les deux versions sont affichées, rien n'est modifié) ; la même version est réinstallée après confirmation.
 
-   **Mises à jour automatiques** : à chaque ouverture, l'interface cherche une nouvelle version sur GitHub. Si elle en trouve une, un bandeau propose **Installer** : le paquet est téléchargé, son empreinte est vérifiée, puis il est installé après saisie de votre mot de passe. **Relancer** ouvre ensuite la nouvelle version. Pour couper cette vérification : `check_updates = false` dans `~/.config/addr/config.toml`.
+   **Mises à jour automatiques** : à chaque ouverture, l'interface cherche une nouvelle version sur GitHub. Si elle en trouve une, un bandeau propose **Installer** : le paquet est téléchargé, son empreinte est vérifiée, puis il est installé après saisie de votre mot de passe. **Relancer** ouvre ensuite la nouvelle version. Pour couper cette vérification : décochez-la dans les **Réglages** (engrenage en bas à gauche), ou `check_updates = false` dans `~/.config/addr/config.toml`.
 
 Les bibliothèques requises sont présentes sur tout bureau Ubuntu ; si `dpkg` signale malgré tout une dépendance manquante, `sudo apt -f install` la complète.
 
@@ -148,9 +148,10 @@ Lancez **ADDR** depuis le menu des applications (ou `addr-gui`). Elle n'existe q
 - **Boutons** : schéma de la souris (dessus + 12 boutons latéraux). Cliquez un bouton pour l'éditer : label, type d'action, touche (cliquez le champ puis appuyez sur la touche, ou choisissez-la au **clavier visuel**, dessiné selon votre layout), séquences (pas, délais, mode, « texte à taper »). Rien n'est écrit avant **Enregistrer**. Touches mortes (`^`) et pavé numérique : passez par le clavier visuel.
 - **RGB** : aperçu de la souris et une ligne par zone (couleur fixe, éteinte, ou couleur du palier pour l'indicateur DPI), code `#rrggbb` et palette. **Éclairage de la souris** / **Couleurs fixes** basculent entre les deux modes. Chaque changement est enregistré aussitôt : la souris change de couleur en direct si le Loadout est actif.
 - **DPI** : **Réglages de la souris** ou **Réglages du Loadout** : jusqu'à 5 paliers (DPI et couleur de l'indicateur), le **palier par défaut** (appliqué dès que le Loadout devient actif : c'est lui qui fixe le DPI si DPI+ et DPI− sont remappés), le DPI du sniper, la hauteur de décollage (ignorée sur la `1be3`) et la correction d'angle. Chaque changement est enregistré aussitôt.
+- **Réglages** (engrenage en bas à gauche, accessible depuis toutes les pages) : polling rate de la souris (reconnecte la souris, vaut pour tous les Loadouts), thème sombre ou clair, langue, recherche des mises à jour. Appliqués aussitôt, sans relancer.
 - Toute modification faite ailleurs (CLI, éditeur de texte) apparaît aussitôt.
 
-Langue et thème, dans `~/.config/addr/config.toml` (relancer l'interface pour les appliquer) :
+Les mêmes réglages, et les couleurs du thème, dans `~/.config/addr/config.toml` :
 ```toml
 language = "en"          # fr ou en ; absent = langue du système (français par défaut)
 check_updates = false    # ne plus chercher de mise à jour sur GitHub (défaut : true)

@@ -583,9 +583,6 @@ msgstr "Sensor"
 msgid "DPI du sniper"
 msgstr "Sniper DPI"
 
-msgid "Souris"
-msgstr "Mouse"
-
 msgid "DPI utilisé tant qu'un bouton « Sniper » sans DPI précis est maintenu. Vide : palier sniper de la souris."
 msgstr "DPI used while a “Sniper” button without a precise DPI is held. Empty: the mouse sniper stage."
 
@@ -636,3 +633,54 @@ msgstr "Update rejected, the downloaded file is not valid: {}"
 
 msgid "Installation de la mise à jour impossible : {}"
 msgstr "Could not install the update: {}"
+
+msgid "Réglages"
+msgstr "Settings"
+
+msgid "Fermer les réglages"
+msgstr "Close settings"
+
+msgid "Réglage non enregistré : {}"
+msgstr "Setting not saved: {}"
+
+msgid "Souris"
+msgstr "Mouse"
+
+msgid "Polling rate"
+msgstr "Polling rate"
+
+msgid "Nombre de fois par seconde où la souris envoie sa position. 1000 Hz est le plus réactif. Un changement reconnecte la souris (environ une seconde) ; il vaut pour tous les Loadouts."
+msgstr "How many times per second the mouse reports its position. 1000 Hz is the most responsive. A change reconnects the mouse (about one second); it applies to every Loadout."
+
+msgid "Le démon est arrêté : le réglage sera appliqué à son prochain démarrage."
+msgstr "The daemon is stopped: the setting will be applied when it next starts."
+
+msgid "Apparence"
+msgstr "Appearance"
+
+msgid "Thème"
+msgstr "Theme"
+
+msgid "Sombre"
+msgstr "Dark"
+
+msgid "Clair"
+msgstr "Light"
+
+msgid "Les couleurs personnalisées de config.toml ([theme]) sont conservées."
+msgstr "Custom colors from config.toml ([theme]) are kept."
+
+msgid "Langue"
+msgstr "Language"
+
+msgid "Langue du système"
+msgstr "System language"
+
+msgid "Mises à jour"
+msgstr "Updates"
+
+msgid "Rechercher une nouvelle version à l'ouverture de l'interface"
+msgstr "Check for a new version when the interface opens"
+
+msgid "Interroge GitHub une fois à chaque ouverture. Rien n'est installé sans votre accord."
+msgstr "Asks GitHub once each time it opens. Nothing is installed without your consent."
