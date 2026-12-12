@@ -134,6 +134,10 @@ export global Settings {
     in property <string> fallback-name;
     in property <bool> notifications;
     in property <bool> close-to-tray;
+    // Démarrage du démon à l'ouverture de session (géré par systemd, pas dans config.toml) ;
+    // `autostart-known` faux : état inconnu (cible systemd absente, bus introuvable).
+    in property <bool> autostart;
+    in property <bool> autostart-known;
 
     callback set-check-updates(on: bool);
     callback set-polling-rate(id: string);
@@ -145,6 +149,7 @@ export global Settings {
     callback set-fallback-loadout(id: string);
     callback set-notifications(on: bool);
     callback set-close-to-tray(on: bool);
+    callback set-autostart(on: bool);
 }
 
 // Ligne de la liste des Loadouts.

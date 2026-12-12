@@ -158,6 +158,8 @@ pub fn connect(window: &ui::AppWindow, pages: &Shared) {
     let p = std::rc::Rc::clone(pages);
     g.on_set_notifications(move |on| send(&p, Setting::Notifications(on)));
     let p = std::rc::Rc::clone(pages);
+    g.on_set_autostart(move |on| p.borrow().send(Command::SetAutostart(on)));
+    let p = std::rc::Rc::clone(pages);
     g.on_set_close_to_tray(move |on| send(&p, Setting::CloseToTray(on)));
 }
 

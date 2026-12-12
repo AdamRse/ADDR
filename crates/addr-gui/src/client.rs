@@ -25,6 +25,7 @@ use tokio::sync::mpsc;
 use zbus::export::futures_core::Stream;
 
 use crate::appearance::{self, SchemeWatcher};
+use crate::autostart;
 use crate::edit::{self, Done, Edit};
 use crate::portal::{self, Dialog, PortalError};
 use crate::settings::Setting;
@@ -70,6 +71,8 @@ pub enum Command {
     CancelCapture,
     /// Modifie un réglage global (`config.toml`).
     SetSetting(Setting),
+    /// Active ou coupe le démarrage du démon à l'ouverture de session.
+    SetAutostart(bool),
 }
 
 /// Erreur à afficher (le texte est rédigé et traduit côté Slint).
@@ -195,6 +198,8 @@ pub enum Update {
     Config(Box<Config>),
     /// Préférence clair/sombre du bureau (vrai = sombre), au démarrage et à chaque changement.
     ColorScheme(bool),
+    /// Démarrage du démon à l'ouverture de session (`None` : inconnu).
+    Autostart(Option<bool>),
 }
 
 /// Lance le client dans son thread. `notify` reçoit chaque [`Update`] (depuis ce thread).
@@ -303,6 +308,7 @@ impl<F: Fn(Update)> Client<F> {
         self.send_layout().await;
         let mut schemes = match &bus {
             Some(b) => {
+                (self.notify)(Update::Autostart(autostart::state(&b.conn).await));
                 if let Some(dark) = appearance::read(&b.conn).await {
                     (self.notify)(Update::ColorScheme(dark));
                 }
@@ -370,6 +376,15 @@ impl<F: Fn(Update)> Client<F> {
                         Command::CancelCapture => {
                             if capture.take().is_some() {
                                 (self.notify)(Update::Capturing(false));
+                            }
+                            continue;
+                        }
+                        Command::SetAutostart(on) => {
+                            if let Some(b) = &bus {
+                                if let Err(e) = autostart::set(&b.conn, on).await {
+                                    self.error(ErrorKind::Settings, addr_ipc::error_message(&e));
+                                }
+                                (self.notify)(Update::Autostart(autostart::state(&b.conn).await));
                             }
                             continue;
                         }

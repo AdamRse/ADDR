@@ -45,9 +45,14 @@ fi
 # 3. Installation de développement (install.sh et install-user.sh).
 rm -f /etc/udev/rules.d/70-addr.rules
 if [ -n "$USER_HOME" ]; then
-    systemctl --user -M "$USER_NAME@" disable "$UNIT" >/dev/null 2>&1 || true
+    systemctl --user -M "$USER_NAME@" disable addr-autostart.target >/dev/null 2>&1 || true
+    # Unités (anciennes et nouvelles places), lien et masque du démarrage automatique.
     rm -f "$USER_HOME/.config/systemd/user/$UNIT" \
         "$USER_HOME/.config/systemd/user/default.target.wants/$UNIT" \
+        "$USER_HOME/.config/systemd/user/addr-autostart.target" \
+        "$USER_HOME/.config/systemd/user/default.target.wants/addr-autostart.target" \
+        "$USER_HOME/.local/share/systemd/user/$UNIT" \
+        "$USER_HOME/.local/share/systemd/user/addr-autostart.target" \
         "$USER_HOME/.local/bin/addr" "$USER_HOME/.local/bin/addrd" "$USER_HOME/.local/bin/addr-gui" \
         "$USER_HOME/.local/share/applications/$APP_ID.desktop" \
         "$USER_HOME/.local/share/icons/hicolor/256x256/apps/$APP_ID.png" \

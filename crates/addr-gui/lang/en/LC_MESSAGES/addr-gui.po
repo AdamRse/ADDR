@@ -831,3 +831,15 @@ msgstr "New version: {}."
 
 msgid "Vérifier"
 msgstr "Check"
+
+msgid "Démarrage"
+msgstr "Startup"
+
+msgid "Démarrer le démon à l'ouverture de session"
+msgstr "Start the daemon when the session opens"
+
+msgid "Le démon applique vos Loadouts sans ouvrir l'interface. Décoché, il reste démarrable depuis l'interface."
+msgstr "The daemon applies your Loadouts without opening the interface. Unchecked, it can still be started from the interface."
+
+msgid "Réglage indisponible : réinstallez ADDR pour en profiter."
+msgstr "Setting unavailable: reinstall ADDR to use it."

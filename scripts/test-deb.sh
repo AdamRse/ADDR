@@ -57,6 +57,7 @@ ok "dpkg : installé"
 
 for f in /usr/bin/addr /usr/bin/addrd /usr/bin/addr-gui /usr/bin/addr-uninstall \
     /usr/lib/udev/rules.d/70-addr.rules /usr/lib/systemd/user/addrd.service \
+    /usr/lib/systemd/user/addr-autostart.target \
     /usr/share/applications/io.github.adamrse.Addr.desktop \
     /usr/share/icons/hicolor/256x256/apps/io.github.adamrse.Addr.png \
     /usr/share/metainfo/io.github.adamrse.Addr.metainfo.xml /usr/share/doc/addr/copyright; do
@@ -75,7 +76,8 @@ ok "bibliothèques résolues"
 
 grep -q '^ExecStart=/usr/bin/addrd$' /usr/lib/systemd/user/addrd.service || fail "ExecStart du service"
 grep -q '^Exec=/usr/bin/addr-gui$' /usr/share/applications/io.github.adamrse.Addr.desktop || fail "Exec du .desktop"
-[ "$(systemctl --global is-enabled addrd.service)" = enabled ] || fail "service non activé pour les utilisateurs"
+[ "$(systemctl --global is-enabled addr-autostart.target)" = enabled ] || fail "démarrage automatique non activé pour les utilisateurs"
+[ ! -e /etc/systemd/user/default.target.wants/addrd.service ] || fail "ancien lien direct vers le démon"
 ok "service utilisateur activé pour tous, chemins /usr/bin"
 
 [ "$(systemctl is-enabled ckb-next-daemon)" = disabled ] || fail "ckb-next toujours activé"
@@ -108,10 +110,15 @@ sed -i "s/^Version: .*/Version: $NEWV/" /tmp/repack/DEBIAN/control
 sed -i "s|^    new=\".*\"|    new=\"$NEWV\"|" /tmp/repack/DEBIAN/preinst
 dpkg-deb --root-owner-group -b /tmp/repack /tmp/newer.deb >/dev/null
 rm -rf /tmp/repack
+# Installation d'avant la cible addr-autostart.target (<= 0.2.0) : lien direct vers le démon.
+systemctl --global disable addr-autostart.target >/dev/null 2>&1
+mkdir -p /etc/systemd/user/default.target.wants
+ln -sf /usr/lib/systemd/user/addrd.service /etc/systemd/user/default.target.wants/addrd.service
 dpkg -i /tmp/newer.deb >/tmp/up.log 2>&1 </dev/null || { cat /tmp/up.log; fail "mise à jour"; }
+[ ! -e /etc/systemd/user/default.target.wants/addrd.service ] || fail "ancien lien gardé par la mise à jour"
 [ "$(dpkg-query -W -f '${Version}' addr)" = "$NEWV" ] || fail "version après mise à jour"
 grep -q "mise à jour $V → $NEWV" /tmp/up.log || { cat /tmp/up.log; fail "message de mise à jour"; }
-[ "$(systemctl --global is-enabled addrd.service)" = enabled ] || fail "service désactivé par la mise à jour"
+[ "$(systemctl --global is-enabled addr-autostart.target)" = enabled ] || fail "démarrage automatique désactivé par la mise à jour"
 [ "$(systemctl is-enabled ckb-next-daemon)" = disabled ] || fail "ckb-next réactivé par la mise à jour"
 ok "mise à jour $V → $NEWV"
 if dpkg -i "$DEB" >/tmp/down.log 2>&1 </dev/null; then fail "retour à une version plus ancienne accepté"; fi
@@ -131,6 +138,7 @@ touch /home/tester/.local/bin/addrd /etc/udev/rules.d/70-addr.rules
 SUDO_USER=tester addr-uninstall </dev/null >/tmp/uninstall.log 2>&1 || { cat /tmp/uninstall.log; fail "addr-uninstall"; }
 ! dpkg-query -W addr >/dev/null 2>&1 || fail "addr encore connu de dpkg"
 [ ! -e /etc/systemd/user/default.target.wants/addrd.service ] || fail "lien d'activation laissé"
+[ ! -e /etc/systemd/user/default.target.wants/addr-autostart.target ] || fail "lien du démarrage automatique laissé"
 [ "$(systemctl is-enabled ckb-next-daemon)" = enabled ] || fail "ckb-next non rétabli"
 grep -q 'Loadouts conservés' /tmp/uninstall.log || fail "Loadouts non conservés sans terminal"
 ok "paquet purgé, ckb-next rétabli, Loadouts conservés"

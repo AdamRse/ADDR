@@ -344,6 +344,23 @@ export component SettingsPage inherits Rectangle {
                 }
 
                 Section {
+                    title: @tr("Démarrage");
+
+                    SettingRow {
+                        label: @tr("Démarrer le démon à l'ouverture de session");
+                        hint: Settings.autostart-known
+                            ? @tr("Le démon applique vos Loadouts sans ouvrir l'interface. Décoché, il reste démarrable depuis l'interface.")
+                            : @tr("Réglage indisponible : réinstallez ADDR pour en profiter.");
+
+                        CheckBox {
+                            enabled: Settings.autostart-known;
+                            checked: Settings.autostart;
+                            toggled(on) => { Settings.set-autostart(on); }
+                        }
+                    }
+                }
+
+                Section {
                     title: @tr("Mises à jour");
 
                     SettingRow {

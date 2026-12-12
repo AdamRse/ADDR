@@ -9,12 +9,15 @@ if [ "$(id -u)" -eq 0 ]; then
 fi
 
 BIN_DIR="$HOME/.local/bin"
-UNIT="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/addrd.service"
+UNIT_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/systemd/user"
+LEGACY_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
 APP_ID=io.github.adamrse.Addr
 
-systemctl --user disable --now addrd.service 2>/dev/null || true
-rm -f "$UNIT" "$BIN_DIR/addrd" "$BIN_DIR/addr" "$BIN_DIR/addr-gui"
+systemctl --user stop addrd.service 2>/dev/null || true
+systemctl --user disable addr-autostart.target 2>/dev/null || true
+rm -f "$UNIT_DIR/addrd.service" "$UNIT_DIR/addr-autostart.target" \
+    "$LEGACY_DIR/addrd.service" "$LEGACY_DIR/default.target.wants/addrd.service" "$BIN_DIR/addrd" "$BIN_DIR/addr" "$BIN_DIR/addr-gui"
 rm -f "$DATA_DIR/applications/$APP_ID.desktop" "$DATA_DIR/icons/hicolor/256x256/apps/$APP_ID.png" "$DATA_DIR/icons/hicolor/scalable/apps/$APP_ID.svg"
 systemctl --user daemon-reload
 if dpkg-query -W -f '${Status}' addr 2>/dev/null | grep -q 'ok installed'; then

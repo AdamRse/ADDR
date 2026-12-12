@@ -15,7 +15,7 @@ remove)
     for user in $(session_users); do
         systemctl --user -M "$user@" stop "$UNIT" >/dev/null 2>&1 || true
     done
-    systemctl --global disable "$UNIT" >/dev/null 2>&1 || true
+    systemctl --global disable addr-autostart.target "$UNIT" >/dev/null 2>&1 || true
     ;;
 esac
 

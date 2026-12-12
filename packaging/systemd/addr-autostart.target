@@ -1,0 +1,11 @@
+# ADDR — lancement du démon addrd à l'ouverture de session.
+# Activée pour tous (paquet : systemctl --global enable) ; chaque utilisateur peut la couper
+# sans sudo en la masquant (Réglages de l'interface, ou systemctl --user mask
+# addr-autostart.target). Le démon reste démarrable à la main : seul ce lien est coupé.
+[Unit]
+Description=ADDR — démarrage du démon à l'ouverture de session
+Documentation=https://github.com/AdamRse/ADDR
+Wants=addrd.service
+
+[Install]
+WantedBy=default.target

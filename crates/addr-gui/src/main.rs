@@ -15,6 +15,7 @@
 //! Le processus ne vit que le temps de la fenêtre : la fermer quitte l'application.
 
 mod appearance;
+mod autostart;
 mod capture;
 mod client;
 mod dpi;

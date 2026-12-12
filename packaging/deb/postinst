@@ -5,6 +5,9 @@
 set -e
 
 UNIT=addrd.service
+TARGET=addr-autostart.target
+# Lien posé par les versions <= 0.2.0 (démon activé directement, sans la cible).
+LEGACY_LINK=/etc/systemd/user/default.target.wants/$UNIT
 CKB=ckb-next-daemon.service
 CKB_STATE=/var/lib/addr/ckb-next
 
@@ -22,10 +25,13 @@ configure)
             --subsystem-match=input --subsystem-match=misc 2>/dev/null || true
     fi
 
-    # Première installation : démon activé pour tous les utilisateurs (lien dans
-    # /etc/systemd/user). Une mise à jour garde le choix de l'administrateur.
-    if [ -z "${2:-}" ]; then
-        systemctl --global enable "$UNIT" >/dev/null 2>&1 || true
+    # Première installation : démarrage à l'ouverture de session activé pour tous les
+    # utilisateurs (lien dans /etc/systemd/user), par la cible que chacun peut masquer.
+    # Une mise à jour garde le choix de l'administrateur ; l'ancien lien direct vers le
+    # démon est remplacé par la cible.
+    if [ -z "${2:-}" ] || [ -L "$LEGACY_LINK" ]; then
+        rm -f "$LEGACY_LINK"
+        systemctl --global enable "$TARGET" >/dev/null 2>&1 || true
     fi
 
     # Utilisateurs connectés : nouvelle unité prise en compte, démon (re)lancé
