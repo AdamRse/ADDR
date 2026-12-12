@@ -75,7 +75,7 @@ pub fn connect(window: &ui::AppWindow, pages: &Shared) {
 /// Affiche la configuration dans la page et applique thème et langue (au démarrage puis à
 /// chaque modification de `config.toml`, par l'interface ou à la main).
 pub fn on_config(window: &ui::AppWindow, config: &Config) {
-    let (t, warnings) = Theme::from_table(&config.theme);
+    let (t, warnings) = Theme::from_table(&config.theme, true);
     for w in &warnings {
         log::warn!("{w}");
     }

@@ -6,8 +6,10 @@
 //! - [`store`] : fichiers XDG, CRUD, Loadout actif, import/export.
 //! - [`window`] : règles de fenêtre et choix du Loadout selon la fenêtre active.
 //! - [`theme`] : thème de la GUI (palettes intégrées, personnalisation tolérante).
+//! - [`backup`] : sauvegarde complète (réglages et Loadouts) en un seul fichier.
 
 pub mod action;
+pub mod backup;
 pub mod button;
 pub mod color;
 pub mod config;

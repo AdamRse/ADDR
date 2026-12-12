@@ -22,6 +22,30 @@ impl Color {
     pub const fn new(r: u8, g: u8, b: u8) -> Self {
         Self { r, g, b }
     }
+
+    /// Luminance relative (WCAG), de 0 (noir) à 1 (blanc).
+    pub fn luminance(self) -> f64 {
+        let linear = |c: u8| {
+            let c = f64::from(c) / 255.0;
+            if c <= 0.039_28 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(self.r) + 0.7152 * linear(self.g) + 0.0722 * linear(self.b)
+    }
+
+    /// Texte lisible posé sur cette couleur : blanc tant que le contraste atteint 3:1 (seuil
+    /// WCAG des libellés de boutons, comme les palettes intégrées), sinon noir.
+    pub fn readable_text(self) -> Self {
+        let on_white = 1.05 / (self.luminance() + 0.05);
+        if on_white >= 3.0 {
+            Self::new(0xff, 0xff, 0xff)
+        } else {
+            Self::new(0, 0, 0)
+        }
+    }
 }
 
 /// Texte qui n'est pas une couleur `#rrggbb`.
@@ -66,6 +90,16 @@ impl fmt::Display for Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn readable_text_contrasts() {
+        let white = Color::new(0xff, 0xff, 0xff);
+        let black = Color::new(0, 0, 0);
+        assert_eq!(Color::new(0x4f, 0x8c, 0xff).readable_text(), white);
+        assert_eq!(Color::new(0x2f, 0x6f, 0xe0).readable_text(), white);
+        assert_eq!(Color::new(0xf5, 0xc2, 0x11).readable_text(), black);
+        assert_eq!(Color::new(0x7c, 0x3a, 0xed).readable_text(), white);
+    }
 
     #[test]
     fn parses_and_prints_hex() {

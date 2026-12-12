@@ -3,7 +3,7 @@
 //!
 //! ```toml
 //! [theme]
-//! base = "light"        # "dark" (défaut) ou "light"
+//! base = "light"        # "system" (défaut, suit le bureau), "dark" ou "light"
 //! accent = "#ff8800"    # toute couleur ou taille de `Theme::KEYS` peut être remplacée
 //! radius = 4
 //! ```
@@ -19,8 +19,10 @@ use crate::color::Color;
 /// Palette de départ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ThemeBase {
-    /// Thème sombre (défaut).
+    /// Suit la préférence clair/sombre du bureau (défaut).
     #[default]
+    System,
+    /// Thème sombre.
     Dark,
     /// Thème clair.
     Light,
@@ -30,17 +32,28 @@ impl ThemeBase {
     /// Nom dans `config.toml`.
     pub const fn name(self) -> &'static str {
         match self {
+            Self::System => "system",
             Self::Dark => "dark",
             Self::Light => "light",
         }
     }
 
-    /// Palette d'un nom de `config.toml` (`dark`, `light`).
+    /// Palette d'un nom de `config.toml` (`system`, `dark`, `light`).
     pub fn parse(s: &str) -> Option<Self> {
         match s {
+            "system" => Some(Self::System),
             "dark" => Some(Self::Dark),
             "light" => Some(Self::Light),
             _ => None,
+        }
+    }
+
+    /// Palette concrète : `System` devient sombre ou clair selon le bureau (`system_dark`).
+    pub const fn resolve(self, system_dark: bool) -> Self {
+        match self {
+            Self::System if system_dark => Self::Dark,
+            Self::System => Self::Light,
+            other => other,
         }
     }
 }
@@ -174,17 +187,18 @@ impl Theme {
         }
     }
 
-    /// Palette intégrée.
-    pub const fn base(base: ThemeBase) -> Self {
-        match base {
-            ThemeBase::Dark => Self::dark(),
+    /// Palette intégrée ; `system_dark` choisit celle de `ThemeBase::System`.
+    pub const fn base(base: ThemeBase, system_dark: bool) -> Self {
+        match base.resolve(system_dark) {
             ThemeBase::Light => Self::light(),
+            _ => Self::dark(),
         }
     }
 
     /// Thème issu de la table `[theme]` : palette `base`, puis remplacements. Les entrées
-    /// invalides sont ignorées et renvoyées.
-    pub fn from_table(table: &toml::Table) -> (Self, Vec<ThemeWarning>) {
+    /// invalides sont ignorées et renvoyées. `system_dark` : préférence du bureau, utilisée
+    /// si `base` vaut `system` (ou est absente).
+    pub fn from_table(table: &toml::Table, system_dark: bool) -> (Self, Vec<ThemeWarning>) {
         let mut warnings = Vec::new();
         let warn = |key: &str, reason: String| ThemeWarning {
             key: key.to_owned(),
@@ -193,15 +207,21 @@ impl Theme {
         let base = match table.get("base") {
             None => ThemeBase::default(),
             Some(toml::Value::String(s)) => ThemeBase::parse(s).unwrap_or_else(|| {
-                warnings.push(warn("base", format!("« {s} » inconnu (dark ou light)")));
+                warnings.push(warn(
+                    "base",
+                    format!("« {s} » inconnu (system, dark ou light)"),
+                ));
                 ThemeBase::default()
             }),
             Some(_) => {
-                warnings.push(warn("base", "attendu : \"dark\" ou \"light\"".to_owned()));
+                warnings.push(warn(
+                    "base",
+                    "attendu : \"system\", \"dark\" ou \"light\"".to_owned(),
+                ));
                 ThemeBase::default()
             }
         };
-        let mut theme = Self::base(base);
+        let mut theme = Self::base(base, system_dark);
         for (key, value) in table {
             if key == "base" {
                 continue;
@@ -273,17 +293,25 @@ mod tests {
     }
 
     #[test]
-    fn defaults_to_dark() {
-        let (theme, warnings) = Theme::from_table(&toml::Table::new());
+    fn defaults_to_the_system_preference() {
+        let (theme, warnings) = Theme::from_table(&toml::Table::new(), true);
         assert_eq!(theme, Theme::dark());
         assert!(warnings.is_empty());
+        assert_eq!(
+            Theme::from_table(&toml::Table::new(), false).0,
+            Theme::light()
+        );
+        let (forced, _) = Theme::from_table(&table("base = \"dark\""), false);
+        assert_eq!(forced, Theme::dark());
+        assert_eq!(ThemeBase::parse("system"), Some(ThemeBase::System));
     }
 
     #[test]
     fn base_and_overrides() {
-        let (theme, warnings) = Theme::from_table(&table(
-            "base = \"light\"\naccent = \"#FF8800\"\nradius = 2.5",
-        ));
+        let (theme, warnings) = Theme::from_table(
+            &table("base = \"light\"\naccent = \"#FF8800\"\nradius = 2.5"),
+            true,
+        );
         assert!(warnings.is_empty(), "{warnings:?}");
         assert_eq!(theme.accent, Color::new(0xff, 0x88, 0));
         assert_eq!(theme.radius, 2.5);
@@ -292,9 +320,12 @@ mod tests {
 
     #[test]
     fn invalid_entries_are_ignored_and_reported() {
-        let (theme, warnings) = Theme::from_table(&table(
-            "base = \"blue\"\naccnt = \"#000000\"\ntext = \"red\"\nspacing = 100\nborder = 3\nfont_size = 16",
-        ));
+        let (theme, warnings) = Theme::from_table(
+            &table(
+                "base = \"blue\"\naccnt = \"#000000\"\ntext = \"red\"\nspacing = 100\nborder = 3\nfont_size = 16",
+            ),
+            true,
+        );
         let keys: Vec<_> = warnings.iter().map(|w| w.key.as_str()).collect();
         assert_eq!(keys.len(), 5, "{warnings:?}");
         for k in ["base", "accnt", "text", "spacing", "border"] {
