@@ -57,7 +57,7 @@ ok "dpkg : installé"
 for f in /usr/bin/addr /usr/bin/addrd /usr/bin/addr-gui /usr/bin/addr-uninstall \
     /usr/lib/udev/rules.d/70-addr.rules /usr/lib/systemd/user/addrd.service \
     /usr/share/applications/io.github.adamrse.Addr.desktop \
-    /usr/share/icons/hicolor/scalable/apps/io.github.adamrse.Addr.svg \
+    /usr/share/icons/hicolor/256x256/apps/io.github.adamrse.Addr.png \
     /usr/share/metainfo/io.github.adamrse.Addr.metainfo.xml /usr/share/doc/addr/copyright; do
     [ -e "$f" ] || fail "fichier manquant : $f"
 done

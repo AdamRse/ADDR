@@ -49,7 +49,7 @@ install -D -m 0644 packaging/udev/70-addr.rules "$STAGE/usr/lib/udev/rules.d/70-
 mkdir -p "$STAGE/usr/lib/systemd/user" "$STAGE/usr/share/applications"
 sed "s|@BINDIR@|/usr/bin|g" packaging/systemd/addrd.service > "$STAGE/usr/lib/systemd/user/addrd.service"
 sed "s|@BINDIR@|/usr/bin|g" "packaging/desktop/$APP_ID.desktop" > "$STAGE/usr/share/applications/$APP_ID.desktop"
-install -D -m 0644 "packaging/desktop/$APP_ID.svg" "$STAGE/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
+install -D -m 0644 images/icons/app-256.png "$STAGE/usr/share/icons/hicolor/256x256/apps/$APP_ID.png"
 install -D -m 0644 "packaging/desktop/$APP_ID.metainfo.xml" "$STAGE/usr/share/metainfo/$APP_ID.metainfo.xml"
 install -D -m 0644 packaging/deb/copyright "$STAGE/usr/share/doc/addr/copyright"
 

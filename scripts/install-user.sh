@@ -40,7 +40,7 @@ install -D -m 0755 target/release/addr "$BIN_DIR/addr"
 install -D -m 0755 target/release/addr-gui "$BIN_DIR/addr-gui"
 mkdir -p "$DATA_DIR/applications"
 sed "s|@BINDIR@|$BIN_DIR|g" "packaging/desktop/$APP_ID.desktop" > "$DATA_DIR/applications/$APP_ID.desktop"
-install -D -m 0644 "packaging/desktop/$APP_ID.svg" "$DATA_DIR/icons/hicolor/scalable/apps/$APP_ID.svg"
+install -D -m 0644 images/icons/app-256.png "$DATA_DIR/icons/hicolor/256x256/apps/$APP_ID.png"
 command -v update-desktop-database >/dev/null && update-desktop-database "$DATA_DIR/applications" || true
 echo "Installé : $BIN_DIR/addr-gui, ADDR dans le menu des applications"
 mkdir -p "$UNIT_DIR"
