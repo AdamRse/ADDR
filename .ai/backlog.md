@@ -17,4 +17,3 @@ Pas de tache terminée, la tache est supprimée dans le dernier commit.
   - Minimiser : Au lieu de fermer la fenêtre, la minimise dans la barre d'outil (avec l'icône images/icons/sidebar-128.png)
 
 # A corriger
-- **Le RGB ne fonctionne pas**, il faut le corriger.
