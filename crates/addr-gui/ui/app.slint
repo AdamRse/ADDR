@@ -230,6 +230,11 @@ export component AppWindow inherits Window {
                 padding-bottom: 0;
                 spacing: Theme.spacing;
 
+                if Status.gui-outdated: Banner {
+                    tone: Theme.warning;
+                    text: @tr("ADDR a été mis à jour : fermez puis rouvrez l'interface pour utiliser la nouvelle version.");
+                }
+
                 if !Status.bus-available: Banner {
                     tone: Theme.warning;
                     text: @tr("Bus D-Bus de session introuvable : l'interface modifie directement vos fichiers, sans le démon.");

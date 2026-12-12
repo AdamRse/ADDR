@@ -54,6 +54,8 @@ export global Status {
     in property <string> window-class;
     in property <string> window-backend;
     in property <string> version;
+    // ADDR mis à jour depuis le lancement de l'interface : elle doit être relancée.
+    in property <bool> gui-outdated;
     // Dernière erreur à afficher (`none` = aucune) et son détail technique.
     in-out property <ErrorKind> error;
     in property <string> error-detail;
