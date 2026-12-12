@@ -3,14 +3,15 @@
 //! Le démon publie un objet sur le bus de **session** :
 //! - service [`BUS_NAME`], objet [`OBJECT_PATH`], interface [`INTERFACE`] ;
 //! - propriétés `ActiveLoadout` (identifiant), `ActiveWindow` (classe, nom), `WindowBackend`,
-//!   `MouseConnected`, `FixedButtons`, `Version` (le signal standard `PropertiesChanged` annonce chaque
-//!   changement) ;
-//! - méthodes `SetActiveLoadout(id)`, `Reload()` et `WindowActivated(classe, nom)` (appelée
-//!   par le script KWin).
+//!   `MouseConnected`, `FixedButtons`, `MouseLighting`, `Version` (le signal standard
+//!   `PropertiesChanged` annonce chaque changement) ;
+//! - méthodes `SetActiveLoadout(id)`, `Reload()`, `SaveLighting(id)` et
+//!   `WindowActivated(classe, nom)` (appelée par le script KWin).
 //!
 //! Les clients utilisent [`AddrProxy`] via [`connect`], qui renvoie `None` si le démon
 //! ne tourne pas : ils travaillent alors directement sur les fichiers (`addr_core::Store`).
 
+use addr_core::{Color, RgbSettings, Zone};
 use zbus::fdo::DBusProxy;
 use zbus::names::BusName;
 
@@ -36,6 +37,10 @@ pub trait Addr {
     /// Relit les fichiers (Loadouts, configuration) et réapplique le Loadout actif.
     fn reload(&self) -> zbus::Result<()>;
 
+    /// Enregistre dans la mémoire de la souris les couleurs du Loadout `id` (celles qu'il
+    /// affiche). Erreur `NotSupported` si la souris ne le permet pas.
+    fn save_lighting(&self, id: &str) -> zbus::Result<()>;
+
     /// Signale la fenêtre active (classe, nom de ressource ; vides = aucune fenêtre).
     fn window_activated(&self, class: &str, name: &str) -> zbus::Result<()>;
 
@@ -60,9 +65,35 @@ pub trait Addr {
     #[zbus(property)]
     fn fixed_buttons(&self) -> zbus::Result<Vec<String>>;
 
+    /// Couleurs enregistrées dans la souris branchée : (zone, `#rrggbb`), vide si inconnues
+    /// (voir [`lighting_from_wire`]).
+    #[zbus(property)]
+    fn mouse_lighting(&self) -> zbus::Result<Vec<(String, String)>>;
+
     /// Version du démon.
     #[zbus(property)]
     fn version(&self) -> zbus::Result<String>;
+}
+
+/// Couleurs fixes → forme D-Bus de `MouseLighting` (vide pour `None`).
+pub fn lighting_to_wire(rgb: Option<&RgbSettings>) -> Vec<(String, String)> {
+    rgb.map(|r| {
+        r.zones
+            .iter()
+            .map(|(z, l)| (z.key().to_owned(), l.color().to_string()))
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+/// Forme D-Bus de `MouseLighting` → couleurs fixes ; `None` si vide (inconnues). Les
+/// entrées illisibles sont ignorées.
+pub fn lighting_from_wire(wire: &[(String, String)]) -> Option<RgbSettings> {
+    let rgb = RgbSettings::fixed(
+        wire.iter()
+            .filter_map(|(z, c)| Some((z.parse::<Zone>().ok()?, c.parse::<Color>().ok()?))),
+    );
+    (!rgb.is_empty()).then_some(rgb)
 }
 
 /// Se connecte au démon s'il tourne sur ce bus. `Ok(None)` s'il est absent.
@@ -111,6 +142,20 @@ mod tests {
         WellKnownName::try_from(BUS_NAME).unwrap();
         InterfaceName::try_from(INTERFACE).unwrap();
         ObjectPath::try_from(OBJECT_PATH).unwrap();
+    }
+
+    #[test]
+    fn lighting_round_trips() {
+        let rgb = RgbSettings::fixed([(Zone::Logo, Color::new(1, 2, 3))]);
+        let wire = lighting_to_wire(Some(&rgb));
+        assert_eq!(wire, [("logo".to_owned(), "#010203".to_owned())]);
+        assert_eq!(lighting_from_wire(&wire), Some(rgb));
+        assert!(lighting_to_wire(None).is_empty());
+        assert_eq!(lighting_from_wire(&[]), None);
+        assert_eq!(
+            lighting_from_wire(&[("top".into(), "#000000".into())]),
+            None
+        );
     }
 
     #[test]

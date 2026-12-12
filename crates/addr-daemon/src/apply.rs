@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use std::time::{Duration, Instant};
 
-use addr_core::{Action, Button, Loadout, LoadoutId, PollingRate};
+use addr_core::{Action, Button, Loadout, LoadoutId, PollingRate, RgbSettings};
 use addr_device::hid::HidrawTransport;
 use addr_device::nxp::{self, ButtonMode, Route, Storage, mouse};
 use addr_device::sysfs::DetectedDevice;
@@ -44,6 +44,17 @@ pub trait Applier: Send + Sync {
     fn request(&mut self, request: &Request) -> anyhow::Result<()> {
         log::debug!("requête ignorée : {request:?}");
         Ok(())
+    }
+    /// Couleurs enregistrées dans la mémoire de la souris attachée ; `None` : illisibles
+    /// sur ce modèle.
+    fn stored_lighting(&mut self) -> anyhow::Result<Option<RgbSettings>> {
+        Ok(None)
+    }
+    /// Enregistre ces couleurs dans la mémoire de la souris (elles restent sans le démon).
+    /// `Ok(false)` : impossible sur ce modèle.
+    fn save_lighting(&mut self, rgb: &RgbSettings) -> anyhow::Result<bool> {
+        let _ = rgb;
+        Ok(false)
     }
     /// La souris est partie ou le démon s'arrête : tout libérer.
     fn detach(&mut self);
@@ -395,6 +406,16 @@ impl Applier for RemapApplier {
         Ok(())
     }
 
+    fn stored_lighting(&mut self) -> anyhow::Result<Option<RgbSettings>> {
+        Ok(Some(crate::rgb::read_stored(&mut self.transport()?)?))
+    }
+
+    fn save_lighting(&mut self, rgb: &RgbSettings) -> anyhow::Result<bool> {
+        crate::rgb::save_stored(&mut self.transport()?, rgb)?;
+        log::info!("couleurs enregistrées dans la souris");
+        Ok(true)
+    }
+
     fn request(&mut self, request: &Request) -> anyhow::Result<()> {
         let mut t = self.transport()?;
         let r = match request {
@@ -564,6 +585,12 @@ impl Applier for ModelApplier {
     }
     fn request(&mut self, request: &Request) -> anyhow::Result<()> {
         self.inner().request(request)
+    }
+    fn stored_lighting(&mut self) -> anyhow::Result<Option<RgbSettings>> {
+        self.inner().stored_lighting()
+    }
+    fn save_lighting(&mut self, rgb: &RgbSettings) -> anyhow::Result<bool> {
+        self.inner().save_lighting(rgb)
     }
     fn detach(&mut self) {
         self.inner().detach();

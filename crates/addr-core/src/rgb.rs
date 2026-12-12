@@ -1,10 +1,10 @@
 //! Éclairage d'un Loadout (section `[rgb]`).
 //!
-//! La souris ne sait afficher que des couleurs fixes (aucun effet animé pilotable, cf.
-//! `protocol.md`). Section absente ou vide : l'éclairage de la souris (celui de son profil
-//! enregistré, éventuellement animé) est conservé. Dès qu'une zone est réglée, ADDR prend la
-//! main sur tout l'éclairage : une zone absente est éteinte, sauf l'indicateur DPI qui garde
-//! alors la couleur du palier courant. Appliqué en valeurs actives par le démon (D62).
+//! Couleurs fixes seulement (aucun effet animé pilotable, cf. `protocol.md`), toujours
+//! pilotées par le démon en valeurs actives (D62). Section absente ou vide : couleurs
+//! enregistrées dans la souris, lues par le démon (blanc si illisibles) ; voir
+//! [`RgbSettings::resolve`]. Section réglée : une zone absente est éteinte, sauf
+//! l'indicateur DPI qui garde la couleur du palier courant.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -115,11 +115,14 @@ impl FromStr for Lighting {
     }
 }
 
+/// Couleur des zones quand ni le Loadout ni la souris n'en donnent (blanc : neutre, visible).
+pub const DEFAULT_COLOR: Color = Color::new(255, 255, 255);
+
 /// Section `[rgb]` d'un Loadout : zone → effet.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct RgbSettings {
-    /// Zones réglées. Vide = éclairage de la souris.
+    /// Zones réglées. Vide = couleurs de la souris (voir [`resolve`](Self::resolve)).
     pub zones: BTreeMap<Zone, Lighting>,
 }
 
@@ -127,6 +130,35 @@ impl RgbSettings {
     /// Vrai si la section ne change rien (équivaut à son absence).
     pub fn is_empty(&self) -> bool {
         self.zones.is_empty()
+    }
+
+    /// Toutes les zones de `colors` en couleur fixe (l'indicateur DPI absent suit le palier).
+    pub fn fixed(colors: impl IntoIterator<Item = (Zone, Color)>) -> Self {
+        Self {
+            zones: colors
+                .into_iter()
+                .map(|(z, color)| (z, Lighting::Static { color }))
+                .collect(),
+        }
+    }
+
+    /// Couleurs par défaut : [`DEFAULT_COLOR`] partout, indicateur DPI au palier.
+    pub fn default_colors() -> Self {
+        Self::fixed(
+            Zone::ALL
+                .into_iter()
+                .filter(|z| *z != Zone::Dpi)
+                .map(|z| (z, DEFAULT_COLOR)),
+        )
+    }
+
+    /// Éclairage appliqué pour un Loadout : sa section si elle règle une zone, sinon les
+    /// couleurs enregistrées dans la souris (`mouse`), sinon [`default_colors`](Self::default_colors).
+    pub fn resolve(own: Option<&RgbSettings>, mouse: Option<&RgbSettings>) -> RgbSettings {
+        own.filter(|r| !r.is_empty())
+            .or(mouse.filter(|r| !r.is_empty()))
+            .cloned()
+            .unwrap_or_else(Self::default_colors)
     }
 
     /// Couleurs à envoyer quand ADDR a la main : chaque zone, sauf l'indicateur DPI s'il
@@ -179,6 +211,22 @@ mod tests {
         assert!(!frame.iter().any(|(z, _)| *z == Zone::Dpi));
         rgb.zones.insert(Zone::Dpi, Lighting::Off);
         assert!(rgb.frame().contains(&(Zone::Dpi, Color::default())));
+    }
+
+    #[test]
+    fn resolve_prefers_the_loadout_then_the_mouse() {
+        let red = Color::new(255, 0, 0);
+        let mouse = RgbSettings::fixed([(Zone::Front, red)]);
+        let own = RgbSettings::fixed([(Zone::Logo, red)]);
+        let empty = RgbSettings::default();
+        assert_eq!(RgbSettings::resolve(Some(&own), Some(&mouse)), own);
+        assert_eq!(RgbSettings::resolve(Some(&empty), Some(&mouse)), mouse);
+        assert_eq!(RgbSettings::resolve(None, Some(&mouse)), mouse);
+        let d = RgbSettings::resolve(None, None);
+        assert_eq!(d, RgbSettings::default_colors());
+        assert_eq!(d.zones.len(), 4);
+        assert!(!d.zones.contains_key(&Zone::Dpi));
+        assert_eq!(RgbSettings::resolve(None, Some(&empty)), d);
     }
 
     #[test]
