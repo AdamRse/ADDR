@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::id::LoadoutId;
 use crate::keyboard_layout::KeyboardLayout;
+use crate::theme::ThemeBase;
 
 /// Contenu de `config.toml`. Chaque nouveau réglage est un champ `#[serde(default)]`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -38,6 +39,23 @@ impl Config {
     /// Vrai si l'interface doit chercher une mise à jour (`check_updates`, activé par défaut).
     pub fn checks_updates(&self) -> bool {
         self.check_updates.unwrap_or(true)
+    }
+
+    /// Palette de départ du thème (`base` de `[theme]`) ; sombre si absente ou invalide.
+    pub fn theme_base(&self) -> ThemeBase {
+        self.theme
+            .get("base")
+            .and_then(toml::Value::as_str)
+            .and_then(ThemeBase::parse)
+            .unwrap_or_default()
+    }
+
+    /// Change la palette de départ ; les couleurs personnalisées de `[theme]` sont gardées.
+    pub fn set_theme_base(&mut self, base: ThemeBase) {
+        self.theme.insert(
+            "base".to_owned(),
+            toml::Value::String(base.name().to_owned()),
+        );
     }
 }
 
@@ -129,6 +147,20 @@ impl std::fmt::Display for PollingRate {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn theme_base_keeps_custom_colors() {
+        let mut c: Config =
+            toml::from_str("[theme]\nbase = \"pink\"\naccent = \"#ff0000\"").unwrap();
+        assert_eq!(c.theme_base(), ThemeBase::Dark);
+        c.set_theme_base(ThemeBase::Light);
+        assert_eq!(c.theme_base(), ThemeBase::Light);
+        let text = toml::to_string(&c).unwrap();
+        assert!(
+            text.contains("base = \"light\"") && text.contains("accent"),
+            "{text}"
+        );
+    }
 
     #[test]
     fn polling_rate_conversions() {

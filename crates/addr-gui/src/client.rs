@@ -17,6 +17,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+use addr_core::config::Config;
 use addr_core::{Loadout, LoadoutId, Store, WindowRule};
 use addr_input::layout::{Keymap, LayoutWatcher};
 use addr_ipc::{AddrProxy, BUS_NAME, OBJECT_PATH};
@@ -25,6 +26,7 @@ use zbus::export::futures_core::Stream;
 
 use crate::edit::{self, Done, Edit};
 use crate::portal::{self, Dialog, PortalError};
+use crate::settings::Setting;
 use crate::watch;
 
 /// Délai au-delà duquel un démarrage du démon sans réponse est considéré comme raté.
@@ -65,6 +67,8 @@ pub enum Command {
     CaptureWindow(String),
     /// Abandonne la capture en cours.
     CancelCapture,
+    /// Modifie un réglage global (`config.toml`).
+    SetSetting(Setting),
 }
 
 /// Erreur à afficher (le texte est rédigé et traduit côté Slint).
@@ -85,6 +89,8 @@ pub enum ErrorKind {
     Export,
     /// Dialogue de fichier indisponible.
     FileDialog,
+    /// Réglage non enregistré.
+    Settings,
 }
 
 /// Information à afficher (succès).
@@ -184,6 +190,8 @@ pub enum Update {
     Capturing(bool),
     /// Layout clavier (au démarrage et à chaque changement).
     Layout(LayoutInfo),
+    /// Réglages globaux (à chaque modification de `config.toml`).
+    Config(Box<Config>),
 }
 
 /// Lance le client dans son thread. `notify` reçoit chaque [`Update`] (depuis ce thread).
@@ -350,6 +358,19 @@ impl<F: Fn(Update)> Client<F> {
                             }
                             continue;
                         }
+                        Command::SetSetting(setting) => {
+                            let daemon = setting.concerns_daemon();
+                            match self.store.update_config(|c| setting.apply(c)) {
+                                Ok(config) => {
+                                    (self.notify)(Update::Config(Box::new(config)));
+                                    if daemon {
+                                        reload(bus.as_ref(), snap.daemon_running).await;
+                                    }
+                                }
+                                Err(e) => self.error(ErrorKind::Settings, e.to_string()),
+                            }
+                            continue;
+                        }
                     }
                 }
                 () = bus_event(&mut bus) => {}
@@ -374,6 +395,7 @@ impl<F: Fn(Update)> Client<F> {
                     if std::mem::take(&mut config_changed) {
                         // Réglage manuel du layout peut-être modifié (`addr layout set`).
                         self.send_layout().await;
+                        self.send_config();
                     }
                 }
                 changed = next_layout(&mut layouts) => {
@@ -504,6 +526,14 @@ impl<F: Fn(Update)> Client<F> {
             .and_then(|id| self.store.set_active(&id).map_err(|e| e.to_string()));
         if let Err(e) = result {
             self.error(ErrorKind::SelectLoadout, e);
+        }
+    }
+
+    /// Relit `config.toml` et l'envoie (fichier illisible : rien, l'erreur est journalisée).
+    fn send_config(&self) {
+        match self.store.read_config() {
+            Ok(config) => (self.notify)(Update::Config(Box::new(config))),
+            Err(e) => log::warn!("{e}"),
         }
     }
 

@@ -35,7 +35,8 @@ impl ThemeBase {
         }
     }
 
-    fn parse(s: &str) -> Option<Self> {
+    /// Palette d'un nom de `config.toml` (`dark`, `light`).
+    pub fn parse(s: &str) -> Option<Self> {
         match s {
             "dark" => Some(Self::Dark),
             "light" => Some(Self::Light),

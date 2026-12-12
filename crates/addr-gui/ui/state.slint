@@ -21,6 +21,8 @@ export enum ErrorKind {
     export,
     // Dialogue de fichiers indisponible (détail : erreur du portail).
     file-dialog,
+    // Réglage non enregistré (détail : erreur de config.toml).
+    settings,
 }
 
 // Étape de la mise à jour automatique.
@@ -101,6 +103,25 @@ export global Status {
     callback install-update();
     callback relaunch();
     callback select-loadout(id: string);
+}
+
+// Réglages globaux (`config.toml`), page Réglages. Les valeurs viennent de Rust ; un
+// changement passe par un callback, puis revient par la configuration relue.
+export global Settings {
+    // Vrai une fois la configuration reçue.
+    in property <bool> ready;
+    in property <bool> check-updates: true;
+    // Polling rate en Hz ("" : celui de la souris).
+    in property <string> polling-rate;
+    // Code de langue ("" : celle du système).
+    in property <string> language;
+    // Palette du thème ("dark", "light").
+    in property <string> theme-base: "dark";
+
+    callback set-check-updates(on: bool);
+    callback set-polling-rate(id: string);
+    callback set-language(id: string);
+    callback set-theme-base(id: string);
 }
 
 // Ligne de la liste des Loadouts.

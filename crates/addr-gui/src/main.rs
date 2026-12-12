@@ -8,6 +8,7 @@
 //!   [`status`] le relie aux globals Slint. [`edit`] : modifications des Loadouts.
 //! - [`pages`] : pages Loadouts et Boutons ; [`editor`] (brouillon d'un binding),
 //!   [`capture`] (touche au clavier), [`keyboard`] (clavier visuel).
+//! - [`settings`] : page Réglages (`config.toml`), thème et langue appliqués à chaud.
 //! - [`update`] : recherche et installation d'une nouvelle version (GitHub).
 //!
 //! Le processus ne vit que le temps de la fenêtre : la fermer quitte l'application.
@@ -22,6 +23,7 @@ mod keyboard;
 mod lighting;
 mod pages;
 mod portal;
+mod settings;
 mod status;
 mod theme;
 mod update;
@@ -33,7 +35,7 @@ mod ui {
     slint::include_modules!();
 }
 
-use addr_core::{Store, Theme};
+use addr_core::Store;
 use anyhow::Context;
 use slint::ComponentHandle;
 
@@ -54,14 +56,8 @@ fn main() -> anyhow::Result<()> {
     let window = ui::AppWindow::new().context("création de la fenêtre")?;
     slint::set_xdg_app_id(APP_ID).context("identifiant d'application")?;
 
-    let (theme, warnings) = Theme::from_table(&config.theme);
-    for w in &warnings {
-        log::warn!("{w}");
-    }
-    theme::apply(&window, &theme);
-    if let Some(language) = &config.language {
-        i18n::select(language);
-    }
+    // Thème et langue posés avant l'affichage (le client renverra la même configuration).
+    settings::on_config(&window, &config);
 
     status::connect(&window, store).context("démarrage du client du démon")?;
     update::connect(&window, config.checks_updates());
@@ -75,7 +71,11 @@ fn main() -> anyhow::Result<()> {
     // Aide au développement (captures d'écran, essais) : `ADDR_GUI_PAGE=buttons` ouvre une
     // page, `ADDR_GUI_EDIT=side_1` l'éditeur d'un bouton, une fois l'état reçu du client.
     if let Ok(page) = std::env::var("ADDR_GUI_PAGE") {
-        window.set_current_page(page.into());
+        if page == "settings" {
+            window.set_settings_open(true);
+        } else {
+            window.set_current_page(page.into());
+        }
     }
     if let Ok(button) = std::env::var("ADDR_GUI_EDIT") {
         let weak = window.as_weak();

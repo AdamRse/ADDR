@@ -53,6 +53,7 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - Capture d'écran d'une page : `ADDR_GUI_PAGE`, `ADDR_GUI_EDIT` (D61).
 - Images : originaux dans `images/logos/`, versions réduites (taille max = la plus grande affichée) générées dans `images/icons/` par `scripts/resize-images.sh` ; seules ces dernières sont embarquées ou installées (D72).
 - Page DPI : un seul DPI par palier (X = Y) ; modifier un palier retire son `dpi_y` (D71).
+- Réglages globaux : panneau ouvert par l'engrenage, hors registre des pages ; écrits aussitôt dans `config.toml`, appliqués à chaud depuis la config relue (D75).
 
 ## Paquet et installation
 - `.deb` par `scripts/build-deb.sh` ; `addrd` vient du profil `daemon` (D63, D64).

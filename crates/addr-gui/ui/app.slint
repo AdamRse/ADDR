@@ -1,12 +1,13 @@
 // Fenêtre principale : barre latérale (registre de pages), barre d'état, bandeaux, page courante.
 
 import { Theme } from "theme.slint";
-import { Button, Icon, Select, SelectItem, StatusDot } from "widgets.slint";
+import { Button, Icon, IconButton, Select, SelectItem, StatusDot } from "widgets.slint";
+import { SettingsPage, SettingsIcon } from "pages/settings.slint";
 import { Pages, PageHost, PageInfo } from "pages/registry.slint";
-import { Buttons, ButtonRow, Editor, EditorError, ErrorKind, Keyboard, KeyCap, LoadoutRow, Loadouts, NoticeKind, RuleRow, UpdateError, UpdateState, Rgb, Dpi, StageRow, Status, StepRow, Swatch, ZoneRow } from "state.slint";
+import { Buttons, ButtonRow, Editor, EditorError, ErrorKind, Keyboard, KeyCap, LoadoutRow, Loadouts, NoticeKind, RuleRow, UpdateError, UpdateState, Rgb, Dpi, Settings, StageRow, Status, StepRow, Swatch, ZoneRow } from "state.slint";
 
 // Globals et types utilisés par Rust (exportés par le fichier principal).
-export { Buttons, ButtonRow, Dpi, Editor, EditorError, ErrorKind, Keyboard, KeyCap, LoadoutRow, Loadouts, NoticeKind, RuleRow, Rgb, StageRow, Status, StepRow, Swatch, Theme, UpdateError, UpdateState, ZoneRow }
+export { Buttons, ButtonRow, Dpi, Editor, EditorError, ErrorKind, Keyboard, KeyCap, LoadoutRow, Loadouts, NoticeKind, RuleRow, Rgb, Settings, StageRow, Status, StepRow, Swatch, Theme, UpdateError, UpdateState, ZoneRow }
 
 component NavItem inherits Rectangle {
     in property <PageInfo> page;
@@ -57,6 +58,8 @@ component NavItem inherits Rectangle {
 
 component Sidebar inherits Rectangle {
     in-out property <string> current;
+    // Réglages ouverts à la place de la page (aucune page n'est alors surlignée).
+    in-out property <bool> settings-open;
     background: Theme.surface;
     width: Theme.sidebar-width;
 
@@ -102,16 +105,31 @@ component Sidebar inherits Rectangle {
 
         for page in Pages.all: NavItem {
             page: page;
-            selected: page.id == root.current;
-            clicked => { root.current = page.id; }
+            selected: page.id == root.current && !root.settings-open;
+            clicked => {
+                root.current = page.id;
+                root.settings-open = false;
+            }
         }
 
         Rectangle { vertical-stretch: 1; }
 
-        Text {
-            text: Status.version == "" ? "" : @tr("Démon {}", Status.version);
-            color: Theme.text-muted;
-            font-size: Theme.font-size-small;
+        HorizontalLayout {
+            Text {
+                text: Status.version == "" ? "" : @tr("Démon {}", Status.version);
+                color: Theme.text-muted;
+                font-size: Theme.font-size-small;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            IconButton {
+                icon: SettingsIcon.data;
+                icon-size: Theme.icon-size;
+                label: @tr("Réglages");
+                tone: root.settings-open ? Theme.accent : Theme.text-muted;
+                clicked => { root.settings-open = !root.settings-open; }
+            }
         }
     }
 }
@@ -207,6 +225,7 @@ component Banner inherits Rectangle {
 
 export component AppWindow inherits Window {
     in-out property <string> current-page: Pages.all[0].id;
+    in-out property <bool> settings-open;
 
     title: "ADDR";
     icon: @image-url("../../../images/icons/app-256.png");
@@ -220,6 +239,7 @@ export component AppWindow inherits Window {
     HorizontalLayout {
         Sidebar {
             current <=> root.current-page;
+            settings-open <=> root.settings-open;
         }
 
         VerticalLayout {
@@ -296,6 +316,8 @@ export component AppWindow inherits Window {
                         ? @tr("Export impossible : {}", Status.error-detail)
                         : Status.error == ErrorKind.file-dialog
                         ? @tr("Dialogue de fichiers indisponible : {}", Status.error-detail)
+                        : Status.error == ErrorKind.settings
+                        ? @tr("Réglage non enregistré : {}", Status.error-detail)
                         : @tr("Impossible de lire les Loadouts : {}", Status.error-detail);
                     action: @tr("Fermer");
                     action-clicked => { Status.error = ErrorKind.none; }
@@ -314,7 +336,12 @@ export component AppWindow inherits Window {
                 }
             }
 
-            PageHost {
+            if root.settings-open: SettingsPage {
+                vertical-stretch: 1;
+                close => { root.settings-open = false; }
+            }
+
+            if !root.settings-open: PageHost {
                 current: root.current-page;
                 vertical-stretch: 1;
             }

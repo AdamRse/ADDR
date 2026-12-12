@@ -10,6 +10,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::client::{self, Command, ErrorKind, Notice, Snapshot, Update};
 use crate::pages::{self, Pages, Shared};
+use crate::settings;
 use crate::ui;
 
 /// Démarre le client et branche l'état et les actions sur la fenêtre.
@@ -32,6 +33,7 @@ pub fn connect(window: &ui::AppWindow, store: Store) -> std::io::Result<()> {
     let pages: Shared = Rc::new(RefCell::new(Pages::new(send)));
     STATE.with(|s| s.replace(Some(Rc::clone(&pages))));
     pages::connect(window, &pages);
+    settings::connect(window, &pages);
 
     let status = window.global::<ui::Status>();
     let p = Rc::clone(&pages);
@@ -65,6 +67,7 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
                 ErrorKind::Import => ui::ErrorKind::Import,
                 ErrorKind::Export => ui::ErrorKind::Export,
                 ErrorKind::FileDialog => ui::ErrorKind::FileDialog,
+                ErrorKind::Settings => ui::ErrorKind::Settings,
             });
         }
         Update::Notice(notice) => {
@@ -97,6 +100,7 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
         Update::Created(id) => pages::on_created(window, pages, id),
         Update::Capturing(on) => window.global::<ui::Loadouts>().set_capturing(on),
         Update::Layout(layout) => pages::on_layout(window, pages, layout),
+        Update::Config(config) => settings::on_config(window, &config),
     }
 }
 

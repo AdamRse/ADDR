@@ -398,16 +398,21 @@ impl Store {
 
     /// Fixe le layout clavier à la main, ou revient à la détection automatique (`None`).
     pub fn set_keyboard_layout(&self, layout: Option<KeyboardLayout>) -> Result<()> {
-        let mut config = self.read_config()?;
-        config.keyboard_layout = layout;
-        self.write_config(config)
+        self.update_config(|c| c.keyboard_layout = layout).map(drop)
     }
 
     /// Impose un polling rate à la souris, ou laisse le sien (`None`).
     pub fn set_polling_rate(&self, rate: Option<PollingRate>) -> Result<()> {
+        self.update_config(|c| c.polling_rate = rate).map(drop)
+    }
+
+    /// Modifie `config.toml` (lecture, modification, écriture atomique) et renvoie le résultat.
+    /// Les autres réglages sont conservés.
+    pub fn update_config(&self, change: impl FnOnce(&mut Config)) -> Result<Config> {
         let mut config = self.read_config()?;
-        config.polling_rate = rate;
-        self.write_config(config)
+        change(&mut config);
+        self.write_config(config.clone())?;
+        Ok(config)
     }
 
     fn write_config(&self, mut config: Config) -> Result<()> {
@@ -813,6 +818,22 @@ mod tests {
         assert_eq!(s.read_config().unwrap().keyboard_layout, None);
         fs::write(tmp.0.join("config.toml"), "keyboard_layout = \"f r\"\n").unwrap();
         assert!(s.read_config().is_err());
+    }
+
+    #[test]
+    fn update_config_keeps_other_fields() {
+        let (tmp, s) = store();
+        fs::write(
+            tmp.0.join("config.toml"),
+            "language = \"en\"\n[theme]\naccent = \"#ff0000\"\n",
+        )
+        .unwrap();
+        let c = s.update_config(|c| c.check_updates = Some(false)).unwrap();
+        assert_eq!(c.check_updates, Some(false));
+        let c = s.read_config().unwrap();
+        assert_eq!(c.language.as_deref(), Some("en"));
+        assert!(c.theme.contains_key("accent"));
+        assert!(!c.checks_updates());
     }
 
     #[test]
