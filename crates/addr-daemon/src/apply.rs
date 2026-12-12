@@ -56,8 +56,9 @@ pub(crate) type SharedEngine = Arc<Mutex<Engine<VirtualInput>>>;
 struct Plan {
     /// Capturer le nœud « Keyboard » (latéraux remappés, mode matériel).
     side: bool,
-    /// Mode logiciel : DPI± ou clic molette remappés (les latéraux passent alors aussi par
-    /// le rapport Corsair).
+    /// Mode logiciel : DPI± ou clic molette remappés, ou couleurs fixes (les latéraux passent
+    /// alors aussi par le rapport Corsair). Les couleurs n'apparaissent qu'en mode logiciel :
+    /// `07 05 02` éteint les LED (D76).
     software: bool,
     /// Router le clic molette vers le rapport Corsair (il est remappé).
     wheel_click: bool,
@@ -76,7 +77,9 @@ impl Plan {
             .iter()
             .any(|(&b, x)| is_side(b) && x.action != Action::Default);
         let wheel_click = remapped(Button::WheelClick);
-        let software = wheel_click || remapped(Button::DpiUp) || remapped(Button::DpiDown);
+        let lighting = loadout.rgb.as_ref().is_some_and(|r| !r.is_empty());
+        let software =
+            wheel_click || remapped(Button::DpiUp) || remapped(Button::DpiDown) || lighting;
         Self {
             side: side && !software,
             software,
@@ -95,8 +98,8 @@ struct Software {
 
 /// Applicateur réel. Deux modes d'interception, choisis selon le Loadout :
 /// - **matériel** (latéraux seulement) : grab du nœud « Keyboard », rien n'est écrit à la souris ;
-/// - **logiciel** (DPI± ou clic molette remappés) : la souris envoie ces boutons et les
-///   latéraux dans un rapport Corsair lu par le démon (D38).
+/// - **logiciel** (DPI± ou clic molette remappés, couleurs fixes) : la souris envoie ces
+///   boutons et les latéraux dans un rapport Corsair lu par le démon (D38, D76).
 ///
 /// Les actions sortent par des périphériques virtuels uinput. Rien n'est capturé ni créé tant
 /// que le Loadout ne remappe aucun bouton : avec « Défaut » vide, la souris fonctionne
@@ -207,7 +210,7 @@ impl RemapApplier {
             reader: task.abort_handle(),
             wheel_click,
         });
-        log::info!("mode logiciel activé (DPI± et clic molette gérés par ADDR)");
+        log::info!("mode logiciel activé (DPI±, clic molette et éclairage gérés par ADDR)");
         Ok(())
     }
 
@@ -325,7 +328,9 @@ impl Applier for RemapApplier {
             .count();
         let plan = Plan::of(loadout);
 
-        let engine = if remapped > 0 {
+        // Le moteur sert aussi aux boutons non remappés en mode logiciel (comportement
+        // d'origine rejoué).
+        let engine = if remapped > 0 || plan.software {
             let engine = self.engine()?;
             engine
                 .lock()
@@ -615,6 +620,24 @@ mod tests {
         );
         let wheel = Plan::of(&loadout(&[(Button::WheelClick, Action::Disabled)]));
         assert!(wheel.software && wheel.wheel_click);
+        // Couleurs fixes : mode logiciel, seul mode où la souris les affiche.
+        let mut lit = loadout(&[(Button::Side3, Action::Disabled)]);
+        let mut rgb = addr_core::RgbSettings::default();
+        rgb.zones
+            .insert(addr_core::Zone::Logo, addr_core::Lighting::Off);
+        lit.rgb = Some(rgb);
+        assert_eq!(
+            Plan::of(&lit),
+            Plan {
+                side: false,
+                software: true,
+                wheel_click: false
+            }
+        );
+        // Section vide : éclairage de la souris, rien à intercepter.
+        let mut empty = loadout(&[]);
+        empty.rgb = Some(addr_core::RgbSettings::default());
+        assert_eq!(Plan::of(&empty), Plan::default());
     }
 
     #[test]

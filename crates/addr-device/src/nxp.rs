@@ -39,8 +39,6 @@ pub mod field {
     pub const PROFILE_ID: u8 = 0x15;
     /// Nom du profil stocké (UTF-16LE).
     pub const PROFILE_NAME: u8 = 0x16;
-    /// Mode d'éclairage : effet du profil ou couleurs fixées par ADDR (écriture seule).
-    pub const LIGHTING_MODE: u8 = 0x05;
     /// Couleurs actives des zones (écriture seule, volatile).
     pub const COLORS: u8 = 0x22;
 }
@@ -564,30 +562,9 @@ pub fn read_colors<T: Transport + ?Sized>(t: &mut T, storage: Storage) -> Result
         .collect()
 }
 
-/// Qui pilote l'éclairage.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LightingMode {
-    /// Effet du profil enregistré. Attention : ne relance pas un effet figé ; seul
-    /// `set_button_mode(Hardware)` le relance.
-    Hardware = 0x01,
-    /// Effet du profil figé : seules les couleurs de [`set_colors`] s'affichent.
-    Software = 0x02,
-}
-
-/// Change le mode d'éclairage. Paquet : `07 05 MM`. Volatile, aucune réponse.
-pub fn set_lighting_mode<T: Transport + ?Sized>(
-    t: &mut T,
-    mode: LightingMode,
-) -> Result<(), Error> {
-    let mut p = [0u8; PACKET_LEN];
-    p[0] = CMD_SET;
-    p[1] = field::LIGHTING_MODE;
-    p[2] = mode as u8;
-    t.send(&p)
-}
-
 /// Affiche des couleurs (valeurs actives, volatiles). Paquet :
-/// `07 22 n 01` + n × `(zone, R, G, B)` ; zones de [`led`]. Sans [`LightingMode::Software`],
+/// `07 22 n 01` + n × `(zone, R, G, B)` ; zones de [`led`]. Ne s'affiche qu'en mode
+/// logiciel des boutons ([`ButtonMode::Software`]) ; en mode matériel,
 /// un effet animé du profil écrase aussitôt les zones qu'il anime.
 pub fn set_colors<T: Transport + ?Sized>(t: &mut T, zones: &[(u8, Rgb)]) -> Result<(), Error> {
     if zones.is_empty()
@@ -689,15 +666,13 @@ mod tests {
             sent: Vec::new(),
             replies: VecDeque::new(),
         };
-        set_lighting_mode(&mut m, LightingMode::Software).unwrap();
         set_colors(
             &mut m,
             &[(led::FRONT, Rgb(1, 2, 3)), (led::SIDE, Rgb(4, 5, 6))],
         )
         .unwrap();
-        assert_eq!(&m.sent[0][..4], &[0x07, 0x05, 0x02, 0x00]);
         assert_eq!(
-            &m.sent[1][..13],
+            &m.sent[0][..13],
             &[0x07, 0x22, 0x02, 0x01, 1, 1, 2, 3, 5, 4, 5, 6, 0]
         );
         // Refus sans rien envoyer : liste vide, zone 0 ou inconnue, trop de zones.
@@ -705,7 +680,7 @@ mod tests {
         assert!(set_colors(&mut m, &[(0, Rgb(0, 0, 0))]).is_err());
         assert!(set_colors(&mut m, &[(6, Rgb(0, 0, 0))]).is_err());
         assert!(set_colors(&mut m, &[(1, Rgb(0, 0, 0)); 6]).is_err());
-        assert_eq!(m.sent.len(), 2);
+        assert_eq!(m.sent.len(), 1);
     }
 
     #[test]
