@@ -600,3 +600,39 @@ msgstr "Angle snapping straightens nearly horizontal or vertical movements. Lift
 
 msgid "ADDR a été mis à jour : fermez puis rouvrez l'interface pour utiliser la nouvelle version."
 msgstr "ADDR has been updated: close and reopen the interface to use the new version."
+
+msgid "Nouvelle version d'ADDR disponible : {}."
+msgstr "A new version of ADDR is available: {}."
+
+msgid "Téléchargement de la version {}…"
+msgstr "Downloading version {}…"
+
+msgid "Installation de la version {} : confirmez avec votre mot de passe."
+msgstr "Installing version {}: confirm with your password."
+
+msgid "Version {} installée : relancez l'interface pour l'utiliser."
+msgstr "Version {} installed: restart the interface to use it."
+
+msgid "Relancer"
+msgstr "Restart"
+
+msgid "Installer"
+msgstr "Install"
+
+msgid "Patientez…"
+msgstr "Please wait…"
+
+msgid "Impossible de vérifier les mises à jour sur GitHub : {}"
+msgstr "Could not check for updates on GitHub: {}"
+
+msgid "La nouvelle version n'existe pas pour cette architecture ({})."
+msgstr "The new version is not available for this architecture ({})."
+
+msgid "Téléchargement de la mise à jour impossible : {}"
+msgstr "Could not download the update: {}"
+
+msgid "Mise à jour refusée, le fichier téléchargé n'est pas conforme : {}"
+msgstr "Update rejected, the downloaded file is not valid: {}"
+
+msgid "Installation de la mise à jour impossible : {}"
+msgstr "Could not install the update: {}"

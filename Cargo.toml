@@ -30,6 +30,8 @@ hidapi = { version = "2.6", default-features = false, features = ["linux-native"
 libc = "0.2"
 log = "0.4"
 serde = { version = "1.0", features = ["derive"] }
+# Empreinte du .deb téléchargé par la mise à jour automatique (D74).
+sha2 = "0.11"
 # GUI (D54) : backend winit (Wayland + X11), rendu logiciel (21 Mo de RSS contre 132 Mo en OpenGL).
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software"] }
 slint-build = "1.19"
@@ -37,6 +39,8 @@ thiserror = "2.0"
 tokio = { version = "1", default-features = false, features = ["rt"] }
 toml = "1.2"
 roxmltree = "0.21"
+# Requête HTTPS de la mise à jour automatique (D74) : TLS en Rust pur, certificats embarqués.
+ureq = { version = "3.1", default-features = false, features = ["rustls", "json"] }
 udev = { version = "0.9", default-features = false }
 xkbcommon = { version = "0.9", default-features = false }
 zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] }

@@ -20,9 +20,12 @@ anyhow.workspace = true
 env_logger.workspace = true
 inotify.workspace = true
 log.workspace = true
+serde.workspace = true
+sha2.workspace = true
 slint.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["macros", "sync", "time"] }
+ureq.workspace = true
 zbus.workspace = true
 
 [build-dependencies]

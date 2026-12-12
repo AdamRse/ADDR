@@ -24,10 +24,21 @@ pub struct Config {
     /// Langue de l'interface graphique (`fr`, `en`…) ; absente = langue du système.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    /// Recherche d'une nouvelle version sur GitHub à l'ouverture de l'interface ; absent =
+    /// activée ([`Config::checks_updates`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check_updates: Option<bool>,
     /// Thème de l'interface graphique, gardé brut : seule la GUI l'interprète, de façon
     /// tolérante ([`crate::theme::Theme::from_table`]). Une faute ici ne bloque jamais le démon.
     #[serde(skip_serializing_if = "toml::Table::is_empty")]
     pub theme: toml::Table,
+}
+
+impl Config {
+    /// Vrai si l'interface doit chercher une mise à jour (`check_updates`, activé par défaut).
+    pub fn checks_updates(&self) -> bool {
+        self.check_updates.unwrap_or(true)
+    }
 }
 
 /// Version courante du format de `config.toml`.
@@ -130,6 +141,23 @@ mod tests {
         assert_eq!(c.polling_rate, Some(PollingRate::Hz250));
         assert!(toml::to_string(&c).unwrap().contains("polling_rate = 250"));
         assert!(toml::from_str::<Config>("polling_rate = 300").is_err());
+    }
+
+    #[test]
+    fn update_check_is_enabled_by_default() {
+        assert!(Config::default().checks_updates());
+        let c: Config = toml::from_str("check_updates = false").unwrap();
+        assert!(!c.checks_updates());
+        assert!(
+            toml::to_string(&c)
+                .unwrap()
+                .contains("check_updates = false")
+        );
+        assert!(
+            !toml::to_string(&Config::default())
+                .unwrap()
+                .contains("check_updates")
+        );
     }
 
     #[test]

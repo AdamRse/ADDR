@@ -7,7 +7,7 @@ Matériel pris en charge : Corsair Scimitar RGB Elite, les deux révisions (USB 
 ## Installation (paquet Debian/Ubuntu, recommandé)
 Le paquet installe tout : les commandes `addr`, `addrd` et `addr-gui`, la règle udev (accès à la souris sans sudo), le service du démon (activé pour tous les utilisateurs) et l'entrée **ADDR** du menu des applications.
 
-1. Construire le paquet (prérequis de compilation ci-dessous, sans sudo) :
+1. Télécharger le `.deb` de la dernière version sur la page [Releases](https://github.com/AdamRse/ADDR/releases) (Ubuntu 22.04+, Debian 12+). Ou le construire (prérequis de compilation ci-dessous, sans sudo ; le paquet ne fonctionne alors que sur une distribution au moins aussi récente que la vôtre) :
    ```sh
    scripts/build-deb.sh          # → target/deb/addr_0.1.0_amd64.deb
    ```
@@ -16,6 +16,8 @@ Le paquet installe tout : les commandes `addr`, `addrd` et `addr-gui`, la règle
    sudo dpkg -i target/deb/addr_0.1.0_amd64.deb
    ```
    Le démon démarre aussitôt pour les sessions ouvertes, puis à chaque connexion, et **ADDR** apparaît dans le menu. **ckb-next**, qui pilote la même souris, est arrêté et désactivé automatiquement (il est rétabli à la désinstallation). Mise à jour : relancer la même commande avec le nouveau paquet ; le démon redémarre avec le nouveau binaire et une interface ouverte demande à être relancée. Un paquet plus ancien que la version installée est refusé (les deux versions sont affichées, rien n'est modifié) ; la même version est réinstallée après confirmation.
+
+   **Mises à jour automatiques** : à chaque ouverture, l'interface cherche une nouvelle version sur GitHub. Si elle en trouve une, un bandeau propose **Installer** : le paquet est téléchargé, son empreinte est vérifiée, puis il est installé après saisie de votre mot de passe. **Relancer** ouvre ensuite la nouvelle version. Pour couper cette vérification : `check_updates = false` dans `~/.config/addr/config.toml`.
 
 Les bibliothèques requises sont présentes sur tout bureau Ubuntu ; si `dpkg` signale malgré tout une dépendance manquante, `sudo apt -f install` la complète.
 
@@ -64,7 +66,7 @@ scripts/build-deb.sh [--no-build]     # paquet .deb (--no-build : binaires déj�
 scripts/test-deb.sh              # installe, essaie puis purge le paquet dans un conteneur Docker vierge
 ```
 
-**Nouveau paquet** : augmenter `version` dans le `Cargo.toml` racine avant chaque paquet distribué. Sinon, il porte la même version que celui déjà installé et l'installation demande une confirmation de réinstallation au lieu d'une simple mise à jour.
+**Publier une version** : `scripts/release.sh` affiche la version actuelle, demande la nouvelle (supérieure, `X.Y.Z`), l'écrit dans `Cargo.toml`, vérifie le code et construit un `.deb` local d'essai. Ensuite, commit, push, puis merge sur `master`. Le workflow GitHub `release` compile alors le `.deb` sur Ubuntu 22.04, le teste et publie la release `v<version>` (`.deb` + `SHA256SUMS`). Les interfaces installées la proposent à leur prochaine ouverture. Un push sans changement de version ne publie rien.
 
 ## Utilisation
 ```sh
@@ -151,6 +153,7 @@ Lancez **ADDR** depuis le menu des applications (ou `addr-gui`). Elle n'existe q
 Langue et thème, dans `~/.config/addr/config.toml` (relancer l'interface pour les appliquer) :
 ```toml
 language = "en"          # fr ou en ; absent = langue du système (français par défaut)
+check_updates = false    # ne plus chercher de mise à jour sur GitHub (défaut : true)
 
 [theme]
 base = "light"           # dark (défaut) ou light

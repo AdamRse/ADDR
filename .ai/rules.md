@@ -61,4 +61,5 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - Sur un paquet installé (`preinst`) : plus récent = mise à jour, même version = réinstallation (confirmée seulement avec un terminal), plus ancien = refus ; GUI ouverte périmée = bandeau (D73).
 - Paquet et installation de développement exclusifs (D66).
 - Après toute modification du paquet : `scripts/test-deb.sh` (Docker) (D67).
+- Release publiée par le workflow `release` (Ubuntu 22.04) quand la version de `Cargo.toml` change sur `master` ; version préparée par `scripts/release.sh`, jamais de `.deb` dans git. La GUI d'un paquet installé vérifie une fois à l'ouverture (`check_updates`), installe par `pkexec apt-get` après contrôle de `SHA256SUMS` ; un échec de vérification est affiché (D74).
 - Aucune adresse personnelle publiée : `Maintainer` = noreply GitHub (D64).

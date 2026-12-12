@@ -3,10 +3,10 @@
 import { Theme } from "theme.slint";
 import { Button, Icon, Select, SelectItem, StatusDot } from "widgets.slint";
 import { Pages, PageHost, PageInfo } from "pages/registry.slint";
-import { Buttons, ButtonRow, Editor, EditorError, ErrorKind, Keyboard, KeyCap, LoadoutRow, Loadouts, NoticeKind, RuleRow, Rgb, Dpi, StageRow, Status, StepRow, Swatch, ZoneRow } from "state.slint";
+import { Buttons, ButtonRow, Editor, EditorError, ErrorKind, Keyboard, KeyCap, LoadoutRow, Loadouts, NoticeKind, RuleRow, UpdateError, UpdateState, Rgb, Dpi, StageRow, Status, StepRow, Swatch, ZoneRow } from "state.slint";
 
 // Globals et types utilisés par Rust (exportés par le fichier principal).
-export { Buttons, ButtonRow, Dpi, Editor, EditorError, ErrorKind, Keyboard, KeyCap, LoadoutRow, Loadouts, NoticeKind, RuleRow, Rgb, StageRow, Status, StepRow, Swatch, Theme, ZoneRow }
+export { Buttons, ButtonRow, Dpi, Editor, EditorError, ErrorKind, Keyboard, KeyCap, LoadoutRow, Loadouts, NoticeKind, RuleRow, Rgb, StageRow, Status, StepRow, Swatch, Theme, UpdateError, UpdateState, ZoneRow }
 
 component NavItem inherits Rectangle {
     in property <PageInfo> page;
@@ -230,7 +230,41 @@ export component AppWindow inherits Window {
                 padding-bottom: 0;
                 spacing: Theme.spacing;
 
-                if Status.gui-outdated: Banner {
+                if Status.update-state != UpdateState.none: Banner {
+                    tone: Status.update-state == UpdateState.installed ? Theme.success : Theme.accent;
+                    text: Status.update-state == UpdateState.available ? @tr("Nouvelle version d'ADDR disponible : {}.", Status.update-version)
+                        : Status.update-state == UpdateState.downloading ? @tr("Téléchargement de la version {}…", Status.update-version)
+                        : Status.update-state == UpdateState.installing ? @tr("Installation de la version {} : confirmez avec votre mot de passe.", Status.update-version)
+                        : @tr("Version {} installée : relancez l'interface pour l'utiliser.", Status.update-version);
+                    action: Status.update-state == UpdateState.installed ? @tr("Relancer")
+                        : Status.update-state == UpdateState.available ? @tr("Installer") : @tr("Patientez…");
+                    action-enabled: Status.update-state == UpdateState.available || Status.update-state == UpdateState.installed;
+                    action-clicked => {
+                        if Status.update-state == UpdateState.installed {
+                            Status.relaunch();
+                        } else {
+                            Status.update-error = UpdateError.none;
+                            Status.install-update();
+                        }
+                    }
+                }
+
+                if Status.update-error != UpdateError.none: Banner {
+                    tone: Theme.danger;
+                    text: Status.update-error == UpdateError.check
+                        ? @tr("Impossible de vérifier les mises à jour sur GitHub : {}", Status.update-error-detail)
+                        : Status.update-error == UpdateError.no-package
+                        ? @tr("La nouvelle version n'existe pas pour cette architecture ({}).", Status.update-error-detail)
+                        : Status.update-error == UpdateError.download
+                        ? @tr("Téléchargement de la mise à jour impossible : {}", Status.update-error-detail)
+                        : Status.update-error == UpdateError.checksum
+                        ? @tr("Mise à jour refusée, le fichier téléchargé n'est pas conforme : {}", Status.update-error-detail)
+                        : @tr("Installation de la mise à jour impossible : {}", Status.update-error-detail);
+                    action: @tr("Fermer");
+                    action-clicked => { Status.update-error = UpdateError.none; }
+                }
+
+                if Status.gui-outdated && Status.update-state != UpdateState.installed: Banner {
                     tone: Theme.warning;
                     text: @tr("ADDR a été mis à jour : fermez puis rouvrez l'interface pour utiliser la nouvelle version.");
                 }
