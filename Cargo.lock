@@ -20,7 +20,7 @@ checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 
 [[package]]
 name = "addr-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "addr-core",
  "addr-device",
@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "addr-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "directories",
  "flate2",
@@ -46,7 +46,7 @@ dependencies = [
 
 [[package]]
 name = "addr-daemon"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "addr-core",
  "addr-device",
@@ -65,7 +65,7 @@ dependencies = [
 
 [[package]]
 name = "addr-device"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hidapi",
  "thiserror 2.0.21",
@@ -73,7 +73,7 @@ dependencies = [
 
 [[package]]
 name = "addr-gui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "addr-core",
  "addr-input",
@@ -94,7 +94,7 @@ dependencies = [
 
 [[package]]
 name = "addr-input"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "addr-core",
  "directories",
@@ -107,7 +107,7 @@ dependencies = [
 
 [[package]]
 name = "addr-ipc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "zbus 6.6.0",
 ]
