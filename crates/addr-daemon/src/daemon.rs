@@ -4,13 +4,16 @@
 //!
 //! Deux Loadouts sont suivis :
 //! - le Loadout **de base**, choisi à la main (`config.toml`), qui revient quand on quitte
-//!   la fenêtre d'un jeu ;
+//!   la fenêtre d'un jeu ; si un Loadout de repli est réglé (`fallback_loadout`), c'est lui
+//!   qui devient le Loadout de base en quittant le jeu (enregistré une fois, pas à chaque
+//!   fenêtre) ;
 //! - le Loadout **actif**, appliqué à la souris : celui de la fenêtre active si une règle
-//!   la reconnaît, sinon celui de base. Il n'est jamais écrit sur disque (aucune écriture
-//!   à chaque changement de fenêtre).
+//!   la reconnaît, sinon celui de base. Il n'est jamais écrit sur disque.
 //!
 //! Un choix manuel pendant qu'une règle s'applique (bouton `loadout_next`…) est temporaire :
 //! il dure jusqu'au prochain changement de fenêtre.
+
+use std::collections::HashMap;
 
 use addr_core::{LoadoutId, Store, StoreError, WindowInfo, WindowRules};
 use addr_device::sysfs::DetectedDevice;
@@ -46,6 +49,12 @@ pub struct Daemon {
     window_matched: bool,
     /// Règles de tous les Loadouts, relues au chargement et à chaque `reload`.
     rules: WindowRules,
+    /// Noms des Loadouts lisibles (notifications), relus avec les règles.
+    names: HashMap<LoadoutId, String>,
+    /// Loadout de repli (`fallback_loadout`), relu avec les règles.
+    fallback: Option<LoadoutId>,
+    /// Réglage `notifications`, relu avec les règles.
+    notifications: bool,
     presence: Presence,
     device: Option<DetectedDevice>,
     attached: bool,
@@ -56,19 +65,57 @@ impl Daemon {
     /// Crée le démon sur ce stockage. Le Loadout actif est lu dans `config.toml`.
     pub fn new(store: Store, applier: Box<dyn Applier>) -> Result<Self, DaemonError> {
         let base = store.active()?;
-        let rules = store.window_rules()?;
-        Ok(Self {
+        let mut daemon = Self {
             store,
             active: base.clone(),
             base,
             window: WindowInfo::default(),
             window_matched: false,
-            rules,
+            rules: WindowRules::default(),
+            names: HashMap::new(),
+            fallback: None,
+            notifications: false,
             presence: Presence::default(),
             device: None,
             attached: false,
             applier,
-        })
+        };
+        daemon.read_files()?;
+        Ok(daemon)
+    }
+
+    /// Relit ce qui sert au changement de fenêtre (règles, noms, repli, notifications), pour
+    /// ne lire aucun fichier au changement de fenêtre (D51).
+    fn read_files(&mut self) -> Result<(), DaemonError> {
+        let entries = self.store.list()?;
+        self.names = entries
+            .iter()
+            .filter_map(|e| Some((e.id.parse().ok()?, e.loadout.as_ref().ok()?.name.clone())))
+            .collect();
+        self.rules = WindowRules::new(
+            entries
+                .into_iter()
+                .filter_map(|e| Some((e.id.parse().ok()?, e.loadout.ok()?.window_classes)))
+                .collect(),
+        );
+        let config = self.store.read_config()?;
+        self.fallback = config
+            .fallback_loadout
+            .filter(|id| self.names.contains_key(id));
+        self.notifications = config.notifications;
+        Ok(())
+    }
+
+    /// Vrai si une bulle doit signaler les changements de Loadout dus à la fenêtre.
+    pub fn notifies(&self) -> bool {
+        self.notifications
+    }
+
+    /// Nom du Loadout actif (son identifiant si le nom est inconnu).
+    pub fn active_name(&self) -> &str {
+        self.names
+            .get(&self.active)
+            .map_or(self.active.as_str(), String::as_str)
     }
 
     /// Identifiant du Loadout actif.
@@ -148,27 +195,47 @@ impl Daemon {
     }
 
     /// Nouvelle fenêtre active : applique le Loadout dont une règle la reconnaît, sinon
-    /// celui de base. Rien n'est fait si la fenêtre ou le Loadout ne change pas.
-    pub fn on_window(&mut self, window: WindowInfo) -> Result<(), DaemonError> {
+    /// celui de base (le repli, s'il est réglé, en quittant une fenêtre à règle). Rien n'est
+    /// fait si la fenêtre ou le Loadout ne change pas. Renvoie `true` si le Loadout a changé.
+    pub fn on_window(&mut self, window: WindowInfo) -> Result<bool, DaemonError> {
         if window == self.window {
-            return Ok(());
+            return Ok(false);
         }
         log::debug!("fenêtre active : {} / {}", window.class, window.name);
         self.window = window;
-        let target = self.target();
+        let was_matched = self.window_matched;
+        let mut target = self.target();
+        if was_matched
+            && !self.window_matched
+            && let Some(fallback) = self.fallback.clone()
+        {
+            self.use_fallback(&fallback);
+            target = fallback;
+        }
         if target == self.active {
-            return Ok(());
+            return Ok(false);
         }
         log::info!("Loadout {target} (fenêtre {})", self.window.class);
         self.active = target;
-        self.apply_active()
+        self.apply_active().map(|()| true)
+    }
+
+    /// Le repli devient le Loadout de base (enregistré seulement s'il change).
+    fn use_fallback(&mut self, fallback: &LoadoutId) {
+        if *fallback == self.base {
+            return;
+        }
+        match self.store.set_active(fallback) {
+            Ok(()) => self.base = fallback.clone(),
+            Err(e) => log::warn!("Loadout de repli {fallback} : {e}"),
+        }
     }
 
     /// Relit les fichiers (Loadout de base, règles) et réapplique le Loadout voulu.
     /// Un choix temporaire est abandonné.
     pub fn reload(&mut self) -> Result<(), DaemonError> {
         self.base = self.store.active()?;
-        self.rules = self.store.window_rules()?;
+        self.read_files()?;
         self.active = self.target();
         self.apply_active()
     }
@@ -536,6 +603,59 @@ mod tests {
                 "apply counter-strike-2"
             ]
         );
+    }
+
+    /// Écrit `fallback_loadout` (et active les notifications) puis relit.
+    fn set_fallback(dir: &TempDir, d: &mut Daemon, id: Option<&str>) {
+        let store = Store::open(&dir.0).unwrap();
+        store
+            .update_config(|c| {
+                c.fallback_loadout = id.map(|i| i.parse().unwrap());
+                c.notifications = true;
+            })
+            .unwrap();
+        d.reload().unwrap();
+    }
+
+    #[test]
+    fn fallback_comes_back_when_leaving_a_game_only() {
+        let (dir, mut d, rec) = daemon("fallback");
+        let store = Store::open(&dir.0).unwrap();
+        store.create("Bureau").unwrap();
+        store.create("Musique").unwrap();
+        add_rule(&dir, "counter-strike-2", "cs2");
+        set_fallback(&dir, &mut d, Some("bureau"));
+        assert!(d.notifies());
+        d.on_scan(Some(mouse("001:004")));
+        d.set_active("musique").unwrap();
+        rec.take();
+
+        // Hors jeu, le choix manuel reste en place d'une fenêtre à l'autre.
+        assert!(!d.on_window(win("firefox")).unwrap());
+        assert_eq!(d.active().as_str(), "musique");
+        // En jeu puis en quittant le jeu : le repli revient et devient la base.
+        assert!(d.on_window(win("cs2")).unwrap());
+        assert_eq!(d.active_name(), "Counter-Strike 2");
+        assert!(d.on_window(win("konsole")).unwrap());
+        assert_eq!(d.active().as_str(), "bureau");
+        assert_eq!(store.active().unwrap().as_str(), "bureau");
+        assert_eq!(rec.take(), ["apply counter-strike-2", "apply bureau"]);
+        // Choix manuel hors jeu, puis autre fenêtre sans règle : il reste.
+        d.set_active("musique").unwrap();
+        d.on_window(win("dolphin")).unwrap();
+        assert_eq!(d.active().as_str(), "musique");
+    }
+
+    #[test]
+    fn missing_fallback_keeps_the_manual_choice() {
+        let (dir, mut d, _rec) = daemon("fallback-missing");
+        Store::open(&dir.0).unwrap().create("Bureau").unwrap();
+        add_rule(&dir, "counter-strike-2", "cs2");
+        set_fallback(&dir, &mut d, Some("disparu"));
+        d.set_active("bureau").unwrap();
+        d.on_window(win("cs2")).unwrap();
+        d.on_window(win("firefox")).unwrap();
+        assert_eq!(d.active().as_str(), "bureau");
     }
 
     #[test]

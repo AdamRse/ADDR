@@ -16,4 +16,6 @@ Pas de tache terminée, la tache est supprimée dans le dernier commit.
   - Notifications : une bulle quand le Loadout change avec la fenêtre.
   - Minimiser : Au lieu de fermer la fenêtre, la minimise dans la barre d'outil (avec l'icône images/icons/sidebar-128.png)
 
+- **Intensité des LED** sur chaque zones dans le menu RGB. Ainsi qu'une intensité générale en bas. L'intensité générale force toutes les zones, et chaque zone peut ensuite être réglé séparément, le dernier réglage prévaut, tout s'applique en temps réel.
+
 # A corriger

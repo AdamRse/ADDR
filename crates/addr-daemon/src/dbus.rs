@@ -5,6 +5,7 @@ use zbus::fdo;
 use zbus::object_server::SignalEmitter;
 
 use crate::daemon::{Daemon, DaemonError};
+use crate::notify::Notifier;
 
 /// Objet publié sur le bus de session ; il possède l'état du démon.
 pub struct Service {
@@ -12,6 +13,8 @@ pub struct Service {
     pub daemon: Daemon,
     /// Backend de détection de fenêtre actif (`kwin`), vide si aucun.
     pub window_backend: String,
+    /// Bulles de notification (réglage `notifications`).
+    pub notifier: Notifier,
 }
 
 /// État observable avant une opération, pour n'émettre que les signaux utiles.
@@ -21,6 +24,19 @@ pub struct Snapshot {
 }
 
 impl Service {
+    /// Nouvelle fenêtre active : choix du Loadout, puis bulle si le Loadout a changé et que
+    /// les notifications sont activées. Les erreurs sont journalisées.
+    pub fn on_window(&mut self, window: WindowInfo, conn: &zbus::Connection) {
+        match self.daemon.on_window(window) {
+            Ok(true) if self.daemon.notifies() => {
+                let d = &self.daemon;
+                self.notifier.show(conn, d.active_name(), &d.window().class);
+            }
+            Ok(_) => {}
+            Err(e) => log::error!("{e}"),
+        }
+    }
+
     /// Relève l'état observable.
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
@@ -73,13 +89,12 @@ impl Service {
         &mut self,
         class: String,
         name: String,
+        #[zbus(connection)] conn: &zbus::Connection,
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
     ) -> fdo::Result<()> {
         let before = self.snapshot();
         // L'appelant (script KWin) ignore les erreurs : elles sont journalisées ici.
-        if let Err(e) = self.daemon.on_window(WindowInfo { class, name }) {
-            log::error!("{e}");
-        }
+        self.on_window(WindowInfo { class, name }, conn);
         self.notify(&before, &emitter).await?;
         Ok(())
     }
