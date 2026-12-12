@@ -6,6 +6,7 @@ mod daemon;
 mod dpi;
 mod layout;
 mod loadout;
+mod mouse;
 mod polling;
 mod probe;
 mod rgb;

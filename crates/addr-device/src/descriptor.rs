@@ -206,6 +206,29 @@ pub(crate) mod tests {
         assert!(r.iter().any(|r| r.kind == ReportKind::Output));
     }
 
+    /// Interfaces 1 et 2 de la Scimitar RGB Elite 1be3 (Bragi), relevées sur la souris.
+    const BRAGI_IF1: &[u8] = &[
+        0x06, 0x42, 0xff, 0x09, 0x01, 0xa1, 0x01, 0x15, 0x00, 0x26, 0xff, 0x00, 0x75, 0x08, 0x95,
+        0x80, 0x09, 0x01, 0x81, 0x02, 0x95, 0x80, 0x09, 0x01, 0x91, 0x02, 0xc0,
+    ];
+    const BRAGI_IF2: &[u8] = &[
+        0x06, 0x42, 0xff, 0x09, 0x02, 0xa1, 0x01, 0x15, 0x00, 0x26, 0xff, 0x00, 0x75, 0x08, 0x95,
+        0x40, 0x09, 0x02, 0x81, 0x02, 0xc0,
+    ];
+
+    #[test]
+    fn bragi_interfaces_are_vendor_without_id() {
+        let cmd = parse(BRAGI_IF1).unwrap();
+        assert!(
+            cmd.iter()
+                .all(|r| r.id.is_none() && r.is_vendor() && r.size == 128)
+        );
+        assert!(cmd.iter().any(|r| r.kind == ReportKind::Output));
+        let buttons = parse(BRAGI_IF2).unwrap();
+        assert_eq!(buttons.len(), 1);
+        assert_eq!((buttons[0].kind, buttons[0].size), (ReportKind::Input, 64));
+    }
+
     #[test]
     fn truncated_descriptor_is_an_error() {
         assert_eq!(parse(&[0x05]), Err(DescriptorError::Truncated(0)));

@@ -86,6 +86,19 @@ impl Daemon {
         self.presence.connected()
     }
 
+    /// Boutons non remappables sur la souris branchée (identifiants), vide si aucune.
+    pub fn fixed_buttons(&self) -> Vec<String> {
+        self.device
+            .as_ref()
+            .map(|d| {
+                crate::apply::fixed_buttons(&d.model)
+                    .iter()
+                    .map(|b| b.id().to_owned())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// Prend en compte une relecture de sysfs (`ready` = souris prête, ou `None`).
     /// Renvoie `true` si l'état « branchée » a changé.
     pub fn on_scan(&mut self, ready: Option<DetectedDevice>) -> bool {
@@ -313,6 +326,7 @@ mod tests {
 
     fn mouse(bus_dev: &str) -> DetectedDevice {
         DetectedDevice {
+            model: addr_device::SCIMITAR_RGB_ELITE,
             usb: UsbInfo {
                 bus_dev: bus_dev.into(),
                 serial: "S".into(),

@@ -6,10 +6,12 @@
 //! Au repos, le processus dort (0 % CPU).
 
 mod apply;
+mod apply_bragi;
 mod corsair;
 mod daemon;
 mod dbus;
 mod dpi;
+mod dpi_bragi;
 mod hotplug;
 mod presence;
 mod remap;
@@ -23,7 +25,7 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::mpsc;
 use zbus::object_server::InterfaceRef;
 
-use crate::apply::RemapApplier;
+use crate::apply::ModelApplier;
 use crate::daemon::Daemon;
 use crate::dbus::Service;
 use crate::hotplug::Hotplug;
@@ -61,7 +63,7 @@ async fn run() -> anyhow::Result<()> {
     let (request_tx, mut requests) = mpsc::unbounded_channel();
     let daemon = Daemon::new(
         Store::open_default()?,
-        Box::new(RemapApplier::new(request_tx)),
+        Box::new(ModelApplier::new(request_tx)),
     )?;
 
     // Un seul démon à la fois : zbus remplace le propriétaire du nom par défaut, on l'interdit
@@ -133,8 +135,15 @@ async fn run() -> anyhow::Result<()> {
 
 async fn on_hotplug(service: &InterfaceRef<Service>) {
     let mut s = service.get_mut().await;
+    let fixed = s.daemon.fixed_buttons();
     if s.daemon.on_scan(hotplug::scan())
         && let Err(e) = s.mouse_connected_changed(service.signal_emitter()).await
+    {
+        log::warn!("signal D-Bus : {e}");
+    }
+    // Change aussi quand une souris en remplace une autre d'un autre modèle.
+    if s.daemon.fixed_buttons() != fixed
+        && let Err(e) = s.fixed_buttons_changed(service.signal_emitter()).await
     {
         log::warn!("signal D-Bus : {e}");
     }

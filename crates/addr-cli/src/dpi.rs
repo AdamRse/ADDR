@@ -4,10 +4,11 @@
 //! La souris ne reçoit que des valeurs actives (D46) : sans démon, rien n'est appliqué.
 
 use addr_core::{DpiSettings, DpiStage, LoadoutId, Store};
-use addr_device::hid::HidrawTransport;
+use addr_device::bragi;
 use addr_device::nxp::{self, Storage};
-use addr_device::sysfs;
-use anyhow::{Context, bail};
+use anyhow::Context;
+
+use crate::mouse::Mouse;
 
 /// Arguments de `addr dpi`.
 #[derive(clap::Args)]
@@ -124,10 +125,32 @@ fn show(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
     for line in describe(loadout.dpi.as_ref()) {
         println!("  {line}");
     }
-    let Some(mut t) = open_mouse()? else {
-        println!("Souris absente.");
-        return Ok(());
+    let t = match crate::mouse::open()? {
+        None => {
+            println!("Souris absente.");
+            return Ok(());
+        }
+        Some((_, Mouse::Bragi(mut t))) => {
+            let (x, y) = bragi::read_dpi(&mut t).context("lecture du DPI de la souris")?;
+            let snap = bragi::read_angle_snap(&mut t).context("lecture de l'angle snap")?;
+            let mode = match bragi::read_mode(&mut t)? {
+                bragi::Mode::Hardware => "profil de la souris",
+                bragi::Mode::Software => "piloté par ADDR",
+            };
+            let dpi = if x == y {
+                x.to_string()
+            } else {
+                format!("{x}x{y}")
+            };
+            println!(
+                "Souris ({mode}) : DPI courant {dpi} · angle snap {} (paliers non lisibles sur ce modèle)",
+                if snap { "oui" } else { "non" }
+            );
+            return Ok(());
+        }
+        Some((_, Mouse::Nxp(t))) => t,
     };
+    let mut t = t;
     let d = nxp::read_dpi(&mut t, Storage::Current).context("lecture des DPI de la souris")?;
     println!(
         "Souris (valeurs actives) : palier {} · lift {} · angle snap {}",
@@ -156,26 +179,6 @@ fn show(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
         println!("  {name:<8} {dpi:>11}  {}  {}", s.color, notes.join(", "));
     }
     Ok(())
-}
-
-/// Ouvre le canal de commande de la souris, ou `None` si elle n'est pas branchée.
-pub fn open_mouse() -> anyhow::Result<Option<HidrawTransport>> {
-    let m = addr_device::SCIMITAR_RGB_ELITE;
-    let devices = sysfs::find(
-        std::path::Path::new(sysfs::SYSFS_ROOT),
-        m.vendor_id,
-        m.product_id,
-    )
-    .context("lecture de /sys/class/hidraw")?;
-    let Some(dev) = devices.first() else {
-        return Ok(None);
-    };
-    let (Some(cmd), Some(resp)) = (dev.command_node(), dev.response_node(nxp::CMD_GET)) else {
-        bail!("interfaces de commande de la souris introuvables");
-    };
-    let t = HidrawTransport::open(&cmd.dev_path, &resp.dev_path)
-        .context("accès à la souris (règle udev installée ?)")?;
-    Ok(Some(t))
 }
 
 /// Valeur d'argument, ou `none` pour revenir au réglage de la souris (argument obligatoire :

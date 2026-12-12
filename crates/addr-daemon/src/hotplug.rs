@@ -5,7 +5,6 @@
 
 use std::io;
 
-use addr_device::nxp;
 use addr_device::sysfs::{self, DetectedDevice};
 use tokio::io::Interest;
 use tokio::io::unix::AsyncFd;
@@ -84,9 +83,10 @@ pub fn scan() -> Option<DetectedDevice> {
 /// Tous les nœuds utiles existent et udev a fini de les traiter (sinon les droits ne sont
 /// peut-être pas encore posés et l'ouverture échouerait).
 fn is_ready(d: &DetectedDevice) -> bool {
-    let (Some(cmd), Some(resp), Some(kbd)) = (
+    let (Some(cmd), Some(resp), Some(buttons), Some(kbd)) = (
         d.command_node(),
-        d.response_node(nxp::CMD_GET),
+        d.reply_node(),
+        d.buttons_node(),
         d.keyboard_node(),
     ) else {
         return false;
@@ -96,6 +96,7 @@ fn is_ready(d: &DetectedDevice) -> bool {
     };
     initialized("hidraw", &cmd.name)
         && initialized("hidraw", &resp.name)
+        && initialized("hidraw", &buttons.name)
         && initialized("input", kbd_name)
 }
 

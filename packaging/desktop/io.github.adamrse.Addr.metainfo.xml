@@ -32,6 +32,7 @@
     <binary>addrd</binary>
     <binary>addr-gui</binary>
     <modalias>usb:v1B1Cp1B8B*</modalias>
+    <modalias>usb:v1B1Cp1BE3*</modalias>
   </provides>
   <supports>
     <control>pointing</control>

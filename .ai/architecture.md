@@ -30,7 +30,7 @@ Ajouter une dépendance : vérifier son poids et la justifier dans `history/deci
 Cargo.toml              # workspace + profil release
 crates/
   addr-core/          # modèle (Loadout, Binding, Action), validation, stockage, import/export. Aucune I/O matérielle.
-  addr-device/        # trait Device + impl Scimitar Elite (protocole HID). Extensible à d'autres souris.
+  addr-device/        # registre MODELS ; protocoles `nxp` (1b8b) et `bragi` (1be3). Nouvelle souris = entrée de MODELS.
   addr-input/         # remap/ : grab evdev, uinput ; layout/ : keymap (xkbcommon), labels, detect (D-Bus KDE…)
   addr-ipc/           # contrat D-Bus de `addrd` (noms, proxy client) partagé par cli/gui
   addr-daemon/        # bin `addrd` : hotplug, D-Bus, moteur de remap, détection de fenêtre
@@ -45,6 +45,7 @@ Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` �
 - Un thread : `main` attend avec `select!` la socket udev, les signaux (SIGHUP = reload, SIGTERM/SIGINT = arrêt) et les `Request` du remap ; zbus, les lecteurs de boutons et les séquences sont des tâches du même runtime (timers tokio activés).
 - `hotplug` : chaque événement hidraw/`eventN` relit sysfs ; souris **prête** = nœuds commande, réponse et « Keyboard » présents **et** initialisés par udev (droits posés). `presence` ne retient que les transitions (clé = bus:numéro USB + série).
 - `daemon::Daemon` : Loadout actif, attache/applique/libère ; `dbus::Service` le possède et l'expose ; la boucle d'événements y accède via `InterfaceRef::get_mut`.
+- `apply::ModelApplier` délègue selon `Model::protocol` : `RemapApplier` (NXP) ou `apply_bragi::BragiApplier` (Bragi : mode matériel si seuls des latéraux sont remappés, sinon mode logiciel avec paliers tenus par `dpi_bragi`). `apply::fixed_buttons` = boutons non remappables d'un modèle, propriété D-Bus `FixedButtons` (grisés dans la GUI).
 - `apply::Applier` : `attach` → (`set_polling_rate` → `apply`) n fois → `detach` (doit tout libérer et rétablir les réglages d'origine, appelé au débranchement et à l'arrêt) ; `request` exécute les actions DPI. Implémenté par `RemapApplier` : choisit le mode d'interception (`Plan`, D38), crée le moteur et les périphériques virtuels à la demande, puis applique l'éclairage du profil si besoin, les DPI, puis les couleurs.
 - `remap::Engine` (logique pure, testée avec un faux `InputSink` et une horloge simulée) : bouton appuyé/relâché → touches, clics, séquences (`remap::sequence`), ou `Request` (DPI, Loadout) renvoyée par canal à la boucle principale. `remap::native` : codes émis par la souris et comportement d'origine de chaque bouton.
 - Sources des boutons : `addr_input::remap::GrabbedKeys` (nœud « Keyboard », mode matériel) ou `corsair::CorsairReports` (rapport `0x03` de hidraw0, mode logiciel). Sortie : `addr_input::remap::VirtualInput` (uinput).
@@ -52,7 +53,7 @@ Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` �
 - `rgb::Rgb` : couleurs `[rgb]` du Loadout (D62), écrites seulement si elles changent ; `needs_profile` demande à `RemapApplier` un `07 04 01` (retour à l'éclairage du profil, mode logiciel rétabli ensuite) ; `hardware_reset` après tout `07 04 01`.
 - `dpi::Dpi` : réglages `[dpi]` du Loadout (relevé des réglages d'origine, écriture des seules différences, `hardware_reset` après `07 04 01`) et actions DPI des boutons ; valeurs actives uniquement (D46). Appliqué après le remap dans `RemapApplier::apply`.
 - Polling rate : `Applier::set_polling_rate` avant chaque `apply` ; `true` = la souris se reconnecte, le Loadout attend le rebranchement (D47).
-- API D-Bus (session) : service `io.github.adamrse.Addr`, objet `/io/github/adamrse/Addr`, interface `io.github.adamrse.Addr1` : `SetActiveLoadout(s)`, `Reload()`, `WindowActivated(ss)` (classe, nom), propriétés `ActiveLoadout`, `ActiveWindow` (`(ss)`), `WindowBackend`, `MouseConnected`, `Version` (`PropertiesChanged`). Nouvelle méthode = ajout dans `addr-ipc` et `dbus.rs`.
+- API D-Bus (session) : service `io.github.adamrse.Addr`, objet `/io/github/adamrse/Addr`, interface `io.github.adamrse.Addr1` : `SetActiveLoadout(s)`, `Reload()`, `WindowActivated(ss)` (classe, nom), propriétés `ActiveLoadout`, `ActiveWindow` (`(ss)`), `WindowBackend`, `MouseConnected`, `FixedButtons` (`as`), `Version` (`PropertiesChanged`). Nouvelle méthode = ajout dans `addr-ipc` et `dbus.rs`.
 - Clients : `addr loadout use` passe par `SetActiveLoadout` si le démon tourne ; les autres modifications de fichiers appellent `Reload` (sans effet s'il est absent).
 - Logs : `journalctl --user -u addrd` ; `RUST_LOG=debug` pour le détail.
 

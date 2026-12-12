@@ -125,6 +125,14 @@ pub enum Error {
     /// Valeur refusée avant tout envoi.
     #[error("valeur invalide : {0}")]
     Invalid(String),
+    /// Requête refusée par la souris (code d'erreur du protocole Bragi).
+    #[error("requête {request:02x?} refusée par la souris (code {code:#04x})")]
+    Refused {
+        /// Début de la requête.
+        request: [u8; 3],
+        /// Code d'erreur renvoyé (`0x05` : non pris en charge).
+        code: u8,
+    },
 }
 
 /// Construit une requête de lecture.

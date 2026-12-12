@@ -1,6 +1,6 @@
 # AGENTS.md — ADDR
 
-Configurateur Linux pour la souris Corsair Scimitar RGB Elite (`1b1c:1b8b`). Remplace iCUE et ckb-next. L'application fonctionne : le travail porte sur les corrections et améliorations de `.ai/backlog.md`.
+Configurateur Linux pour la souris Corsair Scimitar RGB Elite (`1b1c:1b8b` NXP, `1b1c:1be3` Bragi). Remplace iCUE et ckb-next. L'application fonctionne : le travail porte sur les corrections et améliorations de `.ai/backlog.md`.
 
 ## Langue
 - Réponses à l'humain, commentaires de code et consignes des protocoles de test : **français**.
@@ -63,7 +63,7 @@ Seulement pour ce qu'un test automatique ou une lecture de la souris ne peut pas
 - Avant de le donner : `bash -n`, et essayer tout ce qui tourne sans l'humain. L'agent lit d'abord le fichier de résultats, et les autres sorties seulement en cas d'échec.
 
 ## Matériel (la souris est la souris principale de l'humain)
-- Détection automatique, sans jamais demander : `lsusb -d 1b1c:1b8b`. Si elle est absente, sauter les tests matériels et le signaler.
+- Détection automatique, sans jamais demander : `lsusb -d 1b1c:1b8b` et `lsusb -d 1b1c:1be3`. Si elle est absente, sauter les tests matériels et le signaler.
 - **Interdits** : flasher le firmware, envoyer des commandes inconnues en écriture vers la mémoire interne sans les avoir documentées dans `protocol.md`, remapper le clic gauche ou le clic droit.
 - Avant toute écriture en mémoire interne : sauvegarder l'état lu dans `.tmp/backup/`.
 - Un grab evdev ou un mode logiciel doit toujours se libérer : timeout dans les tests, libération sur Drop/signal. Ne jamais laisser le pointeur inutilisable.

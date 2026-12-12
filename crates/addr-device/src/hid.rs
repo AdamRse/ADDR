@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use hidapi::{HidApi, HidDevice};
 
+use crate::bragi;
 use crate::nxp::{Error, PACKET_LEN, Packet, Transport};
 
 /// Nombre maximal de paquets jetés à l'ouverture (borne la purge si la souris bouge).
@@ -77,4 +78,42 @@ impl Transport for HidrawTransport {
 
 fn io(e: hidapi::HidError) -> Error {
     Error::Io(e.to_string())
+}
+
+/// Canal de commande Bragi : envoi et réponse sur la même interface (interface 1).
+pub struct BragiHidraw {
+    dev: HidDevice,
+}
+
+impl BragiHidraw {
+    /// Ouvre le nœud hidraw de commande (droits fournis par la règle udev `uaccess`).
+    pub fn open(command: &Path) -> Result<Self, Error> {
+        HidApi::disable_device_discovery();
+        let api = HidApi::new().map_err(io)?;
+        let dev = open_path(&api, command)?;
+        let mut buf = [0u8; bragi::PACKET_LEN];
+        for _ in 0..DRAIN_MAX {
+            if dev.read_timeout(&mut buf, 0).map_err(io)? == 0 {
+                break;
+            }
+        }
+        Ok(Self { dev })
+    }
+}
+
+impl bragi::Transport for BragiHidraw {
+    fn send(&mut self, packet: &bragi::Packet) -> Result<(), Error> {
+        // Octet 0 = identifiant de rapport (aucun sur cette interface).
+        let mut buf = [0u8; bragi::PACKET_LEN + 1];
+        buf[1..].copy_from_slice(packet);
+        self.dev.write(&buf).map_err(io)?;
+        Ok(())
+    }
+
+    fn recv(&mut self, timeout: Duration) -> Result<Option<bragi::Packet>, Error> {
+        let mut buf = [0u8; bragi::PACKET_LEN];
+        let ms = i32::try_from(timeout.as_millis()).unwrap_or(i32::MAX);
+        let n = self.dev.read_timeout(&mut buf, ms).map_err(io)?;
+        Ok((n > 0).then_some(buf))
+    }
 }
