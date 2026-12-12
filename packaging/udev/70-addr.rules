@@ -1,12 +1,12 @@
-# ADDR — accès sans root à la Corsair Scimitar RGB Elite (1b1c:1b8b).
+# ADDR — accès sans root à la Corsair Scimitar RGB Elite (1b1c:1b8b, NXP ; 1b1c:1be3, Bragi).
 # TAG+="uaccess" donne les droits à l'utilisateur de la session active (logind),
 # uniquement sur les nœuds de cette souris. Doit être lu avant 73-seat-late.rules.
 
 # hidraw : commandes de configuration (DPI, RGB, lecture du firmware).
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1b1c", ATTRS{idProduct}=="1b8b", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1b1c", ATTRS{idProduct}=="1b8b|1be3", TAG+="uaccess"
 
 # evdev : lecture et grab des boutons de la souris (remap logiciel).
-SUBSYSTEM=="input", KERNEL=="event*", ATTRS{idVendor}=="1b1c", ATTRS{idProduct}=="1b8b", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{idVendor}=="1b1c", ATTRS{idProduct}=="1b8b|1be3", TAG+="uaccess"
 
 # uinput : création du périphérique virtuel qui émet les actions remappées.
 KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
