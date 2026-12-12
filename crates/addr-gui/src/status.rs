@@ -75,6 +75,7 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
                 ErrorKind::Settings => ui::ErrorKind::Settings,
                 ErrorKind::Backup => ui::ErrorKind::Backup,
                 ErrorKind::Restore => ui::ErrorKind::Restore,
+                ErrorKind::SaveLighting => ui::ErrorKind::SaveLighting,
             });
         }
         Update::Notice(notice) => {
@@ -104,6 +105,7 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
                     (ui::NoticeKind::BackedUp, path)
                 }
                 Notice::Restored(previous) => (ui::NoticeKind::Restored, previous),
+                Notice::LightingSaved => (ui::NoticeKind::LightingSaved, String::new()),
             };
             status.set_notice_detail(detail.into());
             status.set_notice_warnings(warnings.into());

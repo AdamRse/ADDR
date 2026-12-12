@@ -27,6 +27,8 @@ export enum ErrorKind {
     backup,
     // Restauration refusée (détail : fichier invalide…).
     restore,
+    // Couleurs non enregistrées dans la souris (détail : message du démon).
+    save-lighting,
 }
 
 // Étape de la mise à jour automatique.
@@ -72,6 +74,8 @@ export enum NoticeKind {
     backed-up,
     // Sauvegarde restaurée (détail : copie de l'état d'avant).
     restored,
+    // Couleurs du Loadout enregistrées dans la souris.
+    lighting-saved,
 }
 
 export global Status {
@@ -340,18 +344,22 @@ export struct Swatch {
 }
 
 export global Rgb {
-    // Vrai si le Loadout fixe ses couleurs (section `[rgb]`) ; faux : éclairage de la souris.
-    in property <bool> custom;
-    // Zones (vide si `custom` est faux).
+    // Vrai si le Loadout a ses propres couleurs (section `[rgb]`) ; faux : il affiche
+    // celles enregistrées dans la souris (blanc si inconnues).
+    in property <bool> own;
+    // Vrai si les couleurs enregistrées dans la souris branchée sont lisibles (import et
+    // enregistrement possibles).
+    in property <bool> mouse-readable;
+    // Zones, toujours en couleurs fixes.
     in property <[ZoneRow]> zones;
     in property <[Swatch]> presets;
     // Zone choisie (palette, « toutes les zones »).
     in-out property <int> selected: 0;
 
-    // Personnalise l'éclairage du Loadout (couleur fixe partout, sauf l'indicateur DPI qui suit le palier).
-    callback customize(id: string);
-    // Rend au Loadout l'éclairage de la souris.
-    callback reset(id: string);
+    // Recopie dans le Loadout les couleurs enregistrées dans la souris.
+    callback import(id: string);
+    // Enregistre les couleurs du Loadout dans la mémoire de la souris (par le démon).
+    callback save(id: string);
     // Règle une zone ; faux si la couleur est invalide (rien n'est écrit).
     callback set-zone(id: string, zone: string, effect: string, hex: string) -> bool;
     // Même couleur fixe pour les 5 zones, indicateur DPI compris ; faux si invalide.

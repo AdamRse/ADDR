@@ -4,7 +4,9 @@
 
 use crate::dpi;
 use addr_core::store::{ImportOptions, ImportReport};
-use addr_core::{Binding, Button, Lighting, LoadoutId, Store, StoreError, WindowRule, Zone};
+use addr_core::{
+    Binding, Button, Lighting, LoadoutId, RgbSettings, Store, StoreError, WindowRule, Zone,
+};
 
 /// Une modification de Loadout.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,20 +68,16 @@ pub enum Edit {
         /// Nouveau binding ; `None` = comportement d'origine.
         binding: Option<Binding>,
     },
-    /// Règle l'éclairage de zones (`None` : retire leur réglage). Une section `[rgb]` qui
-    /// devient vide est supprimée : le Loadout reprend l'éclairage de la souris.
+    /// Règle l'éclairage de zones (`None` : retire leur réglage). Un Loadout sans couleurs
+    /// part de `base` (celles qu'il affiche : couleurs de la souris). Une section `[rgb]`
+    /// qui devient vide est supprimée.
     SetLighting {
         /// Loadout modifié.
         id: String,
-        /// Zones réglées.
-        zones: Vec<Zone>,
-        /// Effet ; `None` = zone non réglée.
-        lighting: Option<Lighting>,
-    },
-    /// Rend au Loadout l'éclairage de la souris (section `[rgb]` supprimée).
-    ClearLighting {
-        /// Loadout modifié.
-        id: String,
+        /// Zone → effet ; `None` = zone non réglée.
+        changes: Vec<(Zone, Option<Lighting>)>,
+        /// Couleurs de départ d'un Loadout sans section `[rgb]`.
+        base: RgbSettings,
     },
     /// Personnalise les DPI du Loadout (paliers proposés par [`dpi::defaults`]).
     CustomizeDpi {
@@ -179,27 +177,16 @@ pub fn apply(store: &Store, edit: Edit) -> Result<Done, EditError> {
             })?;
             Done::Saved
         }
-        Edit::SetLighting {
-            id,
-            zones,
-            lighting,
-        } => {
+        Edit::SetLighting { id, changes, base } => {
             modify(store, &id, |l| {
-                let mut rgb = l.rgb.take().unwrap_or_default();
-                for zone in zones {
+                let mut rgb = l.rgb.take().filter(|r| !r.is_empty()).unwrap_or(base);
+                for (zone, lighting) in changes {
                     match lighting {
                         Some(x) => rgb.zones.insert(zone, x),
                         None => rgb.zones.remove(&zone),
                     };
                 }
                 l.rgb = (!rgb.is_empty()).then_some(rgb);
-                Ok(())
-            })?;
-            Done::Saved
-        }
-        Edit::ClearLighting { id } => {
-            modify(store, &id, |l| {
-                l.rgb = None;
                 Ok(())
             })?;
             Done::Saved
@@ -445,29 +432,29 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn lighting_is_set_and_given_back_to_the_mouse() {
+    fn lighting_starts_from_the_base_colors() {
         let (_t, s) = store();
-        let set = |zones: &[Zone], lighting| Edit::SetLighting {
+        let base = RgbSettings::default_colors();
+        let set = |changes: &[(Zone, Option<Lighting>)]| Edit::SetLighting {
             id: "default".into(),
-            zones: zones.to_vec(),
-            lighting,
+            changes: changes.to_vec(),
+            base: base.clone(),
         };
-        apply(&s, set(&[Zone::Front, Zone::Logo], Some(Lighting::Off))).unwrap();
-        assert_eq!(load(&s, "default").rgb.unwrap().zones.len(), 2);
-        apply(&s, set(&[Zone::Front], None)).unwrap();
-        assert_eq!(load(&s, "default").rgb.unwrap().zones.len(), 1);
-        // Dernière zone retirée : section supprimée.
-        apply(&s, set(&[Zone::Logo], None)).unwrap();
-        assert!(load(&s, "default").rgb.is_none());
-        apply(&s, set(&[Zone::Side], Some(Lighting::Off))).unwrap();
+        // Loadout sans couleurs : les 4 zones de départ, plus la zone réglée.
+        apply(&s, set(&[(Zone::Dpi, Some(Lighting::Off))])).unwrap();
+        let rgb = load(&s, "default").rgb.unwrap();
+        assert_eq!(rgb.zones.len(), 5);
+        assert_eq!(rgb.zones[&Zone::Front], base.zones[&Zone::Front]);
+        // Ensuite, seules les zones touchées changent.
         apply(
             &s,
-            Edit::ClearLighting {
-                id: "default".into(),
-            },
+            set(&[(Zone::Front, Some(Lighting::Off)), (Zone::Dpi, None)]),
         )
         .unwrap();
-        assert!(load(&s, "default").rgb.is_none());
+        let rgb = load(&s, "default").rgb.unwrap();
+        assert_eq!(rgb.zones.len(), 4);
+        assert_eq!(rgb.zones[&Zone::Front], Lighting::Off);
+        assert_eq!(rgb.zones[&Zone::Logo], base.zones[&Zone::Logo]);
     }
 
     #[test]

@@ -146,7 +146,11 @@ fn refresh(window: &ui::AppWindow, p: &Pages) {
     let Some((id, loadout)) = p.selected(window) else {
         return;
     };
-    refresh_lighting(window, loadout.ok().and_then(|l| l.rgb.as_ref()));
+    refresh_lighting(
+        window,
+        loadout.ok().and_then(|l| l.rgb.as_ref()),
+        p.snap.mouse_lighting.as_ref(),
+    );
     refresh_dpi(window, loadout.ok().and_then(|l| l.dpi.as_ref()));
     lo.set_selected_id(id.into());
     let (name, error, rules, bindings) = match loadout {
@@ -676,13 +680,17 @@ fn slint_color(c: addr_core::Color) -> slint::Color {
     slint::Color::from_rgb_u8(c.r, c.g, c.b)
 }
 
-/// Remplit la page RGB pour le Loadout ouvert.
-fn refresh_lighting(window: &ui::AppWindow, rgb: Option<&addr_core::RgbSettings>) {
+/// Remplit la page RGB pour le Loadout ouvert (`mouse` : couleurs enregistrées dans la
+/// souris, affichées si le Loadout n'a pas les siennes).
+fn refresh_lighting(
+    window: &ui::AppWindow,
+    own: Option<&addr_core::RgbSettings>,
+    mouse: Option<&addr_core::RgbSettings>,
+) {
     let g = window.global::<ui::Rgb>();
-    let zones = lighting::zones(rgb);
-    g.set_custom(zones.is_some());
-    let rows: Vec<ui::ZoneRow> = zones
-        .unwrap_or_default()
+    g.set_own(own.is_some_and(|r| !r.is_empty()));
+    g.set_mouse_readable(mouse.is_some());
+    let rows: Vec<ui::ZoneRow> = lighting::zones(&addr_core::RgbSettings::resolve(own, mouse))
         .into_iter()
         .map(|z| ui::ZoneRow {
             id: z.zone.key().into(),
@@ -692,6 +700,11 @@ fn refresh_lighting(window: &ui::AppWindow, rgb: Option<&addr_core::RgbSettings>
         })
         .collect();
     g.set_zones(ModelRc::new(VecModel::from(rows)));
+}
+
+/// Couleurs de départ d'un Loadout sans couleurs : celles de la souris (blanc si inconnues).
+fn lighting_base(pages: &Shared) -> addr_core::RgbSettings {
+    addr_core::RgbSettings::resolve(None, pages.borrow().snap.mouse_lighting.as_ref())
 }
 
 fn connect_lighting(window: &ui::AppWindow, pages: &Shared) {
@@ -704,22 +717,19 @@ fn connect_lighting(window: &ui::AppWindow, pages: &Shared) {
         })
         .collect();
     g.set_presets(ModelRc::new(VecModel::from(presets)));
+    // Envoie des modifications d'éclairage (zone → effet) pour le Loadout `id`.
     let edit = |pages: &Shared| {
         let p = Rc::clone(pages);
-        move |e: Edit| p.borrow().send(Command::Edit(e))
+        move |id: slint::SharedString,
+              changes: Vec<(addr_core::Zone, Option<addr_core::Lighting>)>| {
+            let base = lighting_base(&p);
+            p.borrow().send(Command::Edit(Edit::SetLighting {
+                id: id.into(),
+                changes,
+                base,
+            }));
+        }
     };
-    let send = edit(pages);
-    g.on_customize(move |id| {
-        send(Edit::SetLighting {
-            id: id.into(),
-            zones: lighting::custom_zones(),
-            lighting: Some(addr_core::Lighting::Static {
-                color: lighting::DEFAULT_COLOR,
-            }),
-        });
-    });
-    let send = edit(pages);
-    g.on_reset(move |id| send(Edit::ClearLighting { id: id.into() }));
     let send = edit(pages);
     g.on_set_zone(move |id, zone, effect, hex| {
         let (Ok(zone), Ok(lighting)) = (
@@ -728,11 +738,7 @@ fn connect_lighting(window: &ui::AppWindow, pages: &Shared) {
         ) else {
             return false;
         };
-        send(Edit::SetLighting {
-            id: id.into(),
-            zones: vec![zone],
-            lighting,
-        });
+        send(id, vec![(zone, lighting)]);
         true
     });
     let send = edit(pages);
@@ -740,13 +746,25 @@ fn connect_lighting(window: &ui::AppWindow, pages: &Shared) {
         let Ok(lighting) = lighting::lighting_of(lighting::effect::STATIC, &hex) else {
             return false;
         };
-        send(Edit::SetLighting {
-            id: id.into(),
-            zones: lighting::all_zones(),
-            lighting,
-        });
+        send(
+            id,
+            lighting::all_zones()
+                .into_iter()
+                .map(|z| (z, lighting))
+                .collect(),
+        );
         true
     });
+    let send = edit(pages);
+    let p = Rc::clone(pages);
+    g.on_import(move |id| {
+        let mouse = p.borrow().snap.mouse_lighting.clone();
+        if let Some(mouse) = mouse {
+            send(id, lighting::import_changes(&mouse));
+        }
+    });
+    let p = Rc::clone(pages);
+    g.on_save(move |id| p.borrow().send(Command::SaveLighting(id.into())));
 }
 
 /// Remplit la page DPI pour le Loadout ouvert.

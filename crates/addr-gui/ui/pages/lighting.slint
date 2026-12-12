@@ -1,5 +1,5 @@
-// Page RGB : éclairage du Loadout ouvert. Soit l'éclairage de la souris (effet de son profil),
-// soit des couleurs fixes par zone, appliquées par le démon (D62). Chaque modification est
+// Page RGB : couleurs fixes par zone du Loadout ouvert, appliquées par le démon (D62). Un
+// Loadout sans couleurs affiche celles enregistrées dans la souris. Chaque modification est
 // enregistrée aussitôt : la souris change de couleur en direct si le Loadout est actif.
 
 import { Theme } from "../theme.slint";
@@ -38,22 +38,19 @@ global LightNames {
 // Zone lumineuse de l'aperçu.
 component Light inherits Rectangle {
     in property <ZoneRow> zone;
-    in property <bool> custom;
     in property <bool> selected;
     callback clicked();
 
-    background: !root.custom ? Theme.border
-        : root.zone.effect == "static" ? root.zone.color
+    background: root.zone.effect == "static" ? root.zone.color
         : root.zone.effect == "stage" ? Theme.text-muted
         : Theme.bg;
-    border-width: root.selected && root.custom ? 2px : 1px;
-    border-color: root.selected && root.custom ? Theme.accent : Theme.border;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? Theme.accent : Theme.border;
     accessible-role: button;
     accessible-label: LightNames.zone(root.zone.id);
 
     TouchArea {
-        enabled: root.custom;
-        mouse-cursor: root.custom ? pointer : default;
+        mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
 }
@@ -61,7 +58,6 @@ component Light inherits Rectangle {
 // Vue de dessus stylisée : avant en haut, bloc latéral à gauche.
 component LightPreview inherits Rectangle {
     in property <[ZoneRow]> zones;
-    in property <bool> custom;
     in-out property <int> selected;
 
     property <length> u: Theme.font-size * 0.75;
@@ -92,35 +88,35 @@ component LightPreview inherits Rectangle {
     Light {
         x: root.u * 9.5; y: root.u * 0.6; width: root.u * 3; height: root.u * 1;
         border-radius: root.u * 0.5;
-        zone: root.zones[0]; custom: root.custom; selected: root.selected == 0;
+        zone: root.zones[0]; selected: root.selected == 0;
         clicked => { root.selected = 0; }
     }
 
     Light {
         x: root.u * 7.7; y: root.u * 2.5; width: root.u * 1.5; height: root.u * 4;
         border-radius: root.u * 0.75;
-        zone: root.zones[1]; custom: root.custom; selected: root.selected == 1;
+        zone: root.zones[1]; selected: root.selected == 1;
         clicked => { root.selected = 1; }
     }
 
     Light {
         x: root.u * 7.95; y: root.u * 8; width: root.u * 1; height: root.u * 2.5;
         border-radius: root.u * 0.3;
-        zone: root.zones[2]; custom: root.custom; selected: root.selected == 2;
+        zone: root.zones[2]; selected: root.selected == 2;
         clicked => { root.selected = 2; }
     }
 
     Light {
         x: 0; y: root.u * 9; width: root.u * 3; height: root.u * 8;
         border-radius: root.u * 0.8;
-        zone: root.zones[3]; custom: root.custom; selected: root.selected == 3;
+        zone: root.zones[3]; selected: root.selected == 3;
         clicked => { root.selected = 3; }
     }
 
     Light {
         x: root.u * 7; y: root.u * 16.5; width: root.u * 3; height: root.u * 3;
         border-radius: root.u * 1.5;
-        zone: root.zones[4]; custom: root.custom; selected: root.selected == 4;
+        zone: root.zones[4]; selected: root.selected == 4;
         clicked => { root.selected = 4; }
     }
 }
@@ -196,6 +192,7 @@ component ZoneLine inherits Rectangle {
 
 export component LightingPage inherits Rectangle {
     property <ZoneRow> current: Rgb.zones[Rgb.selected];
+    property <bool> mouse-ready: Status.daemon-running && Status.mouse-connected && Rgb.mouse-readable;
 
     VerticalLayout {
         padding: Theme.spacing * 2;
@@ -246,12 +243,11 @@ export component LightingPage inherits Rectangle {
 
                 LightPreview {
                     zones: Rgb.zones;
-                    custom: Rgb.custom;
                     selected <=> Rgb.selected;
                 }
 
-                if !Rgb.custom: Text {
-                    text: @tr("Éclairage de la souris");
+                if !Rgb.own: Text {
+                    text: @tr("Couleurs de la souris");
                     color: Theme.text-muted;
                     font-size: Theme.font-size-small;
                     horizontal-alignment: center;
@@ -267,35 +263,10 @@ export component LightingPage inherits Rectangle {
                     spacing: Theme.spacing;
                     alignment: start;
 
-                    HorizontalLayout {
-                        spacing: Theme.spacing;
-                        alignment: start;
-
-                        Button {
-                            text: @tr("Éclairage de la souris");
-                            primary: !Rgb.custom;
-                            clicked => {
-                                if Rgb.custom {
-                                    Rgb.reset(Loadouts.selected-id);
-                                }
-                            }
-                        }
-
-                        Button {
-                            text: @tr("Couleurs fixes");
-                            primary: Rgb.custom;
-                            clicked => {
-                                if !Rgb.custom {
-                                    Rgb.customize(Loadouts.selected-id);
-                                }
-                            }
-                        }
-                    }
-
                     Hint {
-                        text: Rgb.custom
-                            ? @tr("Couleurs appliquées par le démon addrd, sans rien écrire dans la mémoire de la souris. Quand le démon s'arrête, la souris reprend son propre éclairage.")
-                            : @tr("La souris garde l'éclairage de son profil enregistré (animé ou non). Remarque : un Loadout qui remappe DPI± ou le clic molette fige l'effet animé.");
+                        text: Rgb.own
+                            ? @tr("Couleurs appliquées par le démon addrd. Pour que la souris les garde quand le démon est arrêté, enregistrez-les dans la souris.")
+                            : @tr("Ce Loadout n'a pas ses propres couleurs : il affiche celles enregistrées dans la souris (blanc si elles sont illisibles). Modifier une zone lui donne ses propres couleurs.");
                     }
 
                     if !Status.daemon-running: Hint {
@@ -303,7 +274,7 @@ export component LightingPage inherits Rectangle {
                         color: Theme.warning;
                     }
 
-                    if Rgb.custom: VerticalLayout {
+                    VerticalLayout {
                         spacing: Theme.spacing;
 
                         Rectangle { height: Theme.spacing * 0.5; }
@@ -358,6 +329,35 @@ export component LightingPage inherits Rectangle {
                                     Rgb.set-all(Loadouts.selected-id, root.current.hex);
                                 }
                             }
+                        }
+
+                        Rectangle { height: Theme.spacing * 0.5; }
+
+                        SectionTitle { text: @tr("Mémoire de la souris"); }
+
+                        HorizontalLayout {
+                            spacing: Theme.spacing;
+                            alignment: start;
+
+                            Button {
+                                text: @tr("Importer depuis la souris");
+                                enabled: root.mouse-ready;
+                                clicked => { Rgb.import(Loadouts.selected-id); }
+                            }
+
+                            Button {
+                                text: @tr("Enregistrer dans la souris");
+                                enabled: root.mouse-ready;
+                                clicked => { Rgb.save(Loadouts.selected-id); }
+                            }
+                        }
+
+                        Hint {
+                            text: !Status.daemon-running || !Status.mouse-connected
+                                ? @tr("Le démon doit tourner et la souris être branchée.")
+                                : !Rgb.mouse-readable
+                                ? @tr("Cette souris ne permet pas de lire ni d'enregistrer ses couleurs.")
+                                : @tr("Importer remplace les couleurs de ce Loadout par celles de la souris. Enregistrer écrit les couleurs de ce Loadout dans la souris (sans l'indicateur DPI, qui suit les paliers) : elle les affiche quand le démon est arrêté.");
                         }
                     }
                 }

@@ -83,6 +83,8 @@ pub enum Command {
     CancelCapture,
     /// Modifie un réglage global (`config.toml`).
     SetSetting(Setting),
+    /// Enregistre dans la mémoire de la souris les couleurs de ce Loadout (par le démon).
+    SaveLighting(String),
     /// Active ou coupe le démarrage du démon à l'ouverture de session.
     SetAutostart(bool),
     /// Publie l'icône de la zone de notification avec ces textes, ou la retire (`None`).
@@ -113,6 +115,8 @@ pub enum ErrorKind {
     Backup,
     /// Restauration refusée ou ratée.
     Restore,
+    /// Couleurs non enregistrées dans la souris.
+    SaveLighting,
 }
 
 /// Information à afficher (succès).
@@ -148,6 +152,8 @@ pub enum Notice {
     },
     /// Sauvegarde restaurée ; l'état d'avant est copié dans ce fichier.
     Restored(String),
+    /// Couleurs enregistrées dans la souris.
+    LightingSaved,
 }
 
 /// Un Loadout du dossier, lisible ou non.
@@ -180,6 +186,8 @@ pub struct Snapshot {
     pub mouse_connected: bool,
     /// Boutons non remappables sur la souris branchée (identifiants).
     pub fixed_buttons: Vec<String>,
+    /// Couleurs enregistrées dans la souris branchée (`None` : inconnues ou illisibles).
+    pub mouse_lighting: Option<addr_core::RgbSettings>,
     /// Identifiant du Loadout actif.
     pub active: String,
     /// Tous les Loadouts du dossier, triés par identifiant.
@@ -388,6 +396,13 @@ impl<F: Fn(Update)> Client<F> {
                             }
                             None => self.select_direct(&id),
                         },
+                        Command::SaveLighting(id) => {
+                            let Some(b) = bus.as_ref().filter(|_| snap.daemon_running) else { continue };
+                            match b.proxy.save_lighting(&id).await {
+                                Ok(()) => (self.notify)(Update::Notice(Notice::LightingSaved)),
+                                Err(e) => self.error(ErrorKind::SaveLighting, addr_ipc::error_message(&e)),
+                            }
+                        }
                         Command::Edit(e) => {
                             self.edit(e, bus.as_ref(), snap.daemon_running).await;
                         }
@@ -772,6 +787,9 @@ async fn read_daemon(proxy: &AddrProxy<'_>, snap: &mut Snapshot) -> zbus::Result
     snap.mouse_connected = proxy.mouse_connected().await?;
     // Démon plus ancien sans cette propriété : aucun bouton bloqué en plus.
     snap.fixed_buttons = proxy.fixed_buttons().await.unwrap_or_default();
+    // Démon plus ancien : couleurs inconnues.
+    snap.mouse_lighting =
+        addr_ipc::lighting_from_wire(&proxy.mouse_lighting().await.unwrap_or_default());
     snap.window_class = proxy.active_window().await?.0;
     snap.window_backend = proxy.window_backend().await?;
     snap.version = proxy.version().await?;
