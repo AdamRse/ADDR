@@ -146,9 +146,7 @@ mod tests {
         }
     }
 
-    const RED: Lighting = Lighting::Static {
-        color: Color::new(255, 0, 0),
-    };
+    const RED: Lighting = Lighting::fixed(Color::new(255, 0, 0));
 
     #[test]
     fn writes_only_when_something_changes() {
@@ -175,6 +173,15 @@ mod tests {
         assert!(rgb.apply(&mut m, Some(&s2)).unwrap());
         assert_eq!(m.sent.len(), 2);
         assert_eq!(m.sent[1][1], 0x22);
+        // Intensité : couleur assombrie, envoyée en direct.
+        let dim = RED.with_brightness(addr_core::Brightness::new(50).unwrap());
+        let s3 = settings(&[(Zone::Logo, dim.unwrap())]);
+        assert!(rgb.apply(&mut m, Some(&s3)).unwrap());
+        assert!(
+            m.sent[2][..24]
+                .windows(4)
+                .any(|w| w == [led::LOGO, 128, 0, 0])
+        );
     }
 
     #[test]

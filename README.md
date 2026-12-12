@@ -129,6 +129,7 @@ addr rgb                         # réglage du Loadout + couleurs affichées par
 addr rgb set all '#ff6000'       # toutes les zones sauf l'indicateur DPI
 addr rgb set logo '#00c0ff'      # une zone : front, wheel, dpi, side, logo
 addr rgb set side off            # zone éteinte
+addr rgb brightness all 40       # intensité (0 à 100 %) des zones en couleur fixe
 addr rgb unset dpi               # l'indicateur DPI reprend la couleur du palier
 addr rgb import                  # recopie dans le Loadout les couleurs enregistrées dans la souris
 addr rgb save                    # enregistre les couleurs du Loadout dans la souris

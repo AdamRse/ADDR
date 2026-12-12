@@ -37,7 +37,7 @@ pub use id::LoadoutId;
 pub use keyboard_layout::KeyboardLayout;
 pub use keycode::KeyCode;
 pub use loadout::{Binding, Loadout};
-pub use rgb::{Lighting, RgbSettings, Zone};
+pub use rgb::{Brightness, Lighting, RgbSettings, Zone};
 pub use store::{Store, StoreError};
 pub use theme::{Theme, ThemeBase};
 pub use validate::ValidationError;
