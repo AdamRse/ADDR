@@ -37,17 +37,18 @@ pub async fn state(conn: &zbus::Connection) -> Option<bool> {
 /// automatique pour cet utilisateur.
 pub async fn set(conn: &zbus::Connection, on: bool) -> zbus::Result<()> {
     let m = manager(conn).await?;
-    let files = [TARGET];
+    // Une liste (`as`) : un tableau de taille fixe serait encodé comme une structure `(s)`.
+    let files = vec![TARGET];
     if on {
-        let _: Vec<(String, String, String)> = m.call("UnmaskUnitFiles", &(files, false)).await?;
+        let _: Vec<(String, String, String)> = m.call("UnmaskUnitFiles", &(&files, false)).await?;
         let current: String = m.call("GetUnitFileState", &(TARGET,)).await?;
         if current == "disabled" {
             let _: (bool, Vec<(String, String, String)>) =
-                m.call("EnableUnitFiles", &(files, false, false)).await?;
+                m.call("EnableUnitFiles", &(&files, false, false)).await?;
         }
     } else {
         let _: Vec<(String, String, String)> =
-            m.call("MaskUnitFiles", &(files, false, true)).await?;
+            m.call("MaskUnitFiles", &(&files, false, true)).await?;
     }
     // Comme `systemctl`, qui relit les unités après une modification.
     m.call::<_, _, ()>("Reload", &()).await
@@ -55,7 +56,27 @@ pub async fn set(conn: &zbus::Connection, on: bool) -> zbus::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_enabled;
+    use super::*;
+
+    /// Sur le bus de session réel ; la cible doit être installée (le test l'active, la coupe,
+    /// puis la réactive) : `cargo test -p addr-gui -- --ignored autostart`.
+    #[ignore]
+    #[test]
+    fn autostart_toggles_through_systemd() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let conn = zbus::Connection::session().await.unwrap();
+            set(&conn, true).await.unwrap();
+            assert_eq!(state(&conn).await, Some(true));
+            set(&conn, false).await.unwrap();
+            assert_eq!(state(&conn).await, Some(false));
+            set(&conn, true).await.unwrap();
+            assert_eq!(state(&conn).await, Some(true));
+        });
+    }
 
     #[test]
     fn unit_file_states() {
