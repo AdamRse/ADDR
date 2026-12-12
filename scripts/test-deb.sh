@@ -82,8 +82,13 @@ ok "service utilisateur activé pour tous, chemins /usr/bin"
 grep -q 'arrêté et désactivé' /tmp/dpkg.log || fail "message ckb-next absent"
 ok "ckb-next désactivé automatiquement"
 
-udevadm verify /usr/lib/udev/rules.d/70-addr.rules >/dev/null 2>&1 || fail "règle udev invalide"
-ok "règle udev valide"
+# udevadm verify n'existe que depuis systemd 253 (absent d'Ubuntu 22.04, image de la CI).
+if udevadm verify --help >/dev/null 2>&1; then
+    udevadm verify /usr/lib/udev/rules.d/70-addr.rules >/dev/null 2>&1 || fail "règle udev invalide"
+    ok "règle udev valide"
+else
+    ok "règle udev non vérifiée (udevadm verify absent de cette version de systemd)"
+fi
 
 export HOME=/tmp/home XDG_CONFIG_HOME=/tmp/home/.config
 mkdir -p "$HOME"
