@@ -114,6 +114,8 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
         Update::Layout(layout) => pages::on_layout(window, pages, layout),
         Update::Config(config) => settings::on_config(window, &config),
         Update::ColorScheme(dark) => settings::on_color_scheme(window, dark),
+        Update::TrayActive(on) => settings::on_tray_active(window, on),
+        Update::Window(event) => settings::on_window_event(window, event),
         Update::Autostart(state) => {
             let g = window.global::<ui::Settings>();
             g.set_autostart_known(state.is_some());

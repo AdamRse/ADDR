@@ -3,8 +3,6 @@
 //! signal `SettingChanged` (événement, pas de polling). Plasma, GNOME et les autres bureaux
 //! récents l'implémentent ; sans portail, le thème est sombre.
 
-use std::time::Duration;
-
 use zbus::OwnedVariant;
 use zbus::proxy::SignalStream;
 
@@ -31,24 +29,6 @@ pub async fn read(conn: &zbus::Connection) -> Option<bool> {
         Err(_) => proxy.call("Read", &(NAMESPACE, KEY)).await.ok()?,
     };
     value.downcast_ref::<u32>().ok().map(is_dark)
-}
-
-/// Lecture bloquante au démarrage (thème posé avant le premier affichage, sans clignotement),
-/// bornée à `timeout`.
-pub fn read_blocking(timeout: Duration) -> Option<bool> {
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .ok()?;
-    rt.block_on(async {
-        tokio::time::timeout(timeout, async {
-            let conn = zbus::Connection::session().await.ok()?;
-            read(&conn).await
-        })
-        .await
-        .ok()
-        .flatten()
-    })
 }
 
 /// Suivi des changements de préférence.

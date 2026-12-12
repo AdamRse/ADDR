@@ -888,3 +888,21 @@ msgstr "Choose the file…"
 
 msgid "Restaurer une sauvegarde ADDR"
 msgstr "Restore an ADDR backup"
+
+msgid "Afficher ADDR"
+msgstr "Show ADDR"
+
+msgid "Quitter"
+msgstr "Quit"
+
+msgid "Démarrage et fenêtre"
+msgstr "Startup and window"
+
+msgid "Fermer la fenêtre la réduit dans la zone de notification"
+msgstr "Closing the window minimizes it to the system tray"
+
+msgid "Zone de notification introuvable : fermer la fenêtre quitte l'interface."
+msgstr "System tray not found: closing the window quits the interface."
+
+msgid "L'icône près de l'horloge rouvre la fenêtre ; son menu permet de quitter."
+msgstr "The icon near the clock reopens the window; its menu lets you quit."

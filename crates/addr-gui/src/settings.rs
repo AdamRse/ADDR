@@ -11,6 +11,7 @@ use slint::ComponentHandle;
 
 use crate::client::Command;
 use crate::pages::Shared;
+use crate::tray::{TrayEvent, TrayLabels};
 use crate::{i18n, theme, ui};
 
 /// Réglage modifié depuis la page.
@@ -86,8 +87,72 @@ thread_local! {
     /// dépend des deux (thread de Slint).
     static LAST: RefCell<Option<Config>> = const { RefCell::new(None) };
     static SYSTEM_DARK: Cell<bool> = const { Cell::new(true) };
+    /// Envoi des commandes (posé par `connect`), pour l'icône de la zone de notification.
+    static PAGES: RefCell<Option<Shared>> = const { RefCell::new(None) };
+    /// Dernière demande envoyée pour l'icône (`None` : aucune encore).
+    static TRAY_SENT: RefCell<Option<Option<TrayLabels>>> = const { RefCell::new(None) };
+    /// Icône publiée : fermer la fenêtre la cache au lieu de quitter.
+    static TRAY_ACTIVE: Cell<bool> = const { Cell::new(false) };
     /// Noms des Loadouts (identifiant, nom), pour afficher le Loadout de repli.
     static NAMES: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Vrai si fermer la fenêtre doit seulement la cacher (icône publiée).
+pub fn closes_to_tray() -> bool {
+    TRAY_ACTIVE.with(Cell::get)
+}
+
+/// Icône publiée ou retirée par le client.
+pub fn on_tray_active(window: &ui::AppWindow, on: bool) {
+    TRAY_ACTIVE.with(|a| a.set(on));
+    window.global::<ui::Settings>().set_tray_active(on);
+    // Icône disparue pendant que la fenêtre est cachée : on la remontre.
+    if !on {
+        show(window);
+    }
+}
+
+/// Action demandée depuis l'icône ou par une seconde instance.
+pub fn on_window_event(window: &ui::AppWindow, event: TrayEvent) {
+    match event {
+        TrayEvent::Toggle if window.window().is_visible() => {
+            if let Err(e) = window.hide() {
+                log::warn!("fenêtre : {e}");
+            }
+        }
+        TrayEvent::Toggle | TrayEvent::Show => show(window),
+        TrayEvent::Quit => {
+            if let Err(e) = slint::quit_event_loop() {
+                log::warn!("arrêt : {e}");
+            }
+        }
+    }
+}
+
+fn show(window: &ui::AppWindow) {
+    if let Err(e) = window.show() {
+        log::warn!("fenêtre : {e}");
+    }
+    window.window().set_minimized(false);
+}
+
+/// Publie ou retire l'icône selon `close_to_tray`, avec les textes de la langue courante.
+fn sync_tray(window: &ui::AppWindow) {
+    let wanted = LAST.with(|l| l.borrow().as_ref().is_some_and(|c| c.close_to_tray));
+    let g = window.global::<ui::Settings>();
+    let labels = wanted.then(|| TrayLabels {
+        show: g.get_tray_show().into(),
+        quit: g.get_tray_quit().into(),
+    });
+    if TRAY_SENT.with(|s| s.borrow().as_ref() == Some(&labels)) {
+        return;
+    }
+    PAGES.with(|p| {
+        if let Some(pages) = p.borrow().as_ref() {
+            pages.borrow().send(Command::SetTray(labels.clone()));
+            TRAY_SENT.with(|s| s.replace(Some(labels)));
+        }
+    });
 }
 
 /// Nouvelle liste des Loadouts : le nom du Loadout de repli peut avoir changé.
@@ -171,6 +236,8 @@ pub fn connect(window: &ui::AppWindow, pages: &Shared) {
     g.on_set_autostart(move |on| p.borrow().send(Command::SetAutostart(on)));
     let p = std::rc::Rc::clone(pages);
     g.on_set_close_to_tray(move |on| send(&p, Setting::CloseToTray(on)));
+    PAGES.with(|p| p.replace(Some(std::rc::Rc::clone(pages))));
+    sync_tray(window);
 }
 
 /// Affiche la configuration dans la page et applique thème et langue (au démarrage puis à
@@ -201,6 +268,7 @@ pub fn on_config(window: &ui::AppWindow, config: &Config) {
     show_fallback_name(window);
     g.set_ready(true);
     LAST.with(|l| l.replace(Some(config.clone())));
+    sync_tray(window);
 }
 
 /// Nouvelle préférence clair/sombre du bureau : le thème est réappliqué s'il la suit.

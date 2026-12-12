@@ -146,6 +146,10 @@ export global Settings {
     // `autostart-known` faux : état inconnu (cible systemd absente, bus introuvable).
     in property <bool> autostart;
     in property <bool> autostart-known;
+    // Icône de la zone de notification publiée, et textes de son menu.
+    in property <bool> tray-active;
+    out property <string> tray-show: @tr("Afficher ADDR");
+    out property <string> tray-quit: @tr("Quitter");
 
     callback set-check-updates(on: bool);
     callback set-polling-rate(id: string);

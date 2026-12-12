@@ -342,7 +342,10 @@ fn run_apt(path: &Path) -> Result<bool, Failure> {
 
 /// Relance l'interface (nouvelle version) puis ferme celle-ci.
 fn relaunch() {
-    match std::process::Command::new(own_path()).spawn() {
+    // La nouvelle interface prend la place de celle-ci (sinon elle l'afficherait et s'arrêterait).
+    let mut command = std::process::Command::new(own_path());
+    command.env(crate::instance::REPLACE_ENV, "1");
+    match command.spawn() {
         Ok(_) => {
             let _ = slint::quit_event_loop();
         }

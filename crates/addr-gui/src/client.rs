@@ -27,8 +27,10 @@ use zbus::export::futures_core::Stream;
 use crate::appearance::{self, SchemeWatcher};
 use crate::autostart;
 use crate::edit::{self, Done, Edit};
+use crate::instance;
 use crate::portal::{self, Dialog, FileKind, PortalError};
 use crate::settings::Setting;
+use crate::tray::{Tray, TrayEvent, TrayLabels};
 use crate::watch;
 
 /// Délai au-delà duquel un démarrage du démon sans réponse est considéré comme raté.
@@ -83,6 +85,8 @@ pub enum Command {
     SetSetting(Setting),
     /// Active ou coupe le démarrage du démon à l'ouverture de session.
     SetAutostart(bool),
+    /// Publie l'icône de la zone de notification avec ces textes, ou la retire (`None`).
+    SetTray(Option<TrayLabels>),
 }
 
 /// Erreur à afficher (le texte est rédigé et traduit côté Slint).
@@ -223,6 +227,10 @@ pub enum Update {
     ColorScheme(bool),
     /// Démarrage du démon à l'ouverture de session (`None` : inconnu).
     Autostart(Option<bool>),
+    /// Icône de la zone de notification publiée (vrai) ou absente.
+    TrayActive(bool),
+    /// Action demandée depuis l'icône ou par une seconde instance.
+    Window(TrayEvent),
 }
 
 /// Lance le client dans son thread. `notify` reçoit chaque [`Update`] (depuis ce thread).
@@ -331,8 +339,11 @@ impl<F: Fn(Update)> Client<F> {
             None => None,
         };
         self.send_layout().await;
+        let (window_tx, mut window_rx) = mpsc::unbounded_channel();
+        let mut tray: Option<Tray> = None;
         let mut schemes = match &bus {
             Some(b) => {
+                instance::serve(&b.conn, window_tx.clone()).await;
                 (self.notify)(Update::Autostart(autostart::state(&b.conn).await));
                 if let Some(dark) = appearance::read(&b.conn).await {
                     (self.notify)(Update::ColorScheme(dark));
@@ -423,6 +434,19 @@ impl<F: Fn(Update)> Client<F> {
                             }
                             continue;
                         }
+                        Command::SetTray(labels) => {
+                            if let Some(t) = tray.take() {
+                                t.stop().await;
+                            }
+                            if let (Some(labels), Some(b)) = (labels, &bus) {
+                                match Tray::start(&b.conn, labels, window_tx.clone()).await {
+                                    Ok(t) => tray = Some(t),
+                                    Err(e) => log::warn!("{e}"),
+                                }
+                            }
+                            (self.notify)(Update::TrayActive(tray.is_some()));
+                            continue;
+                        }
                         Command::SetAutostart(on) => {
                             if let Some(b) = &bus {
                                 if let Err(e) = autostart::set(&b.conn, on).await {
@@ -471,6 +495,10 @@ impl<F: Fn(Update)> Client<F> {
                         self.send_layout().await;
                         self.send_config();
                     }
+                }
+                Some(event) = window_rx.recv() => {
+                    (self.notify)(Update::Window(event));
+                    continue;
                 }
                 dark = next_scheme(&mut schemes) => {
                     match dark {

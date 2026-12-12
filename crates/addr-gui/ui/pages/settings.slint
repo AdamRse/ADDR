@@ -346,7 +346,7 @@ export component SettingsPage inherits Rectangle {
                 }
 
                 Section {
-                    title: @tr("Démarrage");
+                    title: @tr("Démarrage et fenêtre");
 
                     SettingRow {
                         label: @tr("Démarrer le démon à l'ouverture de session");
@@ -358,6 +358,18 @@ export component SettingsPage inherits Rectangle {
                             enabled: Settings.autostart-known;
                             checked: Settings.autostart;
                             toggled(on) => { Settings.set-autostart(on); }
+                        }
+                    }
+
+                    SettingRow {
+                        label: @tr("Fermer la fenêtre la réduit dans la zone de notification");
+                        hint: Settings.close-to-tray && !Settings.tray-active
+                            ? @tr("Zone de notification introuvable : fermer la fenêtre quitte l'interface.")
+                            : @tr("L'icône près de l'horloge rouvre la fenêtre ; son menu permet de quitter.");
+
+                        CheckBox {
+                            checked: Settings.close-to-tray;
+                            toggled(on) => { Settings.set-close-to-tray(on); }
                         }
                     }
                 }
