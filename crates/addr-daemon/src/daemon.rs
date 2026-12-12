@@ -313,6 +313,7 @@ mod tests {
 
     fn mouse(bus_dev: &str) -> DetectedDevice {
         DetectedDevice {
+            model: addr_device::SCIMITAR_RGB_ELITE,
             usb: UsbInfo {
                 bus_dev: bus_dev.into(),
                 serial: "S".into(),

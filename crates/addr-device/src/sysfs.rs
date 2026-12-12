@@ -107,6 +107,8 @@ pub struct UsbInfo {
 /// Une souris détectée, avec toutes ses interfaces hidraw.
 #[derive(Debug, Clone)]
 pub struct DetectedDevice {
+    /// Modèle reconnu.
+    pub model: crate::Model,
     /// Infos USB.
     pub usb: UsbInfo,
     /// Nœuds hidraw, triés par numéro d'interface.
@@ -114,6 +116,29 @@ pub struct DetectedDevice {
 }
 
 impl DetectedDevice {
+    /// Interface où arrivent les réponses aux commandes : rapport `0x0E` de l'interface 0
+    /// (NXP) ou interface de commande elle-même (Bragi).
+    pub fn reply_node(&self) -> Option<&HidrawNode> {
+        match self.model.protocol {
+            crate::Protocol::Nxp => self.response_node(crate::nxp::CMD_GET),
+            crate::Protocol::Bragi => self.command_node(),
+        }
+    }
+
+    /// Interface des boutons en mode logiciel : rapport Corsair `0x03` de l'interface 0
+    /// (NXP), ou interface propriétaire d'entrée seule (Bragi, interface 2).
+    pub fn buttons_node(&self) -> Option<&HidrawNode> {
+        match self.model.protocol {
+            crate::Protocol::Nxp => self.response_node(crate::nxp::CMD_GET),
+            crate::Protocol::Bragi => self.hidraw.iter().find(|n| {
+                n.reports
+                    .iter()
+                    .all(|r| r.kind == descriptor::ReportKind::Input && r.is_vendor())
+                    && !n.reports.is_empty()
+            }),
+        }
+    }
+
     /// Interface de commande : rapports propriétaires de 64 octets, sans identifiant, avec une sortie.
     pub fn command_node(&self) -> Option<&HidrawNode> {
         self.hidraw.iter().find(|n| {
@@ -155,6 +180,9 @@ impl EventNode {
 /// Cherche les souris `vendor_id:product_id` sous `root` (normalement `/sys`).
 /// Les nœuds hidraw sont regroupés par périphérique USB (une entrée par souris branchée).
 pub fn find(root: &Path, vendor_id: u16, product_id: u16) -> io::Result<Vec<DetectedDevice>> {
+    let Some(model) = crate::model(vendor_id, product_id) else {
+        return Ok(Vec::new());
+    };
     let class = root.join("class/hidraw");
     let entries = match fs::read_dir(&class) {
         Ok(e) => e,
@@ -214,6 +242,7 @@ pub fn find(root: &Path, vendor_id: u16, product_id: u16) -> io::Result<Vec<Dete
                 devices.push((
                     usb_dir,
                     DetectedDevice {
+                        model: *model,
                         usb,
                         hidraw: vec![node],
                     },

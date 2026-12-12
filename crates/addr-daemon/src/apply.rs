@@ -49,7 +49,7 @@ pub trait Applier: Send + Sync {
     fn detach(&mut self);
 }
 
-type SharedEngine = Arc<Mutex<Engine<VirtualInput>>>;
+pub(crate) type SharedEngine = Arc<Mutex<Engine<VirtualInput>>>;
 
 /// Ce qu'il faut intercepter pour appliquer un Loadout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -194,7 +194,7 @@ impl RemapApplier {
             .context("interface des rapports introuvable")?;
         // Lecteur ouvert avant le changement de mode : aucun appui perdu, et en cas d'échec
         // la souris n'est pas touchée.
-        let reports = CorsairReports::open(&node.dev_path)
+        let reports = CorsairReports::open(&node.dev_path, nxp::corsair_buttons)
             .with_context(|| format!("lecture de {}", node.dev_path.display()))?;
         let mut t = self.transport()?;
         nxp::set_button_mode(&mut t, ButtonMode::Software)?;
@@ -202,7 +202,7 @@ impl RemapApplier {
             let _ = nxp::set_button_mode(&mut t, ButtonMode::Hardware);
             return Err(e.into());
         }
-        let task = tokio::spawn(read_corsair(reports, engine));
+        let task = tokio::spawn(read_corsair(reports, engine, 0));
         self.software = Some(Software {
             reader: task.abort_handle(),
             wheel_click,
@@ -439,7 +439,7 @@ impl Applier for RemapApplier {
 
 /// Lit les boutons latéraux capturés et les transmet au moteur. S'arrête quand le nœud
 /// disparaît (débranchement) ; le grab est relâché à la destruction de `keys`.
-async fn read_side(mut keys: GrabbedKeys, engine: SharedEngine) {
+pub(crate) async fn read_side(mut keys: GrabbedKeys, engine: SharedEngine) {
     loop {
         match keys.next().await {
             Ok(ev) => {
@@ -457,8 +457,9 @@ async fn read_side(mut keys: GrabbedKeys, engine: SharedEngine) {
     }
 }
 
-/// Lit les boutons du rapport Corsair (mode logiciel) et transmet les changements au moteur.
-async fn read_corsair(mut reports: CorsairReports, engine: SharedEngine) {
+/// Lit les boutons du rapport Corsair (mode logiciel) et transmet les changements au moteur,
+/// sauf ceux de `ignored` (bits `nxp::button_bit`).
+pub(crate) async fn read_corsair(mut reports: CorsairReports, engine: SharedEngine, ignored: u32) {
     let mut previous = 0u32;
     loop {
         match reports.next().await {
@@ -471,7 +472,7 @@ async fn read_corsair(mut reports: CorsairReports, engine: SharedEngine) {
                 if let Ok(mut e) = engine.lock() {
                     for (bit, button) in corsair_bits() {
                         let mask = 1u32 << bit;
-                        if changed & mask != 0 {
+                        if changed & mask != 0 && ignored & mask == 0 {
                             e.on_button(button, bits & mask != 0);
                         }
                     }
@@ -486,7 +487,7 @@ async fn read_corsair(mut reports: CorsairReports, engine: SharedEngine) {
 }
 
 /// Fin d'un lecteur de boutons : normale au débranchement (`ENODEV`), anormale sinon.
-fn log_read_end(what: &str, e: &std::io::Error) {
+pub(crate) fn log_read_end(what: &str, e: &std::io::Error) {
     if e.raw_os_error() == Some(libc::ENODEV) {
         log::debug!("lecture des {what} terminée : souris débranchée");
     } else {
@@ -507,6 +508,51 @@ fn open_transport(device: &DetectedDevice) -> anyhow::Result<HidrawTransport> {
         anyhow::bail!("interfaces de commande introuvables");
     };
     Ok(HidrawTransport::open(&cmd.dev_path, &resp.dev_path)?)
+}
+
+/// Applicateur réel : délègue à celui du protocole de la souris attachée. Les deux restent
+/// en vie (leur mémoire du polling rate écrit survit aux reconnexions).
+pub struct ModelApplier {
+    nxp: RemapApplier,
+    bragi: crate::apply_bragi::BragiApplier,
+    active: addr_device::Protocol,
+}
+
+impl ModelApplier {
+    /// `requests` reçoit les actions DPI et Loadout déclenchées par les boutons.
+    pub fn new(requests: UnboundedSender<Request>) -> Self {
+        Self {
+            nxp: RemapApplier::new(requests.clone()),
+            bragi: crate::apply_bragi::BragiApplier::new(requests),
+            active: addr_device::Protocol::Nxp,
+        }
+    }
+
+    fn inner(&mut self) -> &mut dyn Applier {
+        match self.active {
+            addr_device::Protocol::Nxp => &mut self.nxp,
+            addr_device::Protocol::Bragi => &mut self.bragi,
+        }
+    }
+}
+
+impl Applier for ModelApplier {
+    fn attach(&mut self, device: &DetectedDevice) -> anyhow::Result<()> {
+        self.active = device.model.protocol;
+        self.inner().attach(device)
+    }
+    fn set_polling_rate(&mut self, rate: Option<PollingRate>) -> anyhow::Result<bool> {
+        self.inner().set_polling_rate(rate)
+    }
+    fn apply(&mut self, id: &LoadoutId, loadout: &Loadout) -> anyhow::Result<()> {
+        self.inner().apply(id, loadout)
+    }
+    fn request(&mut self, request: &Request) -> anyhow::Result<()> {
+        self.inner().request(request)
+    }
+    fn detach(&mut self) {
+        self.inner().detach();
+    }
 }
 
 #[cfg(test)]

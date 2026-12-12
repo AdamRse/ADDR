@@ -1,9 +1,19 @@
 //! Accès matériel aux souris (trait Device, implémentation Scimitar RGB Elite via HID).
 
+pub mod bragi;
 pub mod descriptor;
 pub mod hid;
 pub mod nxp;
 pub mod sysfs;
+
+/// Protocole de commande d'un modèle (cf. `protocol.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Protocol {
+    /// Paquets de 64 octets, réponses sur l'interface 0 (Scimitar RGB Elite 1b8b).
+    Nxp,
+    /// Paquets de 128 octets, envoi et réponse sur l'interface 1 (Scimitar RGB Elite 1be3).
+    Bragi,
+}
 
 /// Un modèle de souris pris en charge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,6 +24,8 @@ pub struct Model {
     pub vendor_id: u16,
     /// Identifiant produit USB.
     pub product_id: u16,
+    /// Protocole de commande.
+    pub protocol: Protocol,
 }
 
 /// Corsair Scimitar RGB Elite (protocole NXP).
@@ -21,7 +33,25 @@ pub const SCIMITAR_RGB_ELITE: Model = Model {
     name: "Corsair Scimitar RGB Elite",
     vendor_id: 0x1b1c,
     product_id: 0x1b8b,
+    protocol: Protocol::Nxp,
 };
 
-/// Registre des modèles pris en charge. Ajouter une souris = ajouter une entrée.
-pub const MODELS: &[Model] = &[SCIMITAR_RGB_ELITE];
+/// Corsair Scimitar RGB Elite, révision récente (protocole Bragi). Même coque et mêmes
+/// boutons que la 1b8b.
+pub const SCIMITAR_RGB_ELITE_BRAGI: Model = Model {
+    name: "Corsair Scimitar RGB Elite (1be3)",
+    vendor_id: 0x1b1c,
+    product_id: 0x1be3,
+    protocol: Protocol::Bragi,
+};
+
+/// Registre des modèles pris en charge. Ajouter une souris = ajouter une entrée. Si
+/// plusieurs souris sont branchées, la première de cette liste est utilisée.
+pub const MODELS: &[Model] = &[SCIMITAR_RGB_ELITE, SCIMITAR_RGB_ELITE_BRAGI];
+
+/// Modèle pris en charge correspondant à un identifiant USB.
+pub fn model(vendor_id: u16, product_id: u16) -> Option<&'static Model> {
+    MODELS
+        .iter()
+        .find(|m| m.vendor_id == vendor_id && m.product_id == product_id)
+}
