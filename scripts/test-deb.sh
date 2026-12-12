@@ -1,7 +1,8 @@
 #!/bin/sh
 # Vérifie le paquet .deb dans un conteneur Docker vierge (sans sudo, réseau requis pour apt) :
 # dépendances par apt, puis installation par dpkg -i (comme l'utilisateur), fichiers,
-# binaires, service, ckb-next coupé puis rétabli, et désinstallation complète par
+# binaires, service, ckb-next coupé puis rétabli, mises à jour (plus récente, plus
+# ancienne refusée, même version), et désinstallation complète par
 # addr-uninstall sans aucun fichier laissé ni trace dans dpkg.
 #   scripts/test-deb.sh [PAQUET.deb] [IMAGE]
 # Par défaut : le paquet de target/deb/ et l'image de la distribution qui l'a construit.
@@ -97,6 +98,32 @@ timeout 10 addrd >/dev/null 2>&1 || code=$?
 [ "$code" -ne 124 ] || fail "addrd bloqué sans bus de session"
 ok "addrd démarre et s'arrête proprement sans session (code $code)"
 rm -rf /tmp/home
+
+echo "== Mises à jour (paquet plus récent, plus ancien, même version)"
+# Copie du paquet sous une version plus récente (contrôle et preinst modifiés).
+V=$(dpkg-deb -f "$DEB" Version)
+NEWV="$V+test1"
+dpkg-deb -R "$DEB" /tmp/repack
+sed -i "s/^Version: .*/Version: $NEWV/" /tmp/repack/DEBIAN/control
+sed -i "s|^    new=\".*\"|    new=\"$NEWV\"|" /tmp/repack/DEBIAN/preinst
+dpkg-deb --root-owner-group -b /tmp/repack /tmp/newer.deb >/dev/null
+rm -rf /tmp/repack
+dpkg -i /tmp/newer.deb >/tmp/up.log 2>&1 </dev/null || { cat /tmp/up.log; fail "mise à jour"; }
+[ "$(dpkg-query -W -f '${Version}' addr)" = "$NEWV" ] || fail "version après mise à jour"
+grep -q "mise à jour $V → $NEWV" /tmp/up.log || { cat /tmp/up.log; fail "message de mise à jour"; }
+[ "$(systemctl --global is-enabled addrd.service)" = enabled ] || fail "service désactivé par la mise à jour"
+[ "$(systemctl is-enabled ckb-next-daemon)" = disabled ] || fail "ckb-next réactivé par la mise à jour"
+ok "mise à jour $V → $NEWV"
+if dpkg -i "$DEB" >/tmp/down.log 2>&1 </dev/null; then fail "retour à une version plus ancienne accepté"; fi
+grep -q "version installée ($NEWV) est plus récente que ce paquet ($V)" /tmp/down.log || { cat /tmp/down.log; fail "message de refus"; }
+dpkg -s addr | grep -q '^Status: install ok installed' || fail "paquet abîmé par le refus"
+[ "$(dpkg-query -W -f '${Version}' addr)" = "$NEWV" ] || fail "version changée par le refus"
+[ -x /usr/bin/addrd ] || fail "fichiers retirés par le refus"
+ok "version plus ancienne refusée, installation intacte"
+dpkg -i /tmp/newer.deb >/tmp/same.log 2>&1 </dev/null || { cat /tmp/same.log; fail "réinstallation"; }
+grep -q "réinstallation de la version $NEWV" /tmp/same.log || { cat /tmp/same.log; fail "message de réinstallation"; }
+ok "même version réinstallée (sans terminal, sans question)"
+rm -f /tmp/newer.deb
 
 echo "== Désinstallation complète (addr-uninstall)"
 # Fichiers d'une installation de développement de l'utilisateur qui lance sudo.

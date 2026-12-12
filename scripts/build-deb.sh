@@ -67,8 +67,9 @@ SHLIBS=$(cd "$WORK" && dpkg-shlibdeps -O \
 SIZE=$(du -sk --exclude=DEBIAN "$STAGE" | cut -f 1)
 sed -e "s|@VERSION@|$VERSION|" -e "s|@ARCH@|$ARCH|" -e "s|@SIZE@|$SIZE|" -e "s|@SHLIBS@|$SHLIBS|" \
     packaging/deb/control > "$STAGE/DEBIAN/control"
-for script in postinst prerm postrm; do
-    install -m 0755 "packaging/deb/$script" "$STAGE/DEBIAN/$script"
+for script in preinst postinst prerm postrm; do
+    sed "s|@VERSION@|$VERSION|" "packaging/deb/$script" > "$STAGE/DEBIAN/$script"
+    chmod 0755 "$STAGE/DEBIAN/$script"
 done
 (cd "$STAGE" && find usr -type f -exec md5sum {} + | sort -k 2 > DEBIAN/md5sums)
 

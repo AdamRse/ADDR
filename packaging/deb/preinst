@@ -1,0 +1,40 @@
+#!/bin/sh
+# Avant l'installation ou la mise à jour du paquet addr.
+# Paquet déjà installé ($1 = upgrade, $2 = version installée) :
+#   - version plus récente : mise à jour normale ;
+#   - même version : réinstallation, après confirmation si un terminal est disponible ;
+#   - version plus ancienne : refus, rien n'est modifié (dpkg garde la version installée).
+set -e
+
+case "$1" in
+upgrade)
+    old="${2:-}"
+    new="@VERSION@"
+    [ -n "$old" ] || exit 0
+    if dpkg --compare-versions "$new" gt "$old"; then
+        echo "ADDR : mise à jour $old → $new." >&2
+    elif dpkg --compare-versions "$new" eq "$old"; then
+        echo "ADDR : la version $new est déjà installée." >&2
+        # Question seulement en interactif ; sinon (apt sans terminal, scripts) : réinstallation.
+        if [ -t 0 ] && [ "${DEBIAN_FRONTEND:-}" != noninteractive ]; then
+            printf "Réinstaller cette version ? [O/n] " >&2
+            read -r answer || answer=""
+            case "$answer" in
+            [nN]*)
+                echo "ADDR : installation abandonnée, rien n'a été modifié." >&2
+                exit 1
+                ;;
+            esac
+        fi
+        echo "ADDR : réinstallation de la version $new." >&2
+    else
+        echo "ADDR : la version installée ($old) est plus récente que ce paquet ($new)." >&2
+        echo "       Installation abandonnée, rien n'a été modifié." >&2
+        echo "       Pour revenir quand même à $new : sudo dpkg -r addr, puis réinstallez ce paquet" >&2
+        echo "       (vos Loadouts sont conservés)." >&2
+        exit 1
+    fi
+    ;;
+esac
+
+exit 0
