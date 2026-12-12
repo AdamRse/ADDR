@@ -5,7 +5,7 @@
 //! celles enregistrées dans la souris ; `import` les recopie, `save` y écrit celles du
 //! Loadout (seule écriture en mémoire de la souris).
 
-use addr_core::{Color, Lighting, LoadoutId, RgbSettings, Store, Zone};
+use addr_core::{Brightness, Color, Lighting, LoadoutId, RgbSettings, Store, Zone};
 use addr_device::nxp::{self, Rgb, Storage};
 use anyhow::{Context, bail};
 
@@ -48,7 +48,7 @@ fn parse_target(s: &str) -> Result<Target, String> {
 enum Command {
     /// Éclairage du Loadout et couleurs affichées par la souris (par défaut).
     Show,
-    /// Règle une zone : `front`, `wheel`, `dpi`, `side`, `logo` ou `all` (toutes sauf `dpi`).
+    /// Règle une zone (une nouvelle couleur garde l'intensité de la zone) : `front`, `wheel`, `dpi`, `side`, `logo` ou `all` (toutes sauf `dpi`).
     /// Dès qu'une zone est réglée, les zones non réglées sont éteintes (sauf `dpi`, qui suit
     /// le palier).
     Set {
@@ -57,6 +57,14 @@ enum Command {
         zone: Target,
         /// `#rrggbb` (couleur fixe) ou `off`.
         lighting: Lighting,
+    },
+    /// Intensité d'une zone en couleur fixe, de 0 à 100 % (`all` : toutes sauf `dpi`).
+    Brightness {
+        /// Zone ou `all`.
+        #[arg(value_parser = parse_target)]
+        zone: Target,
+        /// Pour cent : `50` ou `50%`.
+        percent: Brightness,
     },
     /// Retire le réglage d'une zone : éteinte (`dpi` : couleur du palier). `all` : toutes
     /// sauf `dpi`.
@@ -114,9 +122,17 @@ fn edit(rgb: &mut RgbSettings, command: &Command, mouse: Option<&RgbSettings>) {
         Command::Show | Command::Save => {}
         Command::Set { zone, lighting } => {
             for z in zone.zones() {
-                rgb.zones.insert(z, *lighting);
+                // Une nouvelle couleur garde l'intensité de la zone.
+                let kept = match rgb.zones.get(&z) {
+                    Some(Lighting::Static { brightness, .. }) => {
+                        lighting.with_brightness(*brightness)
+                    }
+                    _ => None,
+                };
+                rgb.zones.insert(z, kept.unwrap_or(*lighting));
             }
         }
+        Command::Brightness { zone, percent } => rgb.set_brightness(&zone.zones(), *percent),
         Command::Unset { zone } => {
             for z in zone.zones() {
                 rgb.zones.remove(&z);
@@ -250,9 +266,7 @@ mod tests {
         Cli::try_parse_from(std::iter::once("rgb").chain(args.iter().copied())).map(|c| c.args)
     }
 
-    const RED: Lighting = Lighting::Static {
-        color: Color::new(255, 0, 0),
-    };
+    const RED: Lighting = Lighting::fixed(Color::new(255, 0, 0));
 
     #[test]
     fn parses_and_edits() {
@@ -276,6 +290,24 @@ mod tests {
         edit(&mut rgb, &Command::Import, Some(&mouse));
         assert_eq!(rgb.zones[&Zone::Logo], mouse.zones[&Zone::Logo]);
         assert_eq!(rgb.zones[&Zone::Dpi], Lighting::Off);
+        // Intensité : zones en couleur fixe seulement, gardée par une nouvelle couleur.
+        let half = Brightness::new(50).unwrap();
+        let dim = parse(&["brightness", "all", "50%"])
+            .unwrap()
+            .command
+            .unwrap();
+        edit(&mut rgb, &dim, None);
+        assert_eq!(
+            rgb.zones[&Zone::Logo],
+            Lighting::fixed(Color::new(0, 0, 255))
+                .with_brightness(half)
+                .unwrap()
+        );
+        assert_eq!(rgb.zones[&Zone::Dpi], Lighting::Off);
+        let green = parse(&["set", "logo", "#00ff00"]).unwrap().command.unwrap();
+        edit(&mut rgb, &green, None);
+        assert_eq!(rgb.zones[&Zone::Logo].color(), Color::new(0, 128, 0));
+        assert!(parse(&["brightness", "logo", "101"]).is_err());
         assert!(parse(&["reset"]).is_err());
         assert_eq!(parse(&["save"]).unwrap().command, Some(Command::Save));
         assert!(parse(&[]).unwrap().command.is_none());

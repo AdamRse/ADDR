@@ -927,3 +927,21 @@ msgstr "System tray not found: closing the window quits the interface."
 
 msgid "L'icône près de l'horloge rouvre la fenêtre ; son menu permet de quitter."
 msgstr "The icon near the clock reopens the window; its menu lets you quit."
+
+msgid "Intensité : {}"
+msgstr "Brightness: {}"
+
+msgid "{} %"
+msgstr "{}%"
+
+msgid "Intensité générale"
+msgstr "Overall brightness"
+
+msgid "variable"
+msgstr "mixed"
+
+msgid "Règle d'un coup toutes les zones en couleur fixe ; chaque zone peut ensuite être réglée à part. Appliqué en direct."
+msgstr "Sets every fixed-color zone at once; each zone can then be adjusted on its own. Applied live."
+
+msgid "Intensité"
+msgstr "Brightness"

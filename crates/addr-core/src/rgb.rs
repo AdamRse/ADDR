@@ -5,6 +5,9 @@
 //! enregistrées dans la souris, lues par le démon (blanc si illisibles) ; voir
 //! [`RgbSettings::resolve`]. Section réglée : une zone absente est éteinte, sauf
 //! l'indicateur DPI qui garde la couleur du palier courant.
+//!
+//! Chaque couleur fixe a une intensité (0–100 %) : la couleur envoyée est assombrie en
+//! proportion, ce qui marche sur tous les modèles sans commande matérielle.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -67,6 +70,85 @@ impl FromStr for Zone {
     }
 }
 
+/// Intensité d'une zone, en pour cent (0 à 100). Écrite `brightness = 50` dans les fichiers,
+/// omise à 100 %.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "u8", into = "u8")]
+pub struct Brightness(u8);
+
+impl Brightness {
+    /// Pleine intensité (100 %).
+    pub const FULL: Self = Self(100);
+
+    /// Intensité de `percent` % ; `None` au-delà de 100.
+    pub const fn new(percent: u8) -> Option<Self> {
+        if percent <= 100 {
+            Some(Self(percent))
+        } else {
+            None
+        }
+    }
+
+    /// Valeur en pour cent.
+    pub const fn percent(self) -> u8 {
+        self.0
+    }
+
+    /// Vrai à 100 % (valeur omise dans les fichiers).
+    pub fn is_full(&self) -> bool {
+        *self == Self::FULL
+    }
+
+    /// `color` assombrie selon l'intensité (proportionnelle, arrondie).
+    pub fn scale(self, color: Color) -> Color {
+        let p = u16::from(self.0);
+        // ≤ 255 puisque p ≤ 100 : la conversion ne peut pas échouer.
+        let s = |c: u8| u8::try_from((u16::from(c) * p + 50) / 100).unwrap_or(u8::MAX);
+        Color::new(s(color.r), s(color.g), s(color.b))
+    }
+}
+
+impl Default for Brightness {
+    fn default() -> Self {
+        Self::FULL
+    }
+}
+
+impl TryFrom<u8> for Brightness {
+    type Error = String;
+
+    fn try_from(percent: u8) -> Result<Self, Self::Error> {
+        Self::new(percent).ok_or_else(|| format!("intensité invalide {percent} (0 à 100)"))
+    }
+}
+
+impl From<Brightness> for u8 {
+    fn from(b: Brightness) -> Self {
+        b.0
+    }
+}
+
+impl FromStr for Brightness {
+    type Err = String;
+
+    /// `50` ou `50%`.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let t = s.trim();
+        t.strip_suffix('%')
+            .unwrap_or(t)
+            .trim()
+            .parse::<u8>()
+            .map_err(|_| format!("intensité invalide « {s} » (0 à 100)"))
+            .and_then(Self::try_from)
+    }
+}
+
+impl fmt::Display for Brightness {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} %", self.0)
+    }
+}
+
 /// Effet d'une zone. Liste extensible : un nouvel effet = une variante.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "effect", rename_all = "snake_case", deny_unknown_fields)]
@@ -74,19 +156,42 @@ impl FromStr for Zone {
 pub enum Lighting {
     /// Couleur fixe.
     Static {
-        /// Couleur affichée.
+        /// Couleur choisie (à pleine intensité).
         color: Color,
+        /// Intensité (100 % si absente).
+        #[serde(default, skip_serializing_if = "Brightness::is_full")]
+        brightness: Brightness,
     },
     /// Zone éteinte.
     Off,
 }
 
 impl Lighting {
-    /// Couleur envoyée à la souris (noir pour une zone éteinte).
-    pub const fn color(self) -> Color {
+    /// Couleur fixe à pleine intensité.
+    pub const fn fixed(color: Color) -> Self {
+        Lighting::Static {
+            color,
+            brightness: Brightness::FULL,
+        }
+    }
+
+    /// Couleur envoyée à la souris : la couleur assombrie selon l'intensité (noir pour une
+    /// zone éteinte).
+    pub fn color(self) -> Color {
         match self {
-            Lighting::Static { color } => color,
+            Lighting::Static { color, brightness } => brightness.scale(color),
             Lighting::Off => Color::new(0, 0, 0),
+        }
+    }
+
+    /// Même effet avec l'intensité `b` ; `None` si l'effet n'en a pas (zone éteinte).
+    pub fn with_brightness(self, b: Brightness) -> Option<Self> {
+        match self {
+            Lighting::Static { color, .. } => Some(Lighting::Static {
+                color,
+                brightness: b,
+            }),
+            Lighting::Off => None,
         }
     }
 }
@@ -94,7 +199,10 @@ impl Lighting {
 impl fmt::Display for Lighting {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Lighting::Static { color } => write!(f, "{color}"),
+            Lighting::Static { color, brightness } if brightness.is_full() => {
+                write!(f, "{color}")
+            }
+            Lighting::Static { color, brightness } => write!(f, "{color} {brightness}"),
             Lighting::Off => f.write_str("off"),
         }
     }
@@ -110,7 +218,7 @@ impl FromStr for Lighting {
             return Ok(Lighting::Off);
         }
         s.parse::<Color>()
-            .map(|color| Lighting::Static { color })
+            .map(Lighting::fixed)
             .map_err(|_| format!("éclairage invalide « {s} » (attendu : #rrggbb ou off)"))
     }
 }
@@ -132,12 +240,33 @@ impl RgbSettings {
         self.zones.is_empty()
     }
 
+    /// Règle l'intensité des zones `zones` qui ont une couleur fixe (les autres sont
+    /// inchangées).
+    pub fn set_brightness(&mut self, zones: &[Zone], b: Brightness) {
+        for z in zones {
+            if let Some(l) = self.zones.get_mut(z)
+                && let Some(new) = l.with_brightness(b)
+            {
+                *l = new;
+            }
+        }
+    }
+
+    /// Règle une zone ; une couleur fixe qui en remplace une autre garde son intensité.
+    pub fn set_keeping_brightness(&mut self, zone: Zone, lighting: Lighting) {
+        let kept = match self.zones.get(&zone) {
+            Some(Lighting::Static { brightness, .. }) => lighting.with_brightness(*brightness),
+            _ => None,
+        };
+        self.zones.insert(zone, kept.unwrap_or(lighting));
+    }
+
     /// Toutes les zones de `colors` en couleur fixe (l'indicateur DPI absent suit le palier).
     pub fn fixed(colors: impl IntoIterator<Item = (Zone, Color)>) -> Self {
         Self {
             zones: colors
                 .into_iter()
-                .map(|(z, color)| (z, Lighting::Static { color }))
+                .map(|(z, color)| (z, Lighting::fixed(color)))
                 .collect(),
         }
     }
@@ -189,9 +318,7 @@ mod tests {
         assert_eq!("OFF".parse(), Ok(Lighting::Off));
         assert_eq!(
             "#ff8000".parse(),
-            Ok(Lighting::Static {
-                color: Color::new(255, 128, 0)
-            })
+            Ok(Lighting::fixed(Color::new(255, 128, 0)))
         );
         assert!("red".parse::<Lighting>().is_err());
         assert_eq!(Lighting::Off.to_string(), "off");
@@ -202,8 +329,7 @@ mod tests {
         assert!(RgbSettings::default().frame().is_empty());
         let red = Color::new(255, 0, 0);
         let mut rgb = RgbSettings::default();
-        rgb.zones
-            .insert(Zone::Logo, Lighting::Static { color: red });
+        rgb.zones.insert(Zone::Logo, Lighting::fixed(red));
         let frame = rgb.frame();
         assert_eq!(frame.len(), 4);
         assert!(frame.contains(&(Zone::Logo, red)));
@@ -242,5 +368,46 @@ mod tests {
         assert!(
             toml::from_str::<RgbSettings>("logo = { effect = \"static\", color = \"x\" }").is_err()
         );
+        let dim: RgbSettings =
+            toml::from_str("logo = { effect = \"static\", color = \"#ff0000\", brightness = 50 }")
+                .unwrap();
+        assert_eq!(dim.zones[&Zone::Logo].color(), Color::new(128, 0, 0));
+        assert!(toml::to_string(&dim).unwrap().contains("brightness = 50"));
+        let full = RgbSettings::fixed([(Zone::Logo, Color::new(1, 2, 3))]);
+        assert!(!toml::to_string(&full).unwrap().contains("brightness"));
+        assert!(
+            toml::from_str::<RgbSettings>(
+                "logo = { effect = \"static\", color = \"#ff0000\", brightness = 101 }"
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn brightness_scales_and_parses() {
+        let b = |p| Brightness::new(p).unwrap();
+        assert_eq!(b(0).scale(Color::new(255, 10, 1)), Color::new(0, 0, 0));
+        assert_eq!(b(100).scale(Color::new(255, 10, 1)), Color::new(255, 10, 1));
+        assert_eq!(b(50).scale(Color::new(255, 10, 1)), Color::new(128, 5, 1));
+        assert_eq!(Brightness::new(101), None);
+        assert_eq!(" 40% ".parse(), Ok(b(40)));
+        assert_eq!("40".parse(), Ok(b(40)));
+        assert!("140".parse::<Brightness>().is_err());
+        let red = Lighting::Static {
+            color: Color::new(255, 0, 0),
+            brightness: b(40),
+        };
+        assert_eq!(red.to_string(), "#ff0000 40 %");
+        assert_eq!(Lighting::Off.with_brightness(b(10)), None);
+        let mut rgb = RgbSettings::fixed([(Zone::Logo, Color::new(255, 0, 0))]);
+        rgb.zones.insert(Zone::Front, Lighting::Off);
+        rgb.set_brightness(&Zone::ALL, b(40));
+        assert_eq!(rgb.zones[&Zone::Logo], red);
+        assert_eq!(rgb.zones[&Zone::Front], Lighting::Off);
+        assert!(!rgb.zones.contains_key(&Zone::Dpi));
+        rgb.set_keeping_brightness(Zone::Logo, Lighting::fixed(Color::new(0, 0, 255)));
+        assert_eq!(rgb.zones[&Zone::Logo].color(), Color::new(0, 0, 102));
+        rgb.set_keeping_brightness(Zone::Front, Lighting::fixed(Color::new(0, 0, 255)));
+        assert_eq!(rgb.zones[&Zone::Front].color(), Color::new(0, 0, 255));
     }
 }

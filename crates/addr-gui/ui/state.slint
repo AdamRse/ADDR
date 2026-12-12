@@ -332,9 +332,14 @@ export struct ZoneRow {
     id: string,
     // `static` (couleur fixe), `off` (éteinte) ou `stage` (indicateur DPI : couleur du palier).
     effect: string,
+    // Couleur choisie, à pleine intensité.
     color: color,
+    // Couleur affichée par la souris (assombrie selon l'intensité).
+    shown: color,
     // Couleur en texte `#rrggbb`.
     hex: string,
+    // Intensité 0 à 100 (100 hors couleur fixe).
+    brightness: int,
 }
 
 // Couleur de la palette.
@@ -353,6 +358,8 @@ export global Rgb {
     // Zones, toujours en couleurs fixes.
     in property <[ZoneRow]> zones;
     in property <[Swatch]> presets;
+    // Intensité commune des zones en couleur fixe ; -1 si elles diffèrent (ou aucune).
+    in property <int> common-brightness: 100;
     // Zone choisie (palette, « toutes les zones »).
     in-out property <int> selected: 0;
 
@@ -362,8 +369,13 @@ export global Rgb {
     callback save(id: string);
     // Règle une zone ; faux si la couleur est invalide (rien n'est écrit).
     callback set-zone(id: string, zone: string, effect: string, hex: string) -> bool;
-    // Même couleur fixe pour les 5 zones, indicateur DPI compris ; faux si invalide.
+    // Même couleur fixe pour les 5 zones, indicateur DPI compris (chacune garde son
+    // intensité) ; faux si invalide.
     callback set-all(id: string, hex: string) -> bool;
+    // Intensité (0 à 100) d'une zone en couleur fixe.
+    callback set-brightness(id: string, zone: string, percent: int);
+    // Intensité générale : toutes les zones en couleur fixe, indicateur DPI compris.
+    callback set-brightness-all(id: string, percent: int);
 }
 
 // Palier DPI du Loadout ouvert (page DPI).

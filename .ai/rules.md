@@ -29,6 +29,7 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - Réglages d'origine relevés avant la première écriture, rétablis au détachement (D46).
 - `07 04 01` remet tous les réglages actifs d'origine. Ordre d'application : remap, retour au profil si besoin, DPI, couleurs (D46, D62).
 - Couleurs fixes seulement, toujours pilotées par le démon ; `[rgb]` absent ou vide = couleurs enregistrées dans la souris, lues à l'attachement et à chaque `reload` (blanc si illisibles, 1be3) (D62, D78).
+- Intensité des LED logicielle : couleur assombrie avant l'envoi, aucune commande matérielle (D79).
 - 1b8b : toujours en mode logiciel des boutons (couleurs fixes, D78) ; jamais `07 05 02`, qui éteint les LED (D76).
 - Juste après un branchement, la souris met ~0,5 s à répondre (D35).
 - Tests matériels sérialisés par un verrou (D48).

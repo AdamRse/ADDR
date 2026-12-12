@@ -11,6 +11,7 @@
 //! - Démon absent ou bus introuvable : tout passe par les fichiers (`addr_core::Store`),
 //!   comme la CLI.
 
+use std::collections::VecDeque;
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -320,6 +321,39 @@ struct Capture {
     initial: String,
 }
 
+/// Prochaine commande : d'abord celles mises de côté, puis le canal.
+async fn next_command(
+    queued: &mut VecDeque<Command>,
+    rx: &mut mpsc::UnboundedReceiver<Command>,
+) -> Option<Command> {
+    match queued.pop_front() {
+        Some(cmd) => Some(cmd),
+        None => rx.recv().await,
+    }
+}
+
+/// Saute les modifications déjà en attente que la suivante rend inutiles (glissé d'un
+/// curseur d'intensité) ; la première commande d'un autre type est mise de côté.
+fn coalesce(
+    mut edit: Edit,
+    rx: &mut mpsc::UnboundedReceiver<Command>,
+    queued: &mut VecDeque<Command>,
+) -> Edit {
+    if !queued.is_empty() {
+        return edit;
+    }
+    while let Ok(next) = rx.try_recv() {
+        match next {
+            Command::Edit(newer) if edit.superseded_by(&newer) => edit = newer,
+            other => {
+                queued.push_back(other);
+                break;
+            }
+        }
+    }
+    edit
+}
+
 struct Client<F> {
     store: Store,
     notify: F,
@@ -369,11 +403,13 @@ impl<F: Fn(Update)> Client<F> {
         let mut dialog: Option<DialogFuture> = None;
         let mut capture: Option<Capture> = None;
         let mut config_changed = false;
+        // Commandes déjà sorties du canal, à traiter avant les suivantes (regroupement).
+        let mut queued: VecDeque<Command> = VecDeque::new();
 
         let mut snap = self.publish(bus.as_ref()).await;
         loop {
             tokio::select! {
-                cmd = rx.recv() => {
+                cmd = next_command(&mut queued, &mut rx) => {
                     let Some(cmd) = cmd else { return };
                     match cmd {
                         Command::StartDaemon => {
@@ -404,6 +440,7 @@ impl<F: Fn(Update)> Client<F> {
                             }
                         }
                         Command::Edit(e) => {
+                            let e = coalesce(e, &mut rx, &mut queued);
                             self.edit(e, bus.as_ref(), snap.daemon_running).await;
                         }
                         Command::Import { title }

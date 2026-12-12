@@ -5,7 +5,8 @@
 use crate::dpi;
 use addr_core::store::{ImportOptions, ImportReport};
 use addr_core::{
-    Binding, Button, Lighting, LoadoutId, RgbSettings, Store, StoreError, WindowRule, Zone,
+    Binding, Brightness, Button, Lighting, LoadoutId, RgbSettings, Store, StoreError, WindowRule,
+    Zone,
 };
 
 /// Une modification de Loadout.
@@ -78,6 +79,20 @@ pub enum Edit {
         changes: Vec<(Zone, Option<Lighting>)>,
         /// Couleurs de départ d'un Loadout sans section `[rgb]`.
         base: RgbSettings,
+        /// Vrai : une couleur fixe qui en remplace une autre garde son intensité (saisie) ;
+        /// faux : réglage recopié tel quel (import).
+        keep_brightness: bool,
+    },
+    /// Intensité des zones `zones` qui ont une couleur fixe (les autres sont inchangées).
+    SetBrightness {
+        /// Loadout modifié.
+        id: String,
+        /// Zones visées.
+        zones: Vec<Zone>,
+        /// Intensité.
+        brightness: Brightness,
+        /// Couleurs de départ d'un Loadout sans section `[rgb]`.
+        base: RgbSettings,
     },
     /// Personnalise les DPI du Loadout (paliers proposés par [`dpi::defaults`]).
     CustomizeDpi {
@@ -96,6 +111,23 @@ pub enum Edit {
         /// Loadout modifié.
         id: String,
     },
+}
+
+impl Edit {
+    /// Vrai si `newer`, arrivé juste après, rend cette modification inutile (même intensité
+    /// réglée sur les mêmes zones) : pendant le glissé d'un curseur, seule la dernière
+    /// valeur est écrite.
+    pub fn superseded_by(&self, newer: &Edit) -> bool {
+        match (self, newer) {
+            (
+                Edit::SetBrightness { id, zones, .. },
+                Edit::SetBrightness {
+                    id: id2, zones: z2, ..
+                },
+            ) => id == id2 && zones == z2,
+            _ => false,
+        }
+    }
 }
 
 /// Résultat d'une modification réussie.
@@ -177,15 +209,39 @@ pub fn apply(store: &Store, edit: Edit) -> Result<Done, EditError> {
             })?;
             Done::Saved
         }
-        Edit::SetLighting { id, changes, base } => {
+        Edit::SetLighting {
+            id,
+            changes,
+            base,
+            keep_brightness,
+        } => {
             modify(store, &id, |l| {
                 let mut rgb = l.rgb.take().filter(|r| !r.is_empty()).unwrap_or(base);
                 for (zone, lighting) in changes {
                     match lighting {
-                        Some(x) => rgb.zones.insert(zone, x),
-                        None => rgb.zones.remove(&zone),
-                    };
+                        Some(x) if keep_brightness => rgb.set_keeping_brightness(zone, x),
+                        Some(x) => {
+                            rgb.zones.insert(zone, x);
+                        }
+                        None => {
+                            rgb.zones.remove(&zone);
+                        }
+                    }
                 }
+                l.rgb = (!rgb.is_empty()).then_some(rgb);
+                Ok(())
+            })?;
+            Done::Saved
+        }
+        Edit::SetBrightness {
+            id,
+            zones,
+            brightness,
+            base,
+        } => {
+            modify(store, &id, |l| {
+                let mut rgb = l.rgb.take().filter(|r| !r.is_empty()).unwrap_or(base);
+                rgb.set_brightness(&zones, brightness);
                 l.rgb = (!rgb.is_empty()).then_some(rgb);
                 Ok(())
             })?;
@@ -256,7 +312,7 @@ pub(crate) mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU32, Ordering};
 
-    use addr_core::{Action, MatchKind};
+    use addr_core::{Action, Color, MatchKind};
 
     use super::*;
 
@@ -439,6 +495,7 @@ pub(crate) mod tests {
             id: "default".into(),
             changes: changes.to_vec(),
             base: base.clone(),
+            keep_brightness: true,
         };
         // Loadout sans couleurs : les 4 zones de départ, plus la zone réglée.
         apply(&s, set(&[(Zone::Dpi, Some(Lighting::Off))])).unwrap();
@@ -455,6 +512,37 @@ pub(crate) mod tests {
         assert_eq!(rgb.zones.len(), 4);
         assert_eq!(rgb.zones[&Zone::Front], Lighting::Off);
         assert_eq!(rgb.zones[&Zone::Logo], base.zones[&Zone::Logo]);
+        // Intensité : zones en couleur fixe seulement ; gardée par une nouvelle couleur,
+        // pas par un import.
+        let half = Brightness::new(50).unwrap();
+        let dim = |zones: Vec<Zone>| Edit::SetBrightness {
+            id: "default".into(),
+            zones,
+            brightness: half,
+            base: base.clone(),
+        };
+        apply(&s, dim(Zone::ALL.to_vec())).unwrap();
+        let rgb = load(&s, "default").rgb.unwrap();
+        assert_eq!(rgb.zones[&Zone::Front], Lighting::Off);
+        assert_eq!(rgb.zones[&Zone::Logo].color(), Color::new(128, 128, 128));
+        let red = Lighting::fixed(Color::new(255, 0, 0));
+        apply(&s, set(&[(Zone::Logo, Some(red))])).unwrap();
+        assert_eq!(
+            load(&s, "default").rgb.unwrap().zones[&Zone::Logo].color(),
+            Color::new(128, 0, 0)
+        );
+        let import = Edit::SetLighting {
+            id: "default".into(),
+            changes: vec![(Zone::Logo, Some(red))],
+            base: base.clone(),
+            keep_brightness: false,
+        };
+        apply(&s, import).unwrap();
+        assert_eq!(load(&s, "default").rgb.unwrap().zones[&Zone::Logo], red);
+        // Glissé : seule la dernière intensité des mêmes zones compte.
+        assert!(dim(vec![Zone::Logo]).superseded_by(&dim(vec![Zone::Logo])));
+        assert!(!dim(vec![Zone::Logo]).superseded_by(&dim(vec![Zone::Side])));
+        assert!(!dim(vec![Zone::Logo]).superseded_by(&set(&[])));
     }
 
     #[test]
