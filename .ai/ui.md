@@ -1,7 +1,7 @@
 # Spec UI (`addr-gui`, Slint)
 
 ## Principes
-- Ne tourne que quand la fenêtre est ouverte. Fermer la fenêtre = quitter le processus (pas de tray). Le démon fait le reste.
+- Ne tourne que quand la fenêtre est ouverte. Fermer la fenêtre = quitter le processus, sauf avec l'option `close_to_tray` : la fenêtre est cachée, une icône de la zone de notification (StatusNotifierItem) la rouvre, son menu propose Afficher / Quitter. Une seule interface à la fois : la relancer affiche celle en cours (D77). Le démon fait le reste.
 - Démarrage < 300 ms, redessin seulement sur événement.
 - L'UI évoluera : la navigation repose sur un **registre de pages** (id, titre, icône, composant). Ajouter une page = un composant + une entrée dans le registre.
 - Textes traduisibles (`@tr`), français par défaut, anglais ensuite.
@@ -19,10 +19,10 @@
 4. **DPI** : sélecteur du Loadout modifié ; bascule **Réglages de la souris** / **Réglages du Loadout** (paliers proposés 400/800/1600/3200/6400, défaut 800) ; une ligne par palier : rond « palier par défaut » (appliqué à l'activation du Loadout, seul moyen de changer de DPI si DPI± sont remappés), DPI unique X = Y, couleur de l'indicateur (vide = souris), ✕ ; **Ajouter un palier** (5 max) ; sniper, lift, correction d'angle (vide = souris). Champ écrit sur Entrée ou perte du focus, enregistré aussitôt. Polling rate : Réglages.
 ## Réglages
 - Engrenage en bas de la barre latérale, à côté de la version du démon : ouvre les Réglages **à la place** de la page courante (✕ ou un clic sur une page pour revenir). Hors du registre des pages, aucune page surlignée (D75).
-- Sections en cartes : **Souris** (polling rate : réglage de la souris ou 125 à 1000 Hz, reconnecte la souris), **Apparence** (thème sombre/clair, langue : système/Français/English), **Mises à jour** (`check_updates`). Chaque changement est enregistré aussitôt ; thème et langue s'appliquent sans relancer, y compris après une modification à la main de `config.toml`.
+- Sections en cartes : **Souris** (polling rate : réglage de la souris ou 125 à 1000 Hz, reconnecte la souris), **Changement de fenêtre** (Loadout de repli, bulle de notification), **Clavier** (layout : automatique ou forcé), **Apparence** (thème système/sombre/clair, couleur d'accent en pastilles ou « Par défaut », taille du texte, langue : système/Français/English), **Démarrage et fenêtre** (démarrage du démon à l'ouverture de session, fermeture dans la zone de notification), **Sauvegarde** (Sauvegarder…, Restaurer… après confirmation), **Mises à jour** (`check_updates`, **Vérifier**). Chaque changement est enregistré aussitôt ; thème et langue s'appliquent sans relancer, y compris après une modification à la main de `config.toml`.
 
 ## Thème
 - Un `global Theme` Slint expose des propriétés (`bg`, `surface`, `text`, `text-muted`, `accent`, `danger`, `radius`, `spacing`, `font-size`…), l'équivalent des variables CSS.
-- Les valeurs viennent de `[theme]` dans `config.toml` : `base = "dark"|"light"` puis remplacements par clé (liste : `addr_core::Theme::KEYS`). Thème sombre par défaut. Fichiers de thème importables : à venir.
+- Les valeurs viennent de `[theme]` dans `config.toml` : `base = "system"|"dark"|"light"` puis remplacements par clé (liste : `addr_core::Theme::KEYS`). Par défaut `system` : préférence clair/sombre du bureau (portail XDG Settings, suivie à chaud ; sans préférence : sombre). La page Réglages écrit `accent` (+ `accent_text` lisible, blanc ou noir) et `font_size`. Fichiers de thème importables : à venir.
 - Tailles dérivées (`font-size-small`, `font-size-title`, `icon-size`, `sidebar-width`) calculées depuis `font-size`.
 - Aucune couleur ni taille en dur dans les composants : toujours passer par `Theme`.

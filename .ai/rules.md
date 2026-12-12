@@ -55,6 +55,7 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - Images : originaux dans `images/logos/`, versions réduites (taille max = la plus grande affichée) générées dans `images/icons/` par `scripts/resize-images.sh` ; seules ces dernières sont embarquées ou installées (D72).
 - Page DPI : un seul DPI par palier (X = Y) ; modifier un palier retire son `dpi_y` (D71).
 - Réglages globaux : panneau ouvert par l'engrenage, hors registre des pages ; écrits aussitôt dans `config.toml`, appliqués à chaud depuis la config relue (D75).
+- Une seule interface à la fois (nom D-Bus) ; icône de la zone de notification seulement avec `close_to_tray`, sinon fermer quitte (D77).
 
 ## Paquet et installation
 - `.deb` par `scripts/build-deb.sh` ; `addrd` vient du profil `daemon` (D63, D64).
@@ -62,6 +63,7 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - Installation par `dpkg -i` sans question : ckb-next coupé puis rétabli à la suppression ; désinstallation complète par `addr-uninstall` (D68).
 - Sur un paquet installé (`preinst`) : plus récent = mise à jour, même version = réinstallation (confirmée seulement avec un terminal), plus ancien = refus ; GUI ouverte périmée = bandeau (D73).
 - Paquet et installation de développement exclusifs (D66).
+- Démarrage à l'ouverture de session par `addr-autostart.target` (activée globalement par le paquet), coupé par utilisateur en la masquant ; `addrd.service` n'a pas de `WantedBy` (D77).
 - Après toute modification du paquet : `scripts/test-deb.sh` (Docker) (D67).
 - Release publiée par le workflow `release` (Ubuntu 22.04) quand la version de `Cargo.toml` change sur `master` ; version préparée par `scripts/release.sh`, jamais de `.deb` dans git. La GUI d'un paquet installé vérifie une fois à l'ouverture (`check_updates`), installe par `pkexec apt-get` après contrôle de `SHA256SUMS` ; un échec de vérification est affiché (D74).
 - Aucune adresse personnelle publiée : `Maintainer` = noreply GitHub (D64).
