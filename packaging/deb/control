@@ -10,7 +10,7 @@ Priority: optional
 Homepage: https://github.com/AdamRse/ADDR
 Description: configurator for the Corsair Scimitar RGB Elite mouse
  ADDR remaps the buttons, sets DPI and RGB lighting of the Corsair Scimitar
- RGB Elite (1b1c:1b8b) through Loadouts, one per game, applied automatically
+ RGB Elite (1b1c:1b8b, 1b1c:1be3) through Loadouts, one per game, applied automatically
  when the game window gets the focus (KDE Plasma).
  .
  It ships the addr command, the addrd user daemon (systemd user service,

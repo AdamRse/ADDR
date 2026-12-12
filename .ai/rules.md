@@ -31,6 +31,7 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - Couleurs fixes seulement, pas d'animation ; `[rgb]` absent ou vide = éclairage de la souris (D62).
 - Juste après un branchement, la souris met ~0,5 s à répondre (D35).
 - Tests matériels sérialisés par un verrou (D48).
+- 1be3 (Bragi) : mode matériel tant que seuls des latéraux sont remappés ; sinon mode logiciel, paliers tenus par le démon (Loadout, sinon 400/800/1600/3200/6400). Clic molette non remappable, lift ignoré (D70).
 
 ## Démon et remap
 - Budget : RSS < 5 Mo, marge ~0,1 Mo (D52, D63). Mesurer avec le profil `daemon` après tout ajout.

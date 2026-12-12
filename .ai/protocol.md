@@ -87,3 +87,25 @@ Vérifié par `addr probe --events`, sans ckb-next.
 - 1 profil (nom + GUID) avec 1 mode. Contenu : 6 paliers DPI (X/Y + couleur de l'indicateur), masque, palier courant, lift, angle snap, couleur de 4 zones.
 - **Aucune commande publique pour stocker des remaps de boutons ou des macros.** Les remaps passent donc par `addrd` (D15, D38).
 - Sauvegarde de l'état lu (avant toute future écriture) : `.tmp/backup/scimitar-state-*.txt`.
+
+## Révision 1be3 (protocole Bragi)
+Vérifié sur la souris de l'humain : USB `1b1c:1be3`, firmware 1.2.21, bootloader 0.1.4, USB high speed. Code : `crates/addr-device/src/bragi.rs`, sources ckb-next `bragi_*.c`, `dpi_bragi.c`, `led_bragi.c`.
+
+| Interface | Rapports | Rôle |
+|---|---|---|
+| 0 | entrée sans id, 6 o : boutons (5 bits), X/Y 16 bits, molette | Pointeur (evdev), dans les deux modes |
+| 1 | sans id, entrée + sortie 128 o (0xFF42 usage 1) | **Commandes et réponses** |
+| 2 | sans id, entrée 64 o (0xFF42 usage 2) | Boutons du mode logiciel |
+| 3 | `0x01` clavier NKRO, `0x02` Consumer | Nœud « Keyboard » : latéraux `KEY_1`…`KEY_EQUAL` (mode matériel) |
+
+- Requête : 129 octets écrits sur l'interface 1 (`00` + `08 cmd …`). Réponse sur la même interface : `00 cmd status valeur…`, `status` 0 = succès, `05` = non pris en charge. Toutes les commandes répondent.
+- Propriétés lues (`08 02 pp`, valeur [3..6] LE) : `01` polling (1 = 8 ms … 4 = 1 ms), `02` luminosité (1000), `03` mode, `07` angle snap, `11`/`12` VID/PID, `13` firmware (`01 02 15` = 1.2.21), `14` bootloader, `1f` masque des paliers (`1f`), `21`/`22` DPI X/Y courant, `96` polling max. Non pris en charge : `1e` (palier courant), couleurs des paliers, `41`, `44`. **Paliers enregistrés non lisibles.**
+- Écritures vérifiées (`08 01 pp 00 LL HH`) :
+  - `03` mode : `02` logiciel, `01` matériel. Volatile. Le mode logiciel tient > 15 min sans aucun message. Le retour au mode matériel rend DPI et éclairage du profil.
+  - `21`/`22` DPI X/Y (mode logiciel) : relu aussitôt ; la valeur du mode matériel reste intacte.
+  - `07` angle snap (mode logiciel).
+  - `01` polling : **la souris se reconnecte** (~1 s, nouveau numéro USB) et garde la valeur.
+- Éclairage (mode logiciel) : `08 0d 00 01 00` ouvre le handle 0 sur la ressource éclairage (`03` = déjà ouvert : fermer puis rouvrir), `08 06 00 0f 00 00 00` + R×5 G×5 B×5 écrit les couleurs, `08 05 01 00` ferme. Ordre des zones : logo, molette, avant, côté, indicateur DPI. Sans écriture, le mode logiciel garde l'éclairage affiché.
+- Mode matériel : clics et molette sur le pointeur, latéraux sur « Keyboard », DPI± traités par la souris (paliers du profil, ex. 400 → 1500 → 4500).
+- Mode logiciel : pointeur, clics gauche/droit, **clic molette** et molette restent sur l'interface 0 ; DPI± ne changent plus le DPI ; latéraux muets sur « Keyboard ». Rapport de l'interface 2 : `00 02 b0 b1 b2`, bit 0 gauche, 1 droit, 2 molette, 3 DPI arrière, 4 DPI avant, 5–16 latéraux 1–12. Aucun routage connu (équivalent de `07 40`) : le clic molette ne peut pas être détourné.
+- Sauvegarde de l'état lu : `.tmp/backup/scimitar-1be3-state-*.txt`.

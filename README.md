@@ -2,7 +2,7 @@
 
 Configurateur Linux léger pour la souris **Corsair Scimitar RGB Elite** : remappage des boutons, DPI, RGB, Loadouts (un par jeu) appliqués automatiquement selon la fenêtre active. Aucun module noyau, aucune ressource consommée au repos.
 
-Matériel pris en charge : Corsair Scimitar RGB Elite (USB `1b1c:1b8b`). Bureau : tout Linux récent pour les boutons, DPI et RGB ; KDE Plasma (Wayland ou X11) pour le changement de Loadout selon la fenêtre active.
+Matériel pris en charge : Corsair Scimitar RGB Elite, les deux révisions (USB `1b1c:1b8b` et `1b1c:1be3`). Sur la `1be3`, le clic molette n'est pas remappable et le lift-off n'est pas réglable ; une seule souris est pilotée à la fois (la `1b8b` si les deux sont branchées). Bureau : tout Linux récent pour les boutons, DPI et RGB ; KDE Plasma (Wayland ou X11) pour le changement de Loadout selon la fenêtre active.
 
 ## Installation (paquet Debian/Ubuntu, recommandé)
 Le paquet installe tout : les commandes `addr`, `addrd` et `addr-gui`, la règle udev (accès à la souris sans sudo), le service du démon (activé pour tous les utilisateurs) et l'entrée **ADDR** du menu des applications.
