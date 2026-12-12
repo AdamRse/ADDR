@@ -40,6 +40,9 @@ pub struct BragiDpi {
     snap: Option<bool>,
     /// Lift-off déjà signalé comme non pris en charge.
     lift_warned: bool,
+    /// Réglages déjà appliqués (`Some(None)` : Loadout sans `[dpi]`) : les réappliquer ne
+    /// change rien, le palier courant est conservé.
+    applied: Option<Option<LoadoutDpi>>,
 }
 
 fn to16(v: u32) -> u16 {
@@ -120,6 +123,12 @@ impl BragiDpi {
         t: &mut T,
         wanted: Option<&LoadoutDpi>,
     ) -> Result<(), Error> {
+        let key = wanted.cloned();
+        if self.applied.as_ref() == Some(&key) {
+            return Ok(());
+        }
+        // En cas d'échec, l'état est inconnu : tout sera réappliqué la prochaine fois.
+        self.applied = None;
         self.stages = stages_of(wanted);
         self.sniper = wanted.and_then(|w| w.sniper);
         let start = wanted.and_then(|w| {
@@ -148,6 +157,7 @@ impl BragiDpi {
             log::warn!("lift-off non pris en charge par cette souris : réglage ignoré");
             self.lift_warned = true;
         }
+        self.applied = Some(key);
         Ok(())
     }
 
@@ -314,10 +324,12 @@ mod tests {
         d.apply_loadout(&mut t, Some(&w)).unwrap();
         assert_eq!(t.dpi, (2000, 2000));
         assert!(t.snap);
+        // Réappliquer ne réécrit rien et garde le palier choisi entre-temps.
+        d.step(&mut t, Direction::Down).unwrap();
         let writes = t.writes;
-        // Réappliquer ne réécrit rien.
         d.apply_loadout(&mut t, Some(&w)).unwrap();
         assert_eq!(t.writes, writes);
+        assert_eq!(t.dpi, (1000, 1000));
     }
 
     #[test]
