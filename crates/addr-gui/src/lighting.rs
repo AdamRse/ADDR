@@ -1,4 +1,5 @@
 //! Page RGB : état des zones d'un Loadout pour l'affichage, et lecture de la saisie.
+//! Toujours des couleurs fixes ; un Loadout sans couleurs affiche celles de la souris.
 //! Logique pure (testée) ; le lien avec Slint est dans `pages.rs`.
 
 use addr_core::{Color, Lighting, RgbSettings, Zone};
@@ -13,8 +14,8 @@ pub mod effect {
     pub const STAGE: &str = "stage";
 }
 
-/// Couleur proposée quand on personnalise l'éclairage (blanc : neutre, visible).
-pub const DEFAULT_COLOR: Color = Color::new(255, 255, 255);
+/// Couleur affichée pour une zone éteinte (reprise si on la remet en couleur fixe).
+const OFF_COLOR: Color = addr_core::rgb::DEFAULT_COLOR;
 
 /// Palette de couleurs prêtes à l'emploi.
 pub const PRESETS: [Color; 12] = [
@@ -43,28 +44,31 @@ pub struct ZoneView {
     pub color: Color,
 }
 
-/// Zones d'un Loadout, dans l'ordre d'affichage. Section vide : `None` (éclairage de la
-/// souris). Une zone absente est éteinte, sauf l'indicateur DPI (couleur du palier).
-pub fn zones(rgb: Option<&RgbSettings>) -> Option<Vec<ZoneView>> {
-    let rgb = rgb.filter(|r| !r.is_empty())?;
-    Some(
-        Zone::ALL
-            .into_iter()
-            .map(|zone| {
-                let (effect, color) = match rgb.zones.get(&zone) {
-                    Some(Lighting::Static { color }) => (effect::STATIC, *color),
-                    Some(_) => (effect::OFF, DEFAULT_COLOR),
-                    None if zone == Zone::Dpi => (effect::STAGE, DEFAULT_COLOR),
-                    None => (effect::OFF, DEFAULT_COLOR),
-                };
-                ZoneView {
-                    zone,
-                    effect,
-                    color,
-                }
-            })
-            .collect(),
-    )
+/// Zones affichées pour un éclairage (déjà résolu : celui du Loadout ou de la souris),
+/// dans l'ordre d'affichage. Une zone absente est éteinte, sauf l'indicateur DPI (palier).
+pub fn zones(rgb: &RgbSettings) -> Vec<ZoneView> {
+    Zone::ALL
+        .into_iter()
+        .map(|zone| {
+            let (effect, color) = match rgb.zones.get(&zone) {
+                Some(Lighting::Static { color }) => (effect::STATIC, *color),
+                Some(_) => (effect::OFF, OFF_COLOR),
+                None if zone == Zone::Dpi => (effect::STAGE, OFF_COLOR),
+                None => (effect::OFF, OFF_COLOR),
+            };
+            ZoneView {
+                zone,
+                effect,
+                color,
+            }
+        })
+        .collect()
+}
+
+/// Modifications qui recopient dans un Loadout les couleurs de la souris (l'indicateur DPI,
+/// absent de la mémoire de la souris, garde son réglage).
+pub fn import_changes(mouse: &RgbSettings) -> Vec<(Zone, Option<Lighting>)> {
+    mouse.zones.iter().map(|(z, l)| (*z, Some(*l))).collect()
 }
 
 /// Effet choisi dans l'interface → réglage de la zone (`Ok(None)` : zone non réglée).
@@ -82,12 +86,6 @@ pub fn lighting_of(effect: &str, hex: &str) -> Result<Option<Lighting>, String> 
     }
 }
 
-/// Zones mises en couleur fixe quand on personnalise l'éclairage : toutes sauf
-/// l'indicateur DPI, qui continue de suivre le palier.
-pub fn custom_zones() -> Vec<Zone> {
-    Zone::ALL.into_iter().filter(|z| *z != Zone::Dpi).collect()
-}
-
 /// Zones réglées par « Appliquer à toutes les zones » : les 5, indicateur DPI compris.
 pub fn all_zones() -> Vec<Zone> {
     Zone::ALL.to_vec()
@@ -99,15 +97,9 @@ mod tests {
 
     #[test]
     fn views_follow_the_file_rules() {
-        assert!(zones(None).is_none());
-        assert!(zones(Some(&RgbSettings::default())).is_none());
         let red = Color::new(255, 0, 0);
-        let rgb = RgbSettings {
-            zones: [(Zone::Logo, Lighting::Static { color: red })]
-                .into_iter()
-                .collect(),
-        };
-        let v = zones(Some(&rgb)).unwrap();
+        let rgb = RgbSettings::fixed([(Zone::Logo, red)]);
+        let v = zones(&rgb);
         assert_eq!(v.len(), Zone::ALL.len());
         let of = |z| v.iter().find(|x| x.zone == z).unwrap();
         assert_eq!(
@@ -116,6 +108,11 @@ mod tests {
         );
         assert_eq!(of(Zone::Front).effect, "off");
         assert_eq!(of(Zone::Dpi).effect, "stage");
+        let changes = import_changes(&rgb);
+        assert_eq!(
+            changes,
+            [(Zone::Logo, Some(Lighting::Static { color: red }))]
+        );
     }
 
     #[test]
@@ -130,7 +127,6 @@ mod tests {
         assert_eq!(lighting_of("stage", ""), Ok(None));
         assert!(lighting_of("static", "#00ff").is_err());
         assert!(lighting_of("blink", "").is_err());
-        assert!(!custom_zones().contains(&Zone::Dpi));
         assert!(all_zones().contains(&Zone::Dpi));
         assert_eq!(all_zones().len(), Zone::ALL.len());
     }

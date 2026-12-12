@@ -1,11 +1,13 @@
-//! `addr rgb …` : éclairage d'un Loadout (section `[rgb]`).
+//! `addr rgb …` : couleurs fixes d'un Loadout (section `[rgb]`).
 //!
-//! Les commandes modifient le fichier du Loadout puis demandent au démon de le réappliquer.
-//! La souris ne reçoit que des valeurs actives (D62) : sans démon, rien n'est appliqué.
+//! Les commandes modifient le fichier du Loadout puis demandent au démon de le réappliquer
+//! (valeurs actives, D62 : sans démon, rien n'est affiché). Un Loadout sans couleurs affiche
+//! celles enregistrées dans la souris ; `import` les recopie, `save` y écrit celles du
+//! Loadout (seule écriture en mémoire de la souris).
 
-use addr_core::{Lighting, LoadoutId, RgbSettings, Store, Zone};
-use addr_device::nxp::{self, Storage};
-use anyhow::Context;
+use addr_core::{Color, Lighting, LoadoutId, RgbSettings, Store, Zone};
+use addr_device::nxp::{self, Rgb, Storage};
+use anyhow::{Context, bail};
 
 /// Arguments de `addr rgb`.
 #[derive(clap::Args)]
@@ -56,15 +58,23 @@ enum Command {
         /// `#rrggbb` (couleur fixe) ou `off`.
         lighting: Lighting,
     },
-    /// Retire le réglage d'une zone (`all` : toutes sauf `dpi`).
+    /// Retire le réglage d'une zone : éteinte (`dpi` : couleur du palier). `all` : toutes
+    /// sauf `dpi`.
     Unset {
         /// Zone ou `all`.
         #[arg(value_parser = parse_target)]
         zone: Target,
     },
-    /// Supprime la section `[rgb]` : le Loadout garde l'éclairage de la souris.
-    Reset,
+    /// Recopie dans le Loadout les couleurs enregistrées dans la souris (`dpi` inchangé).
+    Import,
+    /// Enregistre les couleurs du Loadout dans la mémoire de la souris (sans `dpi`) : elle
+    /// les affiche quand le démon est arrêté.
+    Save,
 }
+
+/// Zones des couleurs enregistrées, dans l'ordre du protocole (`0e 13 1N`, N = 0–3).
+const STORED: [Zone; nxp::HW_COLOR_ZONES as usize] =
+    [Zone::Front, Zone::Logo, Zone::Wheel, Zone::Side];
 
 /// Exécute `addr rgb …`.
 pub fn run(args: Args) -> anyhow::Result<()> {
@@ -74,12 +84,19 @@ pub fn run(args: Args) -> anyhow::Result<()> {
         None => store.active()?,
     };
     let command = args.command.unwrap_or(Command::Show);
-    if command == Command::Show {
-        return show(&store, &id);
+    match command {
+        Command::Show => return show(&store, &id),
+        Command::Save => return save(&store, &id),
+        _ => {}
     }
     let mut loadout = store.load(&id)?;
-    let mut rgb = loadout.rgb.take().unwrap_or_default();
-    edit(&mut rgb, &command);
+    let mouse = mouse_colors()?;
+    if command == Command::Import && mouse.is_none() {
+        bail!("couleurs de la souris illisibles (souris absente ou modèle 1be3)");
+    }
+    // Un Loadout sans couleurs part de celles qu'il affiche (celles de la souris).
+    let mut rgb = RgbSettings::resolve(loadout.rgb.as_ref(), mouse.as_ref());
+    edit(&mut rgb, &command, mouse.as_ref());
     loadout.rgb = (!rgb.is_empty()).then_some(rgb);
     store.save(&id, &loadout)?;
     println!("{} ({id}) :", loadout.name);
@@ -92,9 +109,9 @@ pub fn run(args: Args) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn edit(rgb: &mut RgbSettings, command: &Command) {
+fn edit(rgb: &mut RgbSettings, command: &Command, mouse: Option<&RgbSettings>) {
     match command {
-        Command::Show => {}
+        Command::Show | Command::Save => {}
         Command::Set { zone, lighting } => {
             for z in zone.zones() {
                 rgb.zones.insert(z, *lighting);
@@ -105,14 +122,73 @@ fn edit(rgb: &mut RgbSettings, command: &Command) {
                 rgb.zones.remove(&z);
             }
         }
-        Command::Reset => rgb.zones.clear(),
+        Command::Import => {
+            for (z, l) in mouse.map(|m| &m.zones).into_iter().flatten() {
+                rgb.zones.insert(*z, *l);
+            }
+        }
     }
+}
+
+/// Couleurs enregistrées dans la souris : celles connues du démon, sinon lues directement
+/// (`None` : souris absente ou modèle qui ne les expose pas).
+fn mouse_colors() -> anyhow::Result<Option<RgbSettings>> {
+    if let Some(wire) = crate::bus::runtime()?.block_on(async {
+        let (_, proxy) = crate::bus::daemon().await?;
+        proxy.mouse_lighting().await.ok()
+    }) {
+        return Ok(addr_ipc::lighting_from_wire(&wire));
+    }
+    let Some((_, crate::mouse::Mouse::Nxp(mut t))) = crate::mouse::open()? else {
+        return Ok(None);
+    };
+    let colors = nxp::read_colors(&mut t, Storage::Stored).context("lecture des couleurs")?;
+    Ok(Some(RgbSettings::fixed(
+        STORED
+            .into_iter()
+            .zip(colors)
+            .map(|(z, Rgb(r, g, b))| (z, Color::new(r, g, b))),
+    )))
+}
+
+/// `addr rgb save` : par le démon s'il tourne (il réapplique ensuite), sinon directement.
+fn save(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
+    let loadout = store.load(id)?;
+    let by_daemon = crate::bus::runtime()?.block_on(async {
+        let (_, proxy) = crate::bus::daemon().await?;
+        Some(proxy.save_lighting(id.as_str()).await)
+    });
+    match by_daemon {
+        Some(Ok(())) => {}
+        Some(Err(e)) => bail!("{}", crate::bus::message(&e)),
+        None => {
+            let rgb = RgbSettings::resolve(loadout.rgb.as_ref(), mouse_colors()?.as_ref());
+            let Some((_, crate::mouse::Mouse::Nxp(mut t))) = crate::mouse::open()? else {
+                bail!(
+                    "souris absente, ou modèle (1be3) qui ne permet pas d'enregistrer ses couleurs"
+                );
+            };
+            let colors = STORED.map(|z| {
+                let c = rgb
+                    .zones
+                    .get(&z)
+                    .map_or(Lighting::Off.color(), |l| l.color());
+                Rgb(c.r, c.g, c.b)
+            });
+            nxp::save_colors(&mut t, &colors).context("écriture des couleurs")?;
+        }
+    }
+    println!(
+        "Couleurs de « {} » ({id}) enregistrées dans la souris.",
+        loadout.name
+    );
+    Ok(())
 }
 
 /// Description lisible d'une section `[rgb]` (une ligne).
 pub fn describe(rgb: Option<&RgbSettings>) -> Vec<String> {
     let Some(r) = rgb.filter(|r| !r.is_empty()) else {
-        return vec!["Éclairage : celui de la souris".into()];
+        return vec!["Éclairage : couleurs de la souris".into()];
     };
     let zones: Vec<String> = Zone::ALL
         .into_iter()
@@ -137,20 +213,24 @@ fn show(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
             return Ok(());
         }
         Some((_, crate::mouse::Mouse::Bragi(_))) => {
-            println!("Souris : couleurs affichées non lisibles sur ce modèle.");
+            println!("Souris : couleurs non lisibles sur ce modèle.");
             return Ok(());
         }
         Some((_, crate::mouse::Mouse::Nxp(t))) => t,
     };
-    let shown = nxp::read_colors(&mut t, Storage::Current).context("lecture des couleurs")?;
-    // Ordre du protocole : avant, logo, molette, côté (indicateur DPI illisible).
-    let names = [Zone::Front, Zone::Logo, Zone::Wheel, Zone::Side];
-    let list: Vec<String> = names
-        .iter()
-        .zip(&shown)
-        .map(|(z, c)| format!("{z} {c}"))
-        .collect();
-    println!("Souris (couleurs affichées) : {}", list.join(" · "));
+    // Indicateur DPI illisible.
+    for (storage, label) in [
+        (Storage::Current, "affichées"),
+        (Storage::Stored, "enregistrées"),
+    ] {
+        let colors = nxp::read_colors(&mut t, storage).context("lecture des couleurs")?;
+        let list: Vec<String> = STORED
+            .iter()
+            .zip(&colors)
+            .map(|(z, c)| format!("{z} {c}"))
+            .collect();
+        println!("Souris (couleurs {label}) : {}", list.join(" · "));
+    }
     Ok(())
 }
 
@@ -179,19 +259,25 @@ mod tests {
         let a = parse(&["set", "all", "#ff0000", "--loadout", "cs2"]).unwrap();
         assert_eq!(a.loadout.unwrap().as_str(), "cs2");
         let mut rgb = RgbSettings::default();
-        edit(&mut rgb, &a.command.unwrap());
+        edit(&mut rgb, &a.command.unwrap(), None);
         assert_eq!(rgb.zones.len(), 4);
         assert!(!rgb.zones.contains_key(&Zone::Dpi));
         let off = parse(&["set", "dpi", "off"]).unwrap().command.unwrap();
-        edit(&mut rgb, &off);
+        edit(&mut rgb, &off, None);
         assert_eq!(rgb.zones[&Zone::Dpi], Lighting::Off);
         edit(
             &mut rgb,
             &parse(&["unset", "logo"]).unwrap().command.unwrap(),
+            None,
         );
         assert!(!rgb.zones.contains_key(&Zone::Logo));
-        edit(&mut rgb, &Command::Reset);
-        assert!(rgb.is_empty());
+        // Import : les zones de la souris remplacent celles du Loadout, `dpi` reste.
+        let mouse = RgbSettings::fixed([(Zone::Logo, Color::new(0, 0, 255))]);
+        edit(&mut rgb, &Command::Import, Some(&mouse));
+        assert_eq!(rgb.zones[&Zone::Logo], mouse.zones[&Zone::Logo]);
+        assert_eq!(rgb.zones[&Zone::Dpi], Lighting::Off);
+        assert!(parse(&["reset"]).is_err());
+        assert_eq!(parse(&["save"]).unwrap().command, Some(Command::Save));
         assert!(parse(&[]).unwrap().command.is_none());
         assert!(parse(&["set", "top", "#ff0000"]).is_err());
         assert!(parse(&["set", "logo", "red"]).is_err());
@@ -200,7 +286,7 @@ mod tests {
 
     #[test]
     fn describes_settings() {
-        assert_eq!(describe(None), ["Éclairage : celui de la souris"]);
+        assert_eq!(describe(None), ["Éclairage : couleurs de la souris"]);
         let rgb = RgbSettings {
             zones: [(Zone::Logo, RED)].into_iter().collect(),
         };

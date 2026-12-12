@@ -493,17 +493,38 @@ msgstr "Off"
 msgid "Couleur du palier DPI"
 msgstr "DPI stage color"
 
-msgid "Éclairage de la souris"
-msgstr "Mouse lighting"
+msgid "Couleurs de la souris"
+msgstr "Mouse colors"
 
-msgid "Couleurs fixes"
-msgstr "Static colors"
+msgid "Couleurs appliquées par le démon addrd. Pour que la souris les garde quand le démon est arrêté, enregistrez-les dans la souris."
+msgstr "Colors are applied by the addrd daemon. To keep them on the mouse when the daemon is stopped, save them to the mouse."
 
-msgid "Couleurs appliquées par le démon addrd, sans rien écrire dans la mémoire de la souris. Quand le démon s'arrête, la souris reprend son propre éclairage."
-msgstr "Colors are applied by the addrd daemon, without writing anything to the mouse memory. When the daemon stops, the mouse goes back to its own lighting."
+msgid "Ce Loadout n'a pas ses propres couleurs : il affiche celles enregistrées dans la souris (blanc si elles sont illisibles). Modifier une zone lui donne ses propres couleurs."
+msgstr "This Loadout has no colors of its own: it shows the colors stored in the mouse (white if they cannot be read). Changing a zone gives it its own colors."
 
-msgid "La souris garde l'éclairage de son profil enregistré (animé ou non). Remarque : un Loadout qui remappe DPI± ou le clic molette fige l'effet animé."
-msgstr "The mouse keeps the lighting of its stored profile (animated or not). Note: a Loadout that remaps DPI± or the wheel click freezes the animated effect."
+msgid "Mémoire de la souris"
+msgstr "Mouse memory"
+
+msgid "Importer depuis la souris"
+msgstr "Import from the mouse"
+
+msgid "Enregistrer dans la souris"
+msgstr "Save to the mouse"
+
+msgid "Le démon doit tourner et la souris être branchée."
+msgstr "The daemon must be running and the mouse plugged in."
+
+msgid "Cette souris ne permet pas de lire ni d'enregistrer ses couleurs."
+msgstr "This mouse does not allow reading or saving its colors."
+
+msgid "Importer remplace les couleurs de ce Loadout par celles de la souris. Enregistrer écrit les couleurs de ce Loadout dans la souris (sans l'indicateur DPI, qui suit les paliers) : elle les affiche quand le démon est arrêté, sauf sur les zones qu'un effet animé de son profil (iCUE) anime."
+msgstr "Import replaces this Loadout's colors with the mouse colors. Save writes this Loadout's colors to the mouse (except the DPI indicator, which follows the stages): it shows them when the daemon is stopped, except on zones animated by an effect of its profile (iCUE)."
+
+msgid "Couleurs non enregistrées dans la souris : {}"
+msgstr "Colors not saved to the mouse: {}"
+
+msgid "Couleurs enregistrées dans la souris."
+msgstr "Colors saved to the mouse."
 
 msgid "Le démon est arrêté : l'éclairage sera appliqué à son démarrage."
 msgstr "The daemon is stopped: the lighting will be applied when it starts."

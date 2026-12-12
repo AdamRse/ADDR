@@ -110,6 +110,7 @@ dependencies = [
 name = "addr-ipc"
 version = "0.2.0"
 dependencies = [
+ "addr-core",
  "zbus 6.6.0",
 ]
 

@@ -6,8 +6,8 @@
 //!
 //! Lectures : [`query`] (`CMD_GET`). Écritures (`CMD_SET`) : **uniquement** les fonctions
 //! `set_*` de ce module, chacune vérifiée sur la souris et documentée dans `protocol.md` (D18).
-//! Aucune n'écrit dans la mémoire interne pour l'instant (le polling rate tient après une
-//! reconnexion : voir [`set_poll_interval`]).
+//! Seule [`save_colors`] écrit dans la mémoire interne (le polling rate tient aussi après
+//! une reconnexion : voir [`set_poll_interval`]).
 
 use std::time::Duration;
 
@@ -585,6 +585,32 @@ pub fn set_colors<T: Transport + ?Sized>(t: &mut T, zones: &[(u8, Rgb)]) -> Resu
     t.send(&p)
 }
 
+/// Délai entre deux écritures en mémoire interne (repris de ckb-next : la souris peut être
+/// débordée sans lui).
+pub const STORED_WRITE_DELAY: Duration = Duration::from_millis(10);
+
+/// Enregistre les couleurs des zones avant, logo, molette et côté (dans cet ordre) dans la
+/// **mémoire interne** : la souris les garde sans le démon. Paquets `07 13 1N 01 R G B`
+/// (ckb-next `savergb_mouse`), espacés de [`STORED_WRITE_DELAY`]. L'indicateur DPI n'a pas
+/// de couleur enregistrée propre.
+pub fn save_colors<T: Transport + ?Sized>(
+    t: &mut T,
+    colors: &[Rgb; HW_COLOR_ZONES as usize],
+) -> Result<(), Error> {
+    for (i, Rgb(r, g, b)) in (0u8..).zip(colors) {
+        if i > 0 {
+            std::thread::sleep(STORED_WRITE_DELAY);
+        }
+        t.send(&set_request(
+            field::MOUSE,
+            mouse::HW_COLOR + i,
+            Storage::Stored,
+            &[*r, *g, *b],
+        ))?;
+    }
+    Ok(())
+}
+
 /// Lit le nom du profil ou du mode stocké dans la souris.
 pub fn read_profile_name<T: Transport + ?Sized>(
     t: &mut T,
@@ -612,6 +638,7 @@ mod tests {
     use std::collections::VecDeque;
 
     /// Souris simulée : répond à chaque requête par une réponse préparée.
+    #[derive(Default)]
     struct Mock {
         sent: Vec<Packet>,
         replies: VecDeque<Option<Packet>>,
@@ -631,6 +658,16 @@ mod tests {
         let mut p = [0u8; PACKET_LEN];
         p[..bytes.len()].copy_from_slice(bytes);
         p
+    }
+
+    #[test]
+    fn stored_colors_are_written_zone_by_zone() {
+        let mut m = Mock::default();
+        let c = [Rgb(1, 2, 3), Rgb(4, 5, 6), Rgb(7, 8, 9), Rgb(10, 11, 12)];
+        save_colors(&mut m, &c).unwrap();
+        assert_eq!(m.sent.len(), 4);
+        assert_eq!(&m.sent[0][..7], &[0x07, 0x13, 0x10, 0x01, 1, 2, 3]);
+        assert_eq!(&m.sent[3][..7], &[0x07, 0x13, 0x13, 0x01, 10, 11, 12]);
     }
 
     #[test]

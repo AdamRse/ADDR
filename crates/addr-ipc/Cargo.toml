@@ -9,6 +9,7 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+addr-core.workspace = true
 zbus.workspace = true
 
 [lints]

@@ -172,3 +172,39 @@ fn shows_colors_and_gives_lighting_back() {
     );
     assert_eq!(nxp::read_colors(&mut t, Storage::Stored).unwrap(), stored);
 }
+
+#[test]
+#[ignore = "nécessite la souris et la règle udev (écrit puis restaure les couleurs enregistrées en mémoire interne)"]
+fn saves_stored_colors_and_restores_them() {
+    use nxp::{Rgb, Storage};
+    let (_lock, mut t) = open();
+    let stored = nxp::read_colors(&mut t, Storage::Stored).unwrap();
+    // Sauvegarde avant toute écriture en mémoire interne (AGENTS.md).
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.tmp/backup");
+    std::fs::create_dir_all(&dir).unwrap();
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let list: Vec<String> = stored.iter().map(ToString::to_string).collect();
+    std::fs::write(
+        dir.join(format!("scimitar-stored-colors-{stamp}.txt")),
+        format!("avant logo molette côté : {}\n", list.join(" ")),
+    )
+    .unwrap();
+    let current = nxp::read_colors(&mut t, Storage::Current).unwrap();
+    let wanted = [Rgb(1, 2, 3), Rgb(4, 5, 6), Rgb(7, 8, 9), Rgb(10, 11, 12)];
+    nxp::save_colors(&mut t, &wanted).unwrap();
+    settle();
+    let read = nxp::read_colors(&mut t, Storage::Stored).unwrap();
+    let back: [Rgb; 4] = stored.clone().try_into().unwrap();
+    nxp::save_colors(&mut t, &back).unwrap();
+    settle();
+    assert_eq!(read, wanted.to_vec());
+    assert_eq!(nxp::read_colors(&mut t, Storage::Stored).unwrap(), stored);
+    // Informatif : les couleurs affichées ne changent pas forcément (effet du profil).
+    eprintln!(
+        "affichées avant {current:?}, après {:?}",
+        nxp::read_colors(&mut t, Storage::Current).unwrap()
+    );
+}

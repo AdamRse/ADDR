@@ -12,10 +12,13 @@
 //!
 //! Un choix manuel pendant qu'une règle s'applique (bouton `loadout_next`…) est temporaire :
 //! il dure jusqu'au prochain changement de fenêtre.
+//!
+//! Éclairage : un Loadout sans couleurs reçoit celles enregistrées dans la souris, lues à
+//! l'attachement et à chaque `reload` (blanc si illisibles, cf. `RgbSettings::resolve`).
 
 use std::collections::HashMap;
 
-use addr_core::{LoadoutId, Store, StoreError, WindowInfo, WindowRules};
+use addr_core::{LoadoutId, RgbSettings, Store, StoreError, WindowInfo, WindowRules};
 use addr_device::sysfs::DetectedDevice;
 
 use crate::apply::Applier;
@@ -34,6 +37,12 @@ pub enum DaemonError {
     /// La souris a refusé ou n'a pas répondu.
     #[error("souris : {0:#}")]
     Device(anyhow::Error),
+    /// Aucune souris branchée.
+    #[error("souris absente")]
+    NoMouse,
+    /// Opération impossible sur la souris branchée.
+    #[error("non pris en charge par cette souris")]
+    Unsupported,
 }
 
 /// Cœur du démon.
@@ -58,6 +67,8 @@ pub struct Daemon {
     presence: Presence,
     device: Option<DetectedDevice>,
     attached: bool,
+    /// Couleurs enregistrées dans la souris attachée (`None` : inconnues).
+    mouse_rgb: Option<RgbSettings>,
     applier: Box<dyn Applier>,
 }
 
@@ -78,6 +89,7 @@ impl Daemon {
             presence: Presence::default(),
             device: None,
             attached: false,
+            mouse_rgb: None,
             applier,
         };
         daemon.read_files()?;
@@ -144,6 +156,45 @@ impl Daemon {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    /// Couleurs enregistrées dans la souris branchée, `None` si inconnues (souris absente
+    /// ou modèle qui ne les expose pas).
+    pub fn mouse_lighting(&self) -> Option<&RgbSettings> {
+        self.mouse_rgb.as_ref()
+    }
+
+    /// Enregistre dans la mémoire de la souris les couleurs du Loadout `id` (celles qu'il
+    /// affiche), puis réapplique le Loadout actif : ceux sans couleurs prennent les nouvelles.
+    pub fn save_lighting(&mut self, id: &str) -> Result<(), DaemonError> {
+        let id: LoadoutId = id
+            .parse()
+            .map_err(|e| DaemonError::InvalidLoadout(format!("{e}")))?;
+        let loadout = self.store.load(&id)?;
+        if !self.attached {
+            return Err(DaemonError::NoMouse);
+        }
+        let rgb = RgbSettings::resolve(loadout.rgb.as_ref(), self.mouse_rgb.as_ref());
+        if !self
+            .applier
+            .save_lighting(&rgb)
+            .map_err(DaemonError::Device)?
+        {
+            return Err(DaemonError::Unsupported);
+        }
+        self.read_mouse_lighting();
+        self.apply_active()
+    }
+
+    /// Relit les couleurs enregistrées dans la souris attachée.
+    fn read_mouse_lighting(&mut self) {
+        self.mouse_rgb = match self.applier.stored_lighting() {
+            Ok(rgb) => rgb,
+            Err(e) => {
+                log::warn!("couleurs enregistrées illisibles : {e:#}");
+                None
+            }
+        };
     }
 
     /// Prend en compte une relecture de sysfs (`ready` = souris prête, ou `None`).
@@ -237,6 +288,10 @@ impl Daemon {
         self.base = self.store.active()?;
         self.read_files()?;
         self.active = self.target();
+        // Une autre application (CLI) a pu les changer.
+        if self.attached {
+            self.read_mouse_lighting();
+        }
         self.apply_active()
     }
 
@@ -292,12 +347,18 @@ impl Daemon {
             log::info!("Loadout actif : {} (souris absente)", self.active);
             return Ok(());
         };
-        let loadout = self.store.load(&self.active)?;
+        let mut loadout = self.store.load(&self.active)?;
         let polling = self.store.read_config()?.polling_rate;
         if !self.attached {
             self.applier.attach(device).map_err(DaemonError::Device)?;
             self.attached = true;
+            self.read_mouse_lighting();
         }
+        // Couleurs toujours fixées : celles du Loadout, sinon celles de la souris.
+        loadout.rgb = Some(RgbSettings::resolve(
+            loadout.rgb.as_ref(),
+            self.mouse_rgb.as_ref(),
+        ));
         match self.applier.set_polling_rate(polling) {
             Ok(true) => return Ok(()),
             Ok(false) => {}
@@ -314,6 +375,7 @@ impl Daemon {
             self.applier.detach();
         }
         self.device = None;
+        self.mouse_rgb = None;
     }
 }
 
@@ -336,6 +398,10 @@ mod tests {
         calls: Arc<Mutex<Vec<String>>>,
         fail_attach: Arc<Mutex<bool>>,
         polling_done: Arc<Mutex<bool>>,
+        /// Couleurs enregistrées dans la souris factice (`None` : modèle sans lecture).
+        stored: Arc<Mutex<Option<RgbSettings>>>,
+        /// Éclairage du dernier Loadout appliqué.
+        shown: Arc<Mutex<Option<RgbSettings>>>,
     }
 
     impl Recorder {
@@ -364,9 +430,21 @@ mod tests {
                 true,
             ))
         }
-        fn apply(&mut self, id: &LoadoutId, _: &Loadout) -> anyhow::Result<()> {
+        fn apply(&mut self, id: &LoadoutId, l: &Loadout) -> anyhow::Result<()> {
             self.calls.lock().unwrap().push(format!("apply {id}"));
+            *self.shown.lock().unwrap() = l.rgb.clone();
             Ok(())
+        }
+        fn stored_lighting(&mut self) -> anyhow::Result<Option<RgbSettings>> {
+            Ok(self.stored.lock().unwrap().clone())
+        }
+        fn save_lighting(&mut self, rgb: &RgbSettings) -> anyhow::Result<bool> {
+            let mut stored = self.stored.lock().unwrap();
+            if stored.is_none() {
+                return Ok(false);
+            }
+            *stored = Some(rgb.clone());
+            Ok(true)
         }
         fn request(&mut self, r: &Request) -> anyhow::Result<()> {
             self.calls.lock().unwrap().push(format!("request {r:?}"));
@@ -425,6 +503,46 @@ mod tests {
         assert!(d.on_scan(None));
         assert!(!d.connected());
         assert_eq!(rec.take(), ["detach"]);
+    }
+
+    #[test]
+    fn loadouts_without_colors_show_and_follow_the_mouse_colors() {
+        use addr_core::{Color, Zone};
+        let (dir, mut d, rec) = daemon("rgb");
+        let red = RgbSettings::fixed([(Zone::Front, Color::new(255, 0, 0))]);
+        let blue = RgbSettings::fixed([(Zone::Logo, Color::new(0, 0, 255))]);
+        *rec.stored.lock().unwrap() = Some(red.clone());
+        assert!(matches!(
+            d.save_lighting("default"),
+            Err(DaemonError::NoMouse)
+        ));
+        d.on_scan(Some(mouse("001:004")));
+        assert_eq!(d.mouse_lighting(), Some(&red));
+        assert_eq!(*rec.shown.lock().unwrap(), Some(red.clone()));
+        // Le Loadout « cs » a ses couleurs : enregistrées, elles deviennent celles de la
+        // souris, donc aussi celles du Loadout actif sans couleurs.
+        let store = Store::open(&dir.0).unwrap();
+        let mut cs = store.load(&"counter-strike-2".parse().unwrap()).unwrap();
+        cs.rgb = Some(blue.clone());
+        store
+            .save(&"counter-strike-2".parse().unwrap(), &cs)
+            .unwrap();
+        d.save_lighting("counter-strike-2").unwrap();
+        assert_eq!(d.mouse_lighting(), Some(&blue));
+        assert_eq!(*rec.shown.lock().unwrap(), Some(blue));
+        d.on_scan(None);
+        assert_eq!(d.mouse_lighting(), None);
+        // Modèle sans couleurs enregistrées lisibles : blanc, enregistrement impossible.
+        *rec.stored.lock().unwrap() = None;
+        d.on_scan(Some(mouse("001:005")));
+        assert_eq!(
+            *rec.shown.lock().unwrap(),
+            Some(RgbSettings::default_colors())
+        );
+        assert!(matches!(
+            d.save_lighting("default"),
+            Err(DaemonError::Unsupported)
+        ));
     }
 
     #[test]

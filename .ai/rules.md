@@ -25,11 +25,11 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 
 ## Souris et protocole
 - Lectures par `nxp::query` ; chaque écriture est ajoutée une à une, après vérification dans `protocol.md` (D18).
-- DPI et couleurs en **valeurs actives**, jamais en mémoire interne (D40, D46, D62). Le polling rate fait exception : global, conservé par la souris, et chaque changement la reconnecte (D47, D53).
+- DPI et couleurs en **valeurs actives** (D40, D46, D62). Seule écriture en mémoire interne : les couleurs enregistrées, sur demande explicite (« Enregistrer dans la souris », `addr rgb save`) (D78). Le polling rate fait exception : global, conservé par la souris, et chaque changement la reconnecte (D47, D53).
 - Réglages d'origine relevés avant la première écriture, rétablis au détachement (D46).
 - `07 04 01` remet tous les réglages actifs d'origine. Ordre d'application : remap, retour au profil si besoin, DPI, couleurs (D46, D62).
-- Couleurs fixes seulement, pas d'animation ; `[rgb]` absent ou vide = éclairage de la souris (D62).
-- 1b8b : `[rgb]` non vide = mode logiciel des boutons ; jamais `07 05 02`, qui éteint les LED (D76).
+- Couleurs fixes seulement, toujours pilotées par le démon ; `[rgb]` absent ou vide = couleurs enregistrées dans la souris, lues à l'attachement et à chaque `reload` (blanc si illisibles, 1be3) (D62, D78).
+- 1b8b : toujours en mode logiciel des boutons (couleurs fixes, D78) ; jamais `07 05 02`, qui éteint les LED (D76).
 - Juste après un branchement, la souris met ~0,5 s à répondre (D35).
 - Tests matériels sérialisés par un verrou (D48).
 - 1be3 (Bragi) : mode matériel tant que seuls des latéraux sont remappés ; sinon mode logiciel, paliers tenus par le démon (Loadout, sinon 400/800/1600/3200/6400). Clic molette non remappable, lift ignoré (D70).

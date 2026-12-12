@@ -138,8 +138,14 @@ async fn run() -> anyhow::Result<()> {
 async fn on_hotplug(service: &InterfaceRef<Service>) {
     let mut s = service.get_mut().await;
     let fixed = s.daemon.fixed_buttons();
+    let lighting = s.daemon.mouse_lighting().cloned();
     if s.daemon.on_scan(hotplug::scan())
         && let Err(e) = s.mouse_connected_changed(service.signal_emitter()).await
+    {
+        log::warn!("signal D-Bus : {e}");
+    }
+    if s.daemon.mouse_lighting() != lighting.as_ref()
+        && let Err(e) = s.mouse_lighting_changed(service.signal_emitter()).await
     {
         log::warn!("signal D-Bus : {e}");
     }

@@ -1,6 +1,6 @@
 //! Interface D-Bus du démon (contrat décrit dans `addr_ipc`).
 
-use addr_core::{LoadoutId, WindowInfo};
+use addr_core::{LoadoutId, RgbSettings, WindowInfo};
 use zbus::fdo;
 use zbus::object_server::SignalEmitter;
 
@@ -21,6 +21,7 @@ pub struct Service {
 pub struct Snapshot {
     active: LoadoutId,
     window: WindowInfo,
+    mouse_lighting: Option<RgbSettings>,
 }
 
 impl Service {
@@ -42,6 +43,7 @@ impl Service {
         Snapshot {
             active: self.daemon.active().clone(),
             window: self.daemon.window().clone(),
+            mouse_lighting: self.daemon.mouse_lighting().cloned(),
         }
     }
 
@@ -52,6 +54,9 @@ impl Service {
         }
         if *self.daemon.active() != before.active {
             self.active_loadout_changed(emitter).await?;
+        }
+        if self.daemon.mouse_lighting() != before.mouse_lighting.as_ref() {
+            self.mouse_lighting_changed(emitter).await?;
         }
         Ok(())
     }
@@ -99,6 +104,18 @@ impl Service {
         Ok(())
     }
 
+    /// Enregistre dans la mémoire de la souris les couleurs du Loadout `id`.
+    async fn save_lighting(
+        &mut self,
+        id: &str,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> fdo::Result<()> {
+        let before = self.snapshot();
+        let result = self.daemon.save_lighting(id);
+        self.notify(&before, &emitter).await?;
+        result.map_err(to_fdo)
+    }
+
     /// Identifiant du Loadout actif (celui de la fenêtre active ou celui choisi à la main).
     #[zbus(property)]
     async fn active_loadout(&self) -> String {
@@ -130,6 +147,12 @@ impl Service {
         self.daemon.fixed_buttons()
     }
 
+    /// Couleurs enregistrées dans la souris : (zone, `#rrggbb`) ; vide si inconnues.
+    #[zbus(property)]
+    async fn mouse_lighting(&self) -> Vec<(String, String)> {
+        addr_ipc::lighting_to_wire(self.daemon.mouse_lighting())
+    }
+
     /// Version du démon.
     #[zbus(property)]
     async fn version(&self) -> &str {
@@ -140,6 +163,8 @@ impl Service {
 fn to_fdo(e: DaemonError) -> fdo::Error {
     match e {
         DaemonError::InvalidLoadout(m) => fdo::Error::InvalidArgs(m),
+        DaemonError::NoMouse => fdo::Error::Failed(DaemonError::NoMouse.to_string()),
+        DaemonError::Unsupported => fdo::Error::NotSupported(DaemonError::Unsupported.to_string()),
         other => fdo::Error::Failed(other.to_string()),
     }
 }

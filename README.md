@@ -123,16 +123,17 @@ addr dpi reset                             # supprime tous les réglages DPI du 
 Rien n'est enregistré dans la souris : le démon applique ces réglages à chaque branchement et changement de Loadout, et rend à la souris ses propres réglages pour un Loadout sans DPI ou quand il s'arrête.
 
 ### Éclairage (RGB)
-La souris a 5 zones : `front` (avant), `wheel` (molette), `dpi` (indicateur DPI), `side` (côté), `logo`. Sans réglage, un Loadout garde l'éclairage de la souris (l'effet de son profil enregistré, animé ou non). Dès qu'une zone est réglée, ADDR prend la main : chaque zone est une **couleur fixe** ou **éteinte** (la souris ne sait pas animer des couleurs choisies) ; une zone non réglée est éteinte, sauf l'indicateur DPI qui garde la couleur du palier.
+La souris a 5 zones : `front` (avant), `wheel` (molette), `dpi` (indicateur DPI), `side` (côté), `logo`. Chaque zone est une **couleur fixe** ou **éteinte** (pas d'effet animé). Un Loadout sans couleurs affiche celles enregistrées dans la souris (blanc sur la révision 1be3, qui ne permet pas de les lire) ; dès qu'une zone est réglée, une zone non réglée est éteinte, sauf l'indicateur DPI qui garde la couleur du palier.
 ```sh
 addr rgb                         # réglage du Loadout + couleurs affichées par la souris
 addr rgb set all '#ff6000'       # toutes les zones sauf l'indicateur DPI
 addr rgb set logo '#00c0ff'      # une zone : front, wheel, dpi, side, logo
 addr rgb set side off            # zone éteinte
 addr rgb unset dpi               # l'indicateur DPI reprend la couleur du palier
-addr rgb reset                   # le Loadout reprend l'éclairage de la souris
+addr rgb import                  # recopie dans le Loadout les couleurs enregistrées dans la souris
+addr rgb save                    # enregistre les couleurs du Loadout dans la souris
 ```
-Rien n'est enregistré dans la souris : le démon applique les couleurs à chaque branchement et changement de Loadout, et rend à la souris son éclairage quand il s'arrête. Limite : un Loadout qui remappe DPI± ou le clic molette fige l'effet animé de la souris ; donnez-lui ses propres couleurs.
+Le démon applique les couleurs à chaque branchement et changement de Loadout. Seul `save` (ou « Enregistrer dans la souris » dans l'interface) écrit dans la mémoire de la souris (révision 1b8b seulement), sans l'indicateur DPI. Limite : démon arrêté, une zone animée par le profil de la souris (iCUE) garde son animation.
 
 ### Polling rate
 Réglage global (pas par Loadout) : le changer fait se reconnecter la souris (environ 1 s sans pointeur).
