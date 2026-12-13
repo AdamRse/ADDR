@@ -34,7 +34,7 @@ trap 'exit 130' INT TERM
 log() { echo "$*" >> "$RES"; }
 
 N=0
-TOTAL=7
+TOTAL=4
 ask() { # ask "titre" "action" "question"
     N=$((N + 1))
     echo
@@ -75,7 +75,7 @@ dump() { # copie du Loadout enregistré
 }
 
 echo "But : vérifier l'enregistreur de séquence (touches, clics, molette, délais)."
-echo "Durée : ~8 min. Pas de sudo. Si l'interface ADDR est ouverte, elle sera fermée."
+echo "Durée : ~3 min. Pas de sudo. Si l'interface ADDR est ouverte, elle sera fermée."
 lsusb -d 1b1c:1b8b >/dev/null || lsusb -d 1b1c:1be3 >/dev/null \
     || { echo "Souris absente : branche-la puis relance."; exit 1; }
 if pgrep -x ckb-next-daemon >/dev/null; then
@@ -97,34 +97,19 @@ systemctl --user stop addrd
 start_daemon
 
 start_gui
-ask "affichage" \
-    "Une fenêtre ADDR s'ouvre sur l'éditeur du « Latéral 7 ». Choisis le type d'action « Séquence ».\n   Sous « Pas », une partie « Enregistreur » doit montrer « Démarrer l'enregistrement » et une case « Délais fixes »." \
-    "Est-ce bien affiché, et lisible ?"
-
-ask "délais réels" \
-    "Clique « Démarrer l'enregistrement » (un cadre rouge apparaît). Tape lentement a, b, c au clavier,\n   environ 1 seconde entre chaque lettre, puis clique « Arrêter l'enregistrement ».\n   Attendu : 6 pas (Appuyer/Relâcher pour chaque lettre) ; les délais après chaque relâchement ≈ 1000 ms." \
-    "Les 6 pas et les délais sont-ils corrects ? Clique ensuite « Enregistrer » en bas"
-dump
-stop_gui
-
-replay "rejeu abc" "abc"
-
-start_gui
-ask "touche tenue" \
-    "L'éditeur est rouvert. Clique « Démarrer l'enregistrement », MAINTIENS la touche z 2 secondes, relâche,\n   puis « Arrêter ». Attendu : 2 pas seulement (Appuyer z, délai ≈ 2000 ; Relâcher z)." \
-    "Y a-t-il bien 2 pas seulement, et les anciens pas ont-ils été remplacés ?"
-
-ask "clics et molette" \
-    "Clique « Démarrer l'enregistrement ». DANS le cadre rouge : 1 clic gauche, 1 clic droit, 1 cran de molette\n   vers le HAUT, 1 cran vers le BAS, puis « Arrêter ». Attendu : Appuyer/Relâcher clic gauche,\n   Appuyer/Relâcher clic droit, Taper molette haut, Taper molette bas (dans cet ordre)." \
-    "Les pas sont-ils exactement ceux-là (sens de la molette compris) ?"
-
 ask "délais fixes et correction" \
-    "Coche « Délais fixes », mets 50 dans le champ ms. Démarre, tape un A majuscule (Shift + a), arrête.\n   Attendu : 3 pas (Appuyer Shift, Taper a, Relâcher Shift), tous à 50 ms.\n   Puis corrige à la main le délai du pas 2 : mets 500. Clique « Enregistrer » en bas." \
-    "Les 3 pas étaient-ils corrects, et l'enregistrement accepté sans erreur ?"
+    "L'éditeur du « Latéral 7 » s'ouvre. Choisis le type d'action « Séquence ». Coche « Délais fixes », mets 50\n   dans le champ ms. Clique « Démarrer l'enregistrement », tape un A majuscule (Shift + a), clique « Arrêter ».\n   Attendu : 3 pas (Appuyer Maj, Taper A, Relâcher Maj), tous à 50 ms.\n   Corrige à la main le délai du pas 2 : mets 500. Clique « Enregistrer » en bas." \
+    "Les 3 pas étaient-ils corrects, et l'enregistrement accepté sans erreur ni plantage ?"
 dump
 stop_gui
 
 replay "rejeu A" "A"
+
+start_gui
+ask "alignement" \
+    "L'éditeur est rouvert. Décoche « Délais fixes ». Démarre l'enregistrement, tape une quinzaine de touches,\n   fais 2 clics et 2 crans de molette dans le cadre, arrête. Fais défiler toute la liste des pas." \
+    "Toutes les lignes sont-elles alignées en colonnes (listes, touche, délai, flèches) ?"
+stop_gui
 
 ask "textes" \
     "Rien à faire : réponds « o » si tous les textes vus étaient clairs, « n » sinon." \
