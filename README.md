@@ -66,7 +66,7 @@ scripts/build-deb.sh [--no-build]     # paquet .deb (--no-build : binaires déj�
 scripts/test-deb.sh              # installe, essaie puis purge le paquet dans un conteneur Docker vierge
 ```
 
-**Publier une version** : `scripts/release.sh` affiche la version actuelle, demande la nouvelle (supérieure, `X.Y.Z`), l'écrit dans `Cargo.toml`, vérifie le code et construit un `.deb` local d'essai. Ensuite, commit, push, puis merge sur `master`. Le workflow GitHub `release` compile alors le `.deb` sur Ubuntu 22.04, le teste et publie la release `v<version>` (`.deb` + `SHA256SUMS`). Les interfaces installées la proposent à leur prochaine ouverture. Un push sans changement de version ne publie rien.
+**Publier une version** : `scripts/release.sh` part de `master` à jour, affiche la version actuelle et demande la nouvelle (supérieure, `X.Y` ou `X.Y.Z` ; `X.Y` devient `X.Y.0`). Il crée la branche `release/v<version>`, y écrit la version dans `Cargo.toml`, vérifie le code et construit un `.deb` local d'essai, puis, après confirmation, commite et pousse la branche. Il reste à ouvrir et merger la PR sur `master` : le workflow GitHub `release` compile alors le `.deb` sur Ubuntu 22.04, le teste et publie la release `v<version>` (`.deb` + `SHA256SUMS`). Les interfaces installées la proposent à leur prochaine ouverture. Un push sans changement de version ne publie rien. (`edition = "2024"` dans `Cargo.toml` est l'édition du langage Rust, pas une date.)
 
 ## Utilisation
 ```sh

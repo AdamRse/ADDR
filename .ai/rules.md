@@ -71,5 +71,5 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - Paquet et installation de développement exclusifs (D66).
 - Démarrage à l'ouverture de session par `addr-autostart.target` (activée globalement par le paquet), coupé par utilisateur en la masquant ; `addrd.service` n'a pas de `WantedBy` (D77).
 - Après toute modification du paquet : `scripts/test-deb.sh` (Docker) (D67).
-- Release publiée par le workflow `release` (Ubuntu 22.04) quand la version de `Cargo.toml` change sur `master` ; version préparée par `scripts/release.sh`, jamais de `.deb` dans git. La GUI d'un paquet installé vérifie une fois à l'ouverture (`check_updates`), installe par `pkexec apt-get` après contrôle de `SHA256SUMS` ; un échec de vérification est affiché (D74).
+- Release publiée par le workflow `release` (Ubuntu 22.04) quand la version de `Cargo.toml` change sur `master` ; version préparée par `scripts/release.sh` sur une branche `release/v<version>` (PR mergée à la main), jamais de `.deb` dans git. La GUI d'un paquet installé vérifie une fois à l'ouverture (`check_updates`), installe par `pkexec apt-get` après contrôle de `SHA256SUMS` ; un échec de vérification est affiché (D74).
 - Aucune adresse personnelle publiée : `Maintainer` = noreply GitHub (D64).
