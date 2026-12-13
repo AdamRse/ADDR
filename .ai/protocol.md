@@ -21,6 +21,7 @@ Nœuds evdev créés par le noyau (interface 0) : pointeur (« … Gaming Mouse 
 - Réponse : arrive sur **hidraw0** comme rapport d'entrée `0x0E` (64 octets id compris), mêlée aux rapports souris. Rien n'arrive sur hidraw1.
 - Correspondance : la réponse répète les 4 premiers octets de la requête (`IDENT` : seulement les 2 premiers). Délai observé < 10 ms (≈ 0,5 s juste après un branchement, le temps que la souris démarre), timeout ADDR 1 s.
 - Purger les paquets en attente sur hidraw0 avant une série de requêtes.
+- Ouvrir hidraw1 coûte ~50 ms (hidraw0 ~0 ms) : le démon garde le canal ouvert tant que la souris est attachée, et le purge avant chaque réutilisation (D80).
 
 ## Commandes (octet 0 = `0x0E` lecture, `0x07` écriture)
 Octet 3 des sous-commandes `0x13` : `00` = valeur active, `01` = mémoire interne.
