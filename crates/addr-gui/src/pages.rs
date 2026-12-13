@@ -215,6 +215,7 @@ fn button_row(p: &Pages, button: Button, binding: Option<&Binding>) -> ui::Butto
             .iter()
             .find(|e| e.id == id.as_str())
             .map_or_else(|| id.to_string(), |e| e.name().to_owned()),
+        Some(Action::Exec { .. }) => draft.command.clone(),
         _ => String::new(),
     };
     ui::ButtonRow {
@@ -493,6 +494,7 @@ fn open_editor(window: &ui::AppWindow, p: &mut Pages, button: &str) {
     ed.set_dpi_custom(draft.dpi_custom);
     ed.set_dpi(draft.dpi.as_str().into());
     ed.set_target_loadout(draft.loadout.as_str().into());
+    ed.set_command(draft.command.as_str().into());
     ed.set_mode(draft.mode.id().into());
     ed.set_times(draft.times.as_str().into());
     let rows: Vec<ui::StepRow> = draft.steps.iter().map(|s| step_row(p, s)).collect();
@@ -622,6 +624,7 @@ fn read_draft(window: &ui::AppWindow, p: &Pages) -> Draft {
         dpi_custom: ed.get_dpi_custom(),
         dpi: ed.get_dpi().to_string(),
         loadout: ed.get_target_loadout().to_string(),
+        command: ed.get_command().to_string(),
         mode: Mode::from_id(&ed.get_mode()),
         times: ed.get_times().to_string(),
         steps: p.steps.iter().map(|r| step_draft(&r)).collect(),
@@ -667,6 +670,8 @@ fn save(window: &ui::AppWindow, p: &Pages) {
                 }
                 DraftError::BadNumber(t) => (ui::EditorError::BadNumber, t),
                 DraftError::MissingLoadout => (ui::EditorError::MissingLoadout, String::new()),
+                DraftError::MissingCommand => (ui::EditorError::MissingCommand, String::new()),
+                DraftError::BadCommand => (ui::EditorError::BadCommand, String::new()),
                 DraftError::Invalid(t) => (ui::EditorError::Invalid, t),
             };
             ed.set_error_detail(detail.into());

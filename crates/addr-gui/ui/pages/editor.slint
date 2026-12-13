@@ -311,6 +311,20 @@ export component BindingEditor inherits Rectangle {
                     selected(id) => { Editor.target-loadout = id; }
                 }
 
+                // Commande.
+                if Editor.kind == "exec": VerticalLayout {
+                    spacing: Theme.spacing;
+
+                    TextField {
+                        text <=> Editor.command;
+                        placeholder: @tr("ex. obs --startreplaybuffer");
+                    }
+
+                    Hint {
+                        text: @tr("Lancée à chaque appui, sans terminal ni shell : pas de « | », « && » ou « $VAR ». Guillemets pour les espaces ; « ~/ » pour le dossier personnel. Pour plus, lancez un script.");
+                    }
+                }
+
                 if Editor.kind == "loadout_next" || Editor.kind == "loadout_prev": Hint {
                     text: @tr("Ordre alphabétique des identifiants, en boucle.");
                 }
@@ -435,6 +449,8 @@ export component BindingEditor inherits Rectangle {
                         : Editor.error == EditorError.missing-step-input ? @tr("Le pas {} n'a pas de touche.", Editor.error-detail)
                         : Editor.error == EditorError.bad-number ? @tr("Nombre invalide : « {} ».", Editor.error-detail)
                         : Editor.error == EditorError.missing-loadout ? @tr("Choisissez un Loadout.")
+                        : Editor.error == EditorError.missing-command ? @tr("Saisissez une commande.")
+                        : Editor.error == EditorError.bad-command ? @tr("Commande mal formée : guillemet non fermé ou « \\ » à la fin.")
                         : Editor.error == EditorError.untypable ? @tr("Texte impossible à taper : {}", Editor.error-detail)
                         : @tr("Binding refusé : {}", Editor.error-detail);
                     color: Theme.danger;

@@ -4,6 +4,7 @@
 //! Les champs numériques restent du texte tant que l'utilisateur tape : ils ne sont
 //! vérifiés qu'à l'enregistrement ([`DraftError`]).
 
+use addr_core::command::CommandLineError;
 use addr_core::{
     Action, Binding, KeyCode, LoadoutId, Modifier, MouseButton, SequenceMode, Step, StepInput,
     StepKind,
@@ -38,11 +39,13 @@ pub enum Kind {
     LoadoutPrev,
     /// Loadout précis.
     LoadoutSet,
+    /// Lancer une commande.
+    Exec,
 }
 
 impl Kind {
     /// Tous les types, avec leur identifiant (celui de l'interface et du fichier).
-    const IDS: [(Kind, &'static str); 12] = [
+    const IDS: [(Kind, &'static str); 13] = [
         (Kind::Default, "default"),
         (Kind::Disabled, "disabled"),
         (Kind::Key, "key"),
@@ -55,6 +58,7 @@ impl Kind {
         (Kind::LoadoutNext, "loadout_next"),
         (Kind::LoadoutPrev, "loadout_prev"),
         (Kind::LoadoutSet, "loadout_set"),
+        (Kind::Exec, "exec"),
     ];
 
     /// Identifiant (`dpi_shift`).
@@ -150,6 +154,8 @@ pub struct Draft {
     pub dpi: String,
     /// Loadout cible (action `LoadoutSet`).
     pub loadout: String,
+    /// Ligne de commande (action `Exec`), telle que saisie.
+    pub command: String,
     /// Mode de la séquence.
     pub mode: Mode,
     /// Nombre de répétitions (mode `Times`), tel que saisi.
@@ -169,6 +175,7 @@ impl Default for Draft {
             dpi_custom: false,
             dpi: "400".into(),
             loadout: String::new(),
+            command: String::new(),
             mode: Mode::Once,
             times: "2".into(),
             steps: Vec::new(),
@@ -187,6 +194,10 @@ pub enum DraftError {
     BadNumber(String),
     /// Aucun Loadout cible.
     MissingLoadout,
+    /// Commande vide.
+    MissingCommand,
+    /// Commande mal formée (guillemet non fermé, `\` final).
+    BadCommand,
     /// Refusé par la validation du modèle (détail en français).
     Invalid(String),
 }
@@ -249,6 +260,10 @@ impl Draft {
                 d.loadout = id.to_string();
                 Kind::LoadoutSet
             }
+            Action::Exec { program, args } => {
+                d.command = addr_core::command::join(program, args);
+                Kind::Exec
+            }
             // Action future : traitée comme « comportement d'origine » à l'édition.
             _ => Kind::Default,
         };
@@ -302,6 +317,11 @@ impl Draft {
                     .loadout
                     .parse::<LoadoutId>()
                     .map_err(|_| DraftError::MissingLoadout)?,
+            },
+            Kind::Exec => match addr_core::command::split(&self.command) {
+                Ok((program, args)) => Action::Exec { program, args },
+                Err(CommandLineError::Empty) => return Err(DraftError::MissingCommand),
+                Err(_) => return Err(DraftError::BadCommand),
             },
         };
         Ok(Some(Binding {
@@ -456,6 +476,10 @@ mod tests {
             Action::LoadoutSet {
                 id: "cs2".parse().unwrap(),
             },
+            Action::Exec {
+                program: "/opt/my app/run".into(),
+                args: vec!["--x".into(), "a \"b\"".into()],
+            },
         ];
         for a in actions {
             round_trip(a);
@@ -485,6 +509,10 @@ mod tests {
         assert_eq!(d.to_binding(), Err(DraftError::BadNumber("abc".into())));
         d.kind = Kind::LoadoutSet;
         assert_eq!(d.to_binding(), Err(DraftError::MissingLoadout));
+        d.kind = Kind::Exec;
+        assert_eq!(d.to_binding(), Err(DraftError::MissingCommand));
+        d.command = "obs \"replay".into();
+        assert_eq!(d.to_binding(), Err(DraftError::BadCommand));
         d.kind = Kind::DpiShift;
         d.dpi_custom = true;
         d.dpi = " 800 ".into();

@@ -32,6 +32,7 @@ export global Names {
             : kind == "loadout_next" ? @tr("Loadout suivant")
             : kind == "loadout_prev" ? @tr("Loadout précédent")
             : kind == "loadout_set" ? @tr("Loadout « {} »", detail)
+            : kind == "exec" ? @tr("Commande : {}", detail)
             : kind;
     }
 
@@ -63,6 +64,7 @@ export global Names {
             : id == "loadout_next" ? @tr("Loadout suivant")
             : id == "loadout_prev" ? @tr("Loadout précédent")
             : id == "loadout_set" ? @tr("Activer un Loadout")
+            : id == "exec" ? @tr("Lancer une commande")
             : id;
     }
 
@@ -93,6 +95,7 @@ export global Names {
         { id: "loadout_next", text: self.kind("loadout_next") },
         { id: "loadout_prev", text: self.kind("loadout_prev") },
         { id: "loadout_set", text: self.kind("loadout_set") },
+        { id: "exec", text: self.kind("exec") },
     ];
 
     out property <[SelectItem]> mouse-buttons: [
