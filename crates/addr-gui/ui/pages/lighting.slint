@@ -5,7 +5,7 @@
 // enregistrée aussitôt : la souris change de couleur en direct si le Loadout est actif.
 
 import { Theme } from "../theme.slint";
-import { Button, Hint, SectionTitle, Select, SelectItem, Slider, SliderGrab, TextField } from "../widgets.slint";
+import { Button, Hint, SectionTitle, Select, SelectItem, Slider, TextField } from "../widgets.slint";
 import { Loadouts, Rgb, Status, Swatch, ZoneRow } from "../state.slint";
 
 // Textes de la page.
@@ -301,8 +301,10 @@ export component LightingPage inherits Rectangle {
 
             flick := Flickable {
                 horizontal-stretch: 1;
-                // Un curseur tenu ne fait pas défiler la page (la molette reste active).
-                mouse-drag-pan-enabled: !SliderGrab.held;
+                // Défilement par la molette seulement : le glissé à la souris ferait défiler la
+                // page en même temps qu'un curseur d'intensité. Le couper pendant le glissé ne
+                // marche pas : le Flickable ignore alors le relâchement et reste collé au pointeur.
+                mouse-drag-pan-enabled: false;
                 content-height: form.preferred-height;
 
                 form := VerticalLayout {
