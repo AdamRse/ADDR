@@ -3,6 +3,7 @@
 //! en [`Command`] pour le client. Tout s'exécute dans la boucle d'événements de Slint.
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use addr_core::{
@@ -23,6 +24,8 @@ pub struct Pages {
     layout: Option<LayoutInfo>,
     capture: KeyCapture,
     steps: Rc<VecModel<ui::StepRow>>,
+    /// Fichier à importer dont les commandes attendent la confirmation de l'humain.
+    pending_import: Option<PathBuf>,
 }
 
 /// Référence partagée.
@@ -37,6 +40,7 @@ impl Pages {
             layout: None,
             capture: KeyCapture::default(),
             steps: Rc::new(VecModel::default()),
+            pending_import: None,
         }
     }
 
@@ -113,6 +117,19 @@ pub fn on_layout(window: &ui::AppWindow, pages: &Shared, layout: LayoutInfo) {
     let p = pages.borrow();
     refresh(window, &p);
     relabel_editor(window, &p);
+}
+
+/// Le fichier choisi lance des commandes : on les montre et on attend la réponse.
+pub fn on_confirm_commands(
+    window: &ui::AppWindow,
+    pages: &Shared,
+    path: PathBuf,
+    commands: &[String],
+) {
+    pages.borrow_mut().pending_import = Some(path);
+    window
+        .global::<ui::Loadouts>()
+        .set_import_commands(commands.join("\n").into());
 }
 
 /// Nouveau Loadout créé (création, copie, import) : on l'ouvre.
@@ -215,6 +232,7 @@ fn button_row(p: &Pages, button: Button, binding: Option<&Binding>) -> ui::Butto
             .iter()
             .find(|e| e.id == id.as_str())
             .map_or_else(|| id.to_string(), |e| e.name().to_owned()),
+        Some(Action::Exec { .. }) => draft.command.clone(),
         _ => String::new(),
     };
     ui::ButtonRow {
@@ -309,6 +327,17 @@ fn connect_loadouts(window: &ui::AppWindow, pages: &Shared) {
         send(Command::Import {
             title: title.into(),
         })
+    });
+    let p = Rc::clone(pages);
+    let w = window.as_weak();
+    lo.on_confirm_import(move |accepted| {
+        let path = p.borrow_mut().pending_import.take();
+        if let Some(w) = w.upgrade() {
+            w.global::<ui::Loadouts>().set_import_commands("".into());
+        }
+        if let (true, Some(path)) = (accepted, path) {
+            p.borrow().send(Command::ImportWithCommands(path));
+        }
     });
     let send = cmd(pages);
     lo.on_export(move |id, title| {
@@ -493,6 +522,7 @@ fn open_editor(window: &ui::AppWindow, p: &mut Pages, button: &str) {
     ed.set_dpi_custom(draft.dpi_custom);
     ed.set_dpi(draft.dpi.as_str().into());
     ed.set_target_loadout(draft.loadout.as_str().into());
+    ed.set_command(draft.command.as_str().into());
     ed.set_mode(draft.mode.id().into());
     ed.set_times(draft.times.as_str().into());
     let rows: Vec<ui::StepRow> = draft.steps.iter().map(|s| step_row(p, s)).collect();
@@ -622,6 +652,7 @@ fn read_draft(window: &ui::AppWindow, p: &Pages) -> Draft {
         dpi_custom: ed.get_dpi_custom(),
         dpi: ed.get_dpi().to_string(),
         loadout: ed.get_target_loadout().to_string(),
+        command: ed.get_command().to_string(),
         mode: Mode::from_id(&ed.get_mode()),
         times: ed.get_times().to_string(),
         steps: p.steps.iter().map(|r| step_draft(&r)).collect(),
@@ -667,6 +698,8 @@ fn save(window: &ui::AppWindow, p: &Pages) {
                 }
                 DraftError::BadNumber(t) => (ui::EditorError::BadNumber, t),
                 DraftError::MissingLoadout => (ui::EditorError::MissingLoadout, String::new()),
+                DraftError::MissingCommand => (ui::EditorError::MissingCommand, String::new()),
+                DraftError::BadCommand => (ui::EditorError::BadCommand, String::new()),
                 DraftError::Invalid(t) => (ui::EditorError::Invalid, t),
             };
             ed.set_error_detail(detail.into());

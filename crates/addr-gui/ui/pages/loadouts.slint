@@ -364,6 +364,48 @@ export component LoadoutsPage inherits Rectangle {
         }
     }
 
+    if Loadouts.import-commands != "": Modal {
+        width: root.width;
+        height: root.height;
+        title: @tr("Ce Loadout lance des commandes");
+        dismissed => { Loadouts.confirm-import(false); }
+
+        Hint {
+            text: @tr("Ces programmes seront lancés par les boutons de la souris, avec vos droits. N'importez que si vous faites confiance à l'auteur du fichier.");
+        }
+
+        Rectangle {
+            background: Theme.surface-alt;
+            border-radius: Theme.radius;
+            height: commands.preferred-height + 2 * Theme.spacing;
+
+            commands := Text {
+                x: Theme.spacing;
+                width: parent.width - 2 * Theme.spacing;
+                text: Loadouts.import-commands;
+                color: Theme.text;
+                font-size: Theme.font-size-small;
+                wrap: word-wrap;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.spacing;
+            alignment: end;
+
+            Button {
+                text: @tr("Annuler");
+                clicked => { Loadouts.confirm-import(false); }
+            }
+
+            Button {
+                text: @tr("Importer quand même");
+                primary: true;
+                clicked => { Loadouts.confirm-import(true); }
+            }
+        }
+    }
+
     if root.dialog != DialogMode.none: Modal {
         width: root.width;
         height: root.height;

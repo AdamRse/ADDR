@@ -46,6 +46,14 @@ pub struct Binding {
 }
 
 impl Loadout {
+    /// Commandes lancées par ce Loadout (action `Exec`), en ligne lisible, par bouton.
+    pub fn commands(&self) -> impl Iterator<Item = (Button, String)> + '_ {
+        self.bindings.iter().filter_map(|(b, x)| match &x.action {
+            Action::Exec { program, args } => Some((*b, crate::command::join(program, args))),
+            _ => None,
+        })
+    }
+
     /// Loadout vide nommé `name`.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
@@ -157,7 +165,30 @@ fn check_action(button: Button, action: &Action, errors: &mut Vec<ValidationErro
         Action::DpiShift { dpi: Some(d) } if !dpi_in_range(*d) => {
             errors.push(invalid(dpi_range_error(*d)));
         }
+        Action::Exec { program, args } => check_exec(program, args, |r| errors.push(invalid(r))),
         _ => {}
+    }
+}
+
+/// Commande lançable : programme non vide, sans caractère de contrôle (NUL compris), bornée.
+fn check_exec(program: &str, args: &[String], mut report: impl FnMut(String)) {
+    if program.trim().is_empty() {
+        report("programme vide".into());
+    } else if program != program.trim() {
+        report("espaces en début ou en fin du programme".into());
+    }
+    if args.len() > Limits::ARGS_MAX {
+        report(format!("plus de {} arguments", Limits::ARGS_MAX));
+    }
+    let words = || std::iter::once(program).chain(args.iter().map(String::as_str));
+    if words().any(|w| w.chars().any(char::is_control)) {
+        report("caractère de contrôle dans la commande".into());
+    }
+    if words().map(str::len).sum::<usize>() > Limits::COMMAND_MAX {
+        report(format!(
+            "commande de plus de {} octets",
+            Limits::COMMAND_MAX
+        ));
     }
 }
 
@@ -334,6 +365,40 @@ mod tests {
             );
             assert!(l.validate().is_err());
         }
+    }
+
+    #[test]
+    fn exec_rules() {
+        let exec = |program: &str, args: &[&str]| {
+            with(
+                Button::Side3,
+                Action::Exec {
+                    program: program.into(),
+                    args: args.iter().map(|a| (*a).to_owned()).collect(),
+                },
+            )
+            .validate()
+            .is_ok()
+        };
+        assert!(exec("obs", &["--startreplaybuffer", ""]));
+        assert!(exec("~/bin/clip.sh", &[]));
+        assert!(!exec("", &[]));
+        assert!(!exec(" obs", &[]));
+        assert!(!exec("obs", &["a\0b"]));
+        assert!(!exec("obs", &["a\nb"]));
+        assert!(!exec("obs", &["x"; Limits::ARGS_MAX + 1]));
+        assert!(!exec("obs", &["x".repeat(Limits::COMMAND_MAX).as_str()]));
+        let l = with(
+            Button::Side3,
+            Action::Exec {
+                program: "my app".into(),
+                args: vec!["a b".into()],
+            },
+        );
+        assert_eq!(
+            l.commands().collect::<Vec<_>>(),
+            [(Button::Side3, r#""my app" "a b""#.to_owned())]
+        );
     }
 
     #[test]

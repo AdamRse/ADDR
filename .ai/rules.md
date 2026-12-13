@@ -45,6 +45,7 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - Hotplug : tout événement udev relance une lecture de sysfs, seules les transitions comptent (D31).
 - Fenêtres : script KWin chargé par `addrd`, rien à installer ; règles indexées en mémoire, aucune lecture de fichier au focus (D50, D51).
 - Contrat D-Bus dans `addr-ipc` seulement (D29).
+- `Exec` : jamais de shell ; lancé par `systemd-run --user` (unité à part, hors du durcissement d'`addrd`), lancement direct en repli ; import d'un Loadout avec commandes confirmé (`ImportOptions::allow_commands`) (D83).
 
 ## GUI
 - Slint, rendu logiciel seul, composants maison stylés par `Theme`, pas de `std-widgets` (D54).

@@ -197,6 +197,8 @@ export global Loadouts {
     in property <[RuleRow]> rules;
     // Capture de la prochaine fenêtre en cours.
     in property <bool> capturing;
+    // Commandes du fichier à importer (une par ligne) ; non vide = confirmation demandée.
+    in property <string> import-commands;
 
     callback select(id: string);
     callback create(name: string);
@@ -210,6 +212,8 @@ export global Loadouts {
     callback cancel-capture();
     // Titre du dialogue de fichiers (traduit côté Slint).
     callback import(title: string);
+    // Réponse à la confirmation des commandes (vrai = importer quand même).
+    callback confirm-import(accepted: bool);
     callback export(id: string, title: string);
 }
 
@@ -221,9 +225,9 @@ export struct ButtonRow {
     number: int,
     label: string,
     // Type d'action : default, disabled, key, mouse, sequence, dpi_up, dpi_down, dpi_cycle,
-    // dpi_shift, loadout_next, loadout_prev, loadout_set.
+    // dpi_shift, loadout_next, loadout_prev, loadout_set, exec.
     kind: string,
-    // Détail de l'action : touche (« Ctrl+A »), DPI, nom de Loadout, nombre de pas.
+    // Détail de l'action : touche (« Ctrl+A »), DPI, nom de Loadout, nombre de pas, commande.
     detail: string,
     // Faux pour les clics gauche/droit et la molette haut/bas (D38).
     editable: bool,
@@ -258,6 +262,9 @@ export enum EditorError {
     // Détail : texte saisi.
     bad-number,
     missing-loadout,
+    missing-command,
+    // Guillemet non fermé ou « \ » final.
+    bad-command,
     // Refusé par la validation (détail en français, venant du modèle).
     invalid,
     // Texte impossible à taper avec ce layout (détail : message).
@@ -283,6 +290,8 @@ export global Editor {
     in-out property <bool> dpi-custom;
     in-out property <string> dpi: "400";
     in-out property <string> target-loadout;
+    // Ligne de commande de l'action `exec`.
+    in-out property <string> command;
     // Mode de la séquence : once, while_held, toggle, times.
     in-out property <string> mode: "once";
     in-out property <string> times: "2";

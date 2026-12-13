@@ -55,6 +55,9 @@ Actions :
   dpi shift [DPI]          DPI temporaire tant que le bouton est maintenu (sans valeur :
                            sniper du Loadout, `addr dpi sniper`, sinon palier sniper de la souris)
   loadout next|prev|ID     change de Loadout
+  exec PROGRAMME [ARG…]    lance un programme, sans shell (pas de |, && ni $VAR), ex.
+                           `exec -- obs --startreplaybuffer` ou `exec ~/bin/clip.sh`
+                           (`--` avant la commande si elle a des options)
   disabled                 le bouton ne fait plus rien
   default                  comportement d'origine (comme `addr unbind`)
 Modificateurs : ctrl shift alt altgr super.
@@ -228,6 +231,13 @@ pub fn parse_action(
             ["prev"] => Action::LoadoutPrev,
             [id] => Action::LoadoutSet { id: id.parse()? },
             _ => bail!("`loadout` attend next, prev ou un identifiant"),
+        },
+        "exec" => match rest {
+            [program, args @ ..] => Action::Exec {
+                program: (*program).to_owned(),
+                args: args.iter().map(|a| (*a).to_owned()).collect(),
+            },
+            [] => bail!("`exec` attend un programme, ex. exec -- obs --startreplaybuffer"),
         },
         "disabled" => {
             none()?;
@@ -449,6 +459,14 @@ mod tests {
                 id: "cs2".parse().unwrap()
             }
         );
+        assert_eq!(
+            parse("exec obs --startreplaybuffer", None).unwrap(),
+            Action::Exec {
+                program: "obs".into(),
+                args: vec!["--startreplaybuffer".into()]
+            }
+        );
+        assert!(parse("exec", None).is_err());
         assert_eq!(parse("disabled", None).unwrap(), Action::Disabled);
         assert!(parse("disabled x", None).is_err());
         assert!(parse("teleport", None).is_err());

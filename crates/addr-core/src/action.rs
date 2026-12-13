@@ -59,6 +59,15 @@ pub enum Action {
         /// Identifiant du Loadout.
         id: LoadoutId,
     },
+    /// Lance un programme (sans shell), détaché du démon.
+    /// TOML : `{ type = "exec", program = "obs", args = ["--startreplaybuffer"] }`.
+    Exec {
+        /// Programme : nom cherché dans le `PATH`, chemin absolu, ou `~/…`.
+        program: String,
+        /// Arguments passés tels quels.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        args: Vec<String>,
+    },
 }
 
 /// Modificateur clavier (côté gauche ; `AltGr` = Alt droit).
@@ -283,6 +292,9 @@ impl fmt::Display for Action {
             Action::LoadoutNext => f.write_str("Loadout suivant"),
             Action::LoadoutPrev => f.write_str("Loadout précédent"),
             Action::LoadoutSet { id } => write!(f, "Loadout « {id} »"),
+            Action::Exec { program, args } => {
+                write!(f, "commande : {}", crate::command::join(program, args))
+            }
         }
     }
 }

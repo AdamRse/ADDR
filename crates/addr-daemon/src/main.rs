@@ -12,6 +12,7 @@ mod daemon;
 mod dbus;
 mod dpi;
 mod dpi_bragi;
+mod exec;
 mod hotplug;
 mod link;
 mod notify;

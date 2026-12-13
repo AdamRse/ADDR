@@ -945,3 +945,30 @@ msgstr "Sets every fixed-color zone at once; each zone can then be adjusted on i
 
 msgid "Intensité"
 msgstr "Brightness"
+
+msgid "Commande : {}"
+msgstr "Command: {}"
+
+msgid "Lancer une commande"
+msgstr "Run a command"
+
+msgid "ex. obs --startreplaybuffer"
+msgstr "e.g. obs --startreplaybuffer"
+
+msgid "Lancée à chaque appui, sans terminal ni shell : pas de « | », « && » ou « $VAR ». Guillemets pour les espaces ; « ~/ » pour le dossier personnel. Pour plus, lancez un script."
+msgstr "Run on every press, without a terminal or shell: no \"|\", \"&&\" or \"$VAR\". Use quotes for spaces and \"~/\" for your home folder. For more, run a script."
+
+msgid "Saisissez une commande."
+msgstr "Enter a command."
+
+msgid "Commande mal formée : guillemet non fermé ou « \\ » à la fin."
+msgstr "Malformed command: unclosed quote or trailing \"\\\"."
+
+msgid "Ce Loadout lance des commandes"
+msgstr "This Loadout runs commands"
+
+msgid "Ces programmes seront lancés par les boutons de la souris, avec vos droits. N'importez que si vous faites confiance à l'auteur du fichier."
+msgstr "These programs will be started by the mouse buttons, with your permissions. Only import if you trust the author of the file."
+
+msgid "Importer quand même"
+msgstr "Import anyway"

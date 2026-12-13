@@ -112,6 +112,9 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
             status.set_notice(kind);
         }
         Update::Created(id) => pages::on_created(window, pages, id),
+        Update::ConfirmCommands { path, commands } => {
+            pages::on_confirm_commands(window, pages, path, &commands);
+        }
         Update::Capturing(on) => window.global::<ui::Loadouts>().set_capturing(on),
         Update::Layout(layout) => pages::on_layout(window, pages, layout),
         Update::Config(config) => settings::on_config(window, &config),
