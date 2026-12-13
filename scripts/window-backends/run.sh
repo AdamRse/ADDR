@@ -3,7 +3,8 @@
 # compositeurs sans écran : rien n'est installé sur la machine. Hyprland utilise le GPU
 # (/dev/dri) pour s'afficher dans un GNOME sans écran.
 #   scripts/window-backends/run.sh [sway|hyprland|gnome]...   (tous par défaut)
-# Résultats : outputs/window-backends/ ; supprimer l'image : docker rmi addr-window-test
+# Résultats : outputs/window-backends/. Rien à faire pendant le test ; l'image Docker est
+# supprimée à la fin (reconstruite au lancement suivant).
 set -u
 cd "$(dirname -- "$0")/../.." || exit 1
 command -v cargo >/dev/null 2>&1 || PATH="$HOME/.cargo/bin:$PATH"
@@ -21,5 +22,6 @@ for c in "${@:-sway hyprland gnome}"; do
             addr-window-test bash /src/scripts/window-backends/scenario.sh "$one" || FAIL=1
     done
 done
+docker rmi addr-window-test >/dev/null
 [ "$FAIL" -eq 0 ] && echo "Tous les essais passent." || echo "Échecs : voir $OUT/"
 exit "$FAIL"
