@@ -302,13 +302,17 @@ impl Daemon {
         matched.unwrap_or_else(|| self.base.clone())
     }
 
-    /// Exécute une requête émise par un bouton : changement de Loadout (traité ici) ou
-    /// commande matérielle (transmise à l'applicateur).
+    /// Exécute une requête émise par un bouton : changement de Loadout ou lancement d'une
+    /// commande (traités ici), ou commande matérielle (transmise à l'applicateur).
     pub fn handle_request(&mut self, request: &Request) -> Result<(), DaemonError> {
         let target = match request {
             Request::LoadoutSet(id) => id.clone(),
             Request::LoadoutNext => self.neighbour(1)?,
             Request::LoadoutPrev => self.neighbour(-1)?,
+            Request::Exec(cmd) => {
+                crate::exec::launch(cmd);
+                return Ok(());
+            }
             other => {
                 if self.attached {
                     self.applier.request(other).map_err(DaemonError::Device)?;

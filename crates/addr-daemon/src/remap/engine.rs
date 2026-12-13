@@ -14,6 +14,8 @@ use addr_input::remap::InputSink;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::AbortHandle;
 
+use crate::exec::ExecCommand;
+
 use super::native::{native_action, native_request};
 use super::sequence::{self, Rounds, emit};
 
@@ -39,6 +41,8 @@ pub enum Request {
     LoadoutPrev,
     /// Loadout précis.
     LoadoutSet(LoadoutId),
+    /// Lancer une commande (partagée : aucune copie à l'appui).
+    Exec(Arc<ExecCommand>),
 }
 
 /// Binding préparé à l'application du Loadout (aucune conversion au moment de l'appui).
@@ -164,6 +168,10 @@ fn prepare(action: &Action) -> Prepared {
         Action::LoadoutNext => Prepared::Request(Request::LoadoutNext),
         Action::LoadoutPrev => Prepared::Request(Request::LoadoutPrev),
         Action::LoadoutSet { id } => Prepared::Request(Request::LoadoutSet(id.clone())),
+        Action::Exec { program, args } => Prepared::Request(Request::Exec(Arc::new(ExecCommand {
+            program: program.clone(),
+            args: args.clone(),
+        }))),
         // `Disabled`, et toute action future encore inconnue du moteur.
         _ => Prepared::Disabled,
     }
@@ -355,9 +363,14 @@ mod tests {
         let set = Action::LoadoutSet {
             id: "cs2".parse().unwrap(),
         };
+        let exec = Action::Exec {
+            program: "obs".into(),
+            args: vec!["--startreplaybuffer".into()],
+        };
         let (mut e, _log, mut rx) = engine(&[
             (Button::Side1, Action::DpiShift { dpi: Some(400) }),
             (Button::Side2, set),
+            (Button::Side3, exec),
         ]);
         e.on_button(Button::Side1, true);
         e.on_button(Button::Side1, false);
@@ -372,6 +385,15 @@ mod tests {
             Ok(Request::LoadoutSet("cs2".parse().unwrap()))
         );
         assert_eq!(rx.try_recv(), Ok(Request::DpiFirst));
+        // Une commande par appui, rien au relâchement.
+        for _ in 0..2 {
+            e.on_button(Button::Side3, true);
+            e.on_button(Button::Side3, false);
+            let Ok(Request::Exec(c)) = rx.try_recv() else {
+                panic!("Exec attendu");
+            };
+            assert_eq!((c.program.as_str(), c.args.len()), ("obs", 1));
+        }
         assert!(rx.try_recv().is_err());
     }
 
