@@ -37,13 +37,26 @@ global LightNames {
     }
 }
 
+// Couleurs de l'aperçu.
+global LightColors {
+    // Couleur affichée d'une zone (noir si elle est éteinte).
+    public pure function fill(zone: ZoneRow) -> color {
+        return zone.effect == "static" ? zone.shown
+            : zone.effect == "stage" ? Theme.text-muted
+            : #000000;
+    }
+
+    // Cadre de la zone choisie : sa couleur, ou gris si elle est éteinte (invisible sur le noir).
+    public pure function frame(zone: ZoneRow) -> color {
+        return zone.effect == "off" ? Theme.text-muted : LightColors.fill(zone);
+    }
+}
+
 // Zone lumineuse de l'aperçu (fond coloré, visible à travers le calque).
 component Light inherits Rectangle {
     in property <ZoneRow> zone;
 
-    background: root.zone.effect == "static" ? root.zone.shown
-        : root.zone.effect == "stage" ? Theme.text-muted
-        : #000000;
+    background: LightColors.fill(root.zone);
 }
 
 // Rectangle d'une zone, en pixels de l'image `mouse-rgb-452.png` (452 × 714, réduite de
@@ -66,6 +79,9 @@ component LightPreview inherits Rectangle {
     height: Theme.font-size * 25.5;
     width: self.height * 452 / 714;
     property <length> px: self.height / 714;
+    // Le fond noir de l'image s'arrête sur un cadre arrondi, comme les cartes de l'interface.
+    border-radius: Theme.radius * 2;
+    clip: true;
     // Du fond vers le dessus : la dernière zone recouvre les précédentes.
     property <[LightArea]> areas: [
         { index: 3, x: 0, y: 244, w: 134, h: 303 },
@@ -97,7 +113,7 @@ component LightPreview inherits Rectangle {
         height: root.px * a.h;
         border-radius: Theme.radius;
         border-width: root.selected == a.index ? 2px : 0;
-        border-color: Theme.accent;
+        border-color: LightColors.frame(root.zones[a.index]);
         accessible-role: button;
         accessible-label: LightNames.zone(root.zones[a.index].id);
 
@@ -105,6 +121,13 @@ component LightPreview inherits Rectangle {
             mouse-cursor: pointer;
             clicked => { root.selected = a.index; }
         }
+    }
+
+    // Cadre de l'aperçu, par-dessus l'image.
+    Rectangle {
+        border-radius: root.border-radius;
+        border-width: 1px;
+        border-color: Theme.border;
     }
 }
 
