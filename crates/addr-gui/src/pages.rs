@@ -3,6 +3,7 @@
 //! en [`Command`] pour le client. Tout s'exécute dans la boucle d'événements de Slint.
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use addr_core::{
@@ -23,6 +24,8 @@ pub struct Pages {
     layout: Option<LayoutInfo>,
     capture: KeyCapture,
     steps: Rc<VecModel<ui::StepRow>>,
+    /// Fichier à importer dont les commandes attendent la confirmation de l'humain.
+    pending_import: Option<PathBuf>,
 }
 
 /// Référence partagée.
@@ -37,6 +40,7 @@ impl Pages {
             layout: None,
             capture: KeyCapture::default(),
             steps: Rc::new(VecModel::default()),
+            pending_import: None,
         }
     }
 
@@ -113,6 +117,19 @@ pub fn on_layout(window: &ui::AppWindow, pages: &Shared, layout: LayoutInfo) {
     let p = pages.borrow();
     refresh(window, &p);
     relabel_editor(window, &p);
+}
+
+/// Le fichier choisi lance des commandes : on les montre et on attend la réponse.
+pub fn on_confirm_commands(
+    window: &ui::AppWindow,
+    pages: &Shared,
+    path: PathBuf,
+    commands: &[String],
+) {
+    pages.borrow_mut().pending_import = Some(path);
+    window
+        .global::<ui::Loadouts>()
+        .set_import_commands(commands.join("\n").into());
 }
 
 /// Nouveau Loadout créé (création, copie, import) : on l'ouvre.
@@ -310,6 +327,17 @@ fn connect_loadouts(window: &ui::AppWindow, pages: &Shared) {
         send(Command::Import {
             title: title.into(),
         })
+    });
+    let p = Rc::clone(pages);
+    let w = window.as_weak();
+    lo.on_confirm_import(move |accepted| {
+        let path = p.borrow_mut().pending_import.take();
+        if let Some(w) = w.upgrade() {
+            w.global::<ui::Loadouts>().set_import_commands("".into());
+        }
+        if let (true, Some(path)) = (accepted, path) {
+            p.borrow().send(Command::ImportWithCommands(path));
+        }
     });
     let send = cmd(pages);
     lo.on_export(move |id, title| {

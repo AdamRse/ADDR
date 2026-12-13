@@ -963,3 +963,12 @@ msgstr "Enter a command."
 
 msgid "Commande mal formée : guillemet non fermé ou « \\ » à la fin."
 msgstr "Malformed command: unclosed quote or trailing \"\\\"."
+
+msgid "Ce Loadout lance des commandes"
+msgstr "This Loadout runs commands"
+
+msgid "Ces programmes seront lancés par les boutons de la souris, avec vos droits. N'importez que si vous faites confiance à l'auteur du fichier."
+msgstr "These programs will be started by the mouse buttons, with your permissions. Only import if you trust the author of the file."
+
+msgid "Importer quand même"
+msgstr "Import anyway"

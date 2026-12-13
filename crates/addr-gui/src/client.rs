@@ -13,13 +13,13 @@
 
 use std::collections::VecDeque;
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
 use addr_core::config::Config;
-use addr_core::{Loadout, LoadoutId, Store, WindowRule};
+use addr_core::{Loadout, LoadoutId, Store, StoreError, WindowRule};
 use addr_input::layout::{Keymap, LayoutWatcher};
 use addr_ipc::{AddrProxy, BUS_NAME, OBJECT_PATH};
 use tokio::sync::mpsc;
@@ -61,6 +61,8 @@ pub enum Command {
         /// Titre du dialogue (traduit).
         title: String,
     },
+    /// Importe un fichier dont l'humain a accepté les commandes (action `Exec`).
+    ImportWithCommands(PathBuf),
     /// Exporte un Loadout vers un fichier choisi dans le dialogue natif.
     Export {
         /// Loadout exporté.
@@ -226,6 +228,13 @@ pub enum Update {
     Notice(Notice),
     /// Nouveau Loadout créé (à sélectionner dans la page).
     Created(String),
+    /// Le fichier à importer lance des commandes : à confirmer, sans rien écrire avant.
+    ConfirmCommands {
+        /// Fichier choisi (réimporté par [`Command::ImportWithCommands`]).
+        path: PathBuf,
+        /// Commandes, une par ligne (« side_3 : obs --startreplaybuffer »).
+        commands: Vec<String>,
+    },
     /// Capture de fenêtre en cours (vrai) ou terminée (faux).
     Capturing(bool),
     /// Layout clavier (au démarrage et à chaque changement).
@@ -475,6 +484,10 @@ impl<F: Fn(Update)> Client<F> {
                             dialog = self.open_dialog(bus.as_ref(), Purpose::Restore, d);
                             continue;
                         }
+                        Command::ImportWithCommands(path) => {
+                            self.import(&path, true, bus.as_ref(), snap.daemon_running).await;
+                            continue;
+                        }
                         Command::CaptureWindow(loadout) => {
                             capture = Some(Capture { loadout, initial: snap.window_class.clone() });
                             (self.notify)(Update::Capturing(true));
@@ -626,6 +639,36 @@ impl<F: Fn(Update)> Client<F> {
         }
     }
 
+    /// Importe `path` ; un Loadout qui lance des commandes est d'abord soumis à l'humain.
+    async fn import(&self, path: &Path, allow_commands: bool, bus: Option<&Bus>, running: bool) {
+        let report = match edit::import(&self.store, path, allow_commands) {
+            Ok(report) => report,
+            Err(StoreError::CommandsNeedConfirmation(commands)) => {
+                return (self.notify)(Update::ConfirmCommands {
+                    path: path.to_owned(),
+                    commands,
+                });
+            }
+            Err(e) => return self.error(ErrorKind::Import, e.to_string()),
+        };
+        if let Some(first) = report.imported.first() {
+            (self.notify)(Update::Created(first.id.to_string()));
+        }
+        let notice = match (report.source, report.imported.as_slice()) {
+            (None, [one]) => Notice::Imported {
+                name: one.name.clone(),
+                renamed: one.renamed,
+            },
+            (source, all) => Notice::ImportedForeign {
+                source: source.unwrap_or("ADDR").to_owned(),
+                names: all.iter().map(|i| i.name.clone()).collect(),
+                warnings: report.warnings,
+            },
+        };
+        (self.notify)(Update::Notice(notice));
+        reload(bus, running).await;
+    }
+
     fn open_dialog(&self, bus: Option<&Bus>, purpose: Purpose, d: Dialog) -> Option<DialogFuture> {
         let Some(b) = bus else {
             self.error(ErrorKind::FileDialog, "bus de session introuvable".into());
@@ -650,27 +693,7 @@ impl<F: Fn(Update)> Client<F> {
             Err(e) => return self.error(ErrorKind::FileDialog, e.to_string()),
         };
         match purpose {
-            Purpose::Import => match edit::import(&self.store, &path) {
-                Ok(report) => {
-                    if let Some(first) = report.imported.first() {
-                        (self.notify)(Update::Created(first.id.to_string()));
-                    }
-                    let notice = match (report.source, report.imported.as_slice()) {
-                        (None, [one]) => Notice::Imported {
-                            name: one.name.clone(),
-                            renamed: one.renamed,
-                        },
-                        (source, all) => Notice::ImportedForeign {
-                            source: source.unwrap_or("ADDR").to_owned(),
-                            names: all.iter().map(|i| i.name.clone()).collect(),
-                            warnings: report.warnings,
-                        },
-                    };
-                    (self.notify)(Update::Notice(notice));
-                    reload(bus, running).await;
-                }
-                Err(e) => self.error(ErrorKind::Import, e.to_string()),
-            },
+            Purpose::Import => self.import(&path, false, bus, running).await,
             Purpose::Export(id) => match edit::export(&self.store, &id, &path) {
                 Ok(()) => {
                     (self.notify)(Update::Notice(Notice::Exported(path.display().to_string())))

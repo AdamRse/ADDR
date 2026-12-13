@@ -274,8 +274,18 @@ pub fn apply(store: &Store, edit: Edit) -> Result<Done, EditError> {
 }
 
 /// Importe un fichier ADDR, ckb-next ou iCue ; un nom déjà pris est suffixé (« Nom (2) », D22).
-pub fn import(store: &Store, path: &std::path::Path) -> Result<ImportReport, EditError> {
-    Ok(store.import_any_file(path, &ImportOptions::default())?)
+/// Sans `allow_commands`, un Loadout qui lance des commandes est refusé
+/// ([`StoreError::CommandsNeedConfirmation`]) : l'humain doit d'abord les voir.
+pub fn import(
+    store: &Store,
+    path: &std::path::Path,
+    allow_commands: bool,
+) -> Result<ImportReport, StoreError> {
+    let opts = ImportOptions {
+        allow_commands,
+        ..ImportOptions::default()
+    };
+    store.import_any_file(path, &opts)
 }
 
 /// Écrit l'export d'un Loadout dans `path` (fichier TOML autonome).
@@ -569,12 +579,12 @@ pub(crate) mod tests {
         let (t, s) = store();
         let file = t.0.join("export.toml");
         export(&s, "default", &file).unwrap();
-        let report = import(&s, &file).unwrap();
+        let report = import(&s, &file, false).unwrap();
         let [imported] = report.imported.as_slice() else {
             panic!("{report:?}")
         };
         assert!(imported.renamed);
         assert_ne!(imported.id.as_str(), "default");
-        assert!(import(&s, &t.0.join("absent.toml")).is_err());
+        assert!(import(&s, &t.0.join("absent.toml"), false).is_err());
     }
 }

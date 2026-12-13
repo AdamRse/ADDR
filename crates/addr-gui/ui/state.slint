@@ -197,6 +197,8 @@ export global Loadouts {
     in property <[RuleRow]> rules;
     // Capture de la prochaine fenêtre en cours.
     in property <bool> capturing;
+    // Commandes du fichier à importer (une par ligne) ; non vide = confirmation demandée.
+    in property <string> import-commands;
 
     callback select(id: string);
     callback create(name: string);
@@ -210,6 +212,8 @@ export global Loadouts {
     callback cancel-capture();
     // Titre du dialogue de fichiers (traduit côté Slint).
     callback import(title: string);
+    // Réponse à la confirmation des commandes (vrai = importer quand même).
+    callback confirm-import(accepted: bool);
     callback export(id: string, title: string);
 }
 
