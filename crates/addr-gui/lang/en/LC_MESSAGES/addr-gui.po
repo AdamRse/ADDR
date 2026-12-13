@@ -972,3 +972,27 @@ msgstr "These programs will be started by the mouse buttons, with your permissio
 
 msgid "Importer quand même"
 msgstr "Import anyway"
+
+msgid "Enregistreur"
+msgstr "Recorder"
+
+msgid "Démarrer l'enregistrement"
+msgstr "Start recording"
+
+msgid "Arrêter l'enregistrement"
+msgstr "Stop recording"
+
+msgid "Délais fixes"
+msgstr "Fixed delays"
+
+msgid "{} événements"
+msgstr "{} events"
+
+msgid "Tapez au clavier (fenêtre active), cliquez ou tournez la molette dans le cadre. Les raccourcis du bureau ne sont pas captés."
+msgstr "Type on the keyboard (window focused), click or turn the wheel inside the frame. Desktop shortcuts are not captured."
+
+msgid "Capte touches, clics et molette avec leurs délais réels ; les pas obtenus remplacent ceux de la séquence et restent modifiables."
+msgstr "Captures keys, clicks and wheel with their real delays; the resulting steps replace those of the sequence and stay editable."
+
+msgid "● Enregistrement… cliquez ou tournez la molette ici"
+msgstr "● Recording… click or turn the wheel here"

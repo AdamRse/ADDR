@@ -136,6 +136,46 @@ component StepEditor inherits HorizontalLayout {
     }
 }
 
+// Cadre de l'enregistreur : reçoit clics et crans de molette (les touches passent par le
+// FocusScope de l'éditeur).
+component RecordZone inherits Rectangle {
+    height: Theme.font-size * 7;
+    background: Theme.surface-alt;
+    border-radius: Theme.radius;
+    border-width: 2px;
+    border-color: Theme.danger;
+
+    Text {
+        text: @tr("● Enregistrement… cliquez ou tournez la molette ici");
+        color: Theme.text;
+        font-size: Theme.font-size;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down || event.kind == PointerEventKind.up {
+                Editor.record-button(
+                    event.button == PointerEventButton.left ? "left"
+                    : event.button == PointerEventButton.right ? "right"
+                    : event.button == PointerEventButton.middle ? "middle"
+                    : event.button == PointerEventButton.back ? "back"
+                    : event.button == PointerEventButton.forward ? "forward" : "",
+                    event.kind == PointerEventKind.down);
+            }
+        }
+        scroll-event(event) => {
+            if event.delta-y != 0 {
+                Editor.record-wheel(event.delta-y > 0 ? "wheel_up" : "wheel_down");
+            } else if event.delta-x != 0 {
+                Editor.record-wheel(event.delta-x > 0 ? "wheel_left" : "wheel_right");
+            }
+            accept
+        }
+    }
+}
+
 export component BindingEditor inherits Rectangle {
     in property <string> title;
     // Clavier visuel affiché.
@@ -158,6 +198,10 @@ export component BindingEditor inherits Rectangle {
     // Reçoit les touches pendant la capture.
     keys := FocusScope {
         key-pressed(event) => {
+            if Editor.recording {
+                Editor.record-key(event.text, true);
+                return accept;
+            }
             if !Editor.capturing {
                 return reject;
             }
@@ -167,6 +211,10 @@ export component BindingEditor inherits Rectangle {
             accept
         }
         key-released(event) => {
+            if Editor.recording {
+                Editor.record-key(event.text, false);
+                return accept;
+            }
             if !Editor.capturing {
                 return reject;
             }
@@ -231,6 +279,7 @@ export component BindingEditor inherits Rectangle {
                         display-text: Names.kind(Editor.kind);
                         selected(id) => {
                             Editor.kind = id;
+                            Editor.recording = false;
                             Editor.capturing = false;
                             Editor.error = EditorError.none;
                         }
@@ -380,6 +429,65 @@ export component BindingEditor inherits Rectangle {
                             text: @tr("Annuler la capture");
                             clicked => { Editor.capturing = false; }
                         }
+                    }
+
+                    // Enregistreur.
+                    SectionTitle {
+                        text: @tr("Enregistreur");
+                    }
+
+                    if !Editor.recording: HorizontalLayout {
+                        spacing: Theme.spacing;
+
+                        Button {
+                            text: @tr("Démarrer l'enregistrement");
+                            clicked => {
+                                Editor.record-start();
+                                keys.focus();
+                            }
+                        }
+
+                        CheckBox {
+                            text: @tr("Délais fixes");
+                            checked <=> Editor.fixed-delays;
+                        }
+
+                        if Editor.fixed-delays: TextField {
+                            width: Theme.font-size * 5;
+                            text <=> Editor.fixed-delay;
+                            input-type: InputType.number;
+                        }
+
+                        if Editor.fixed-delays: Text {
+                            text: @tr("ms");
+                            color: Theme.text-muted;
+                            font-size: Theme.font-size-small;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    if Editor.recording: RecordZone { }
+
+                    if Editor.recording: HorizontalLayout {
+                        spacing: Theme.spacing;
+                        alignment: start;
+
+                        Button {
+                            text: @tr("Arrêter l'enregistrement");
+                            primary: true;
+                            clicked => { Editor.record-stop(); }
+                        }
+
+                        Hint {
+                            vertical-alignment: center;
+                            text: @tr("{} événements", Editor.recorded);
+                        }
+                    }
+
+                    Hint {
+                        text: Editor.recording
+                            ? @tr("Tapez au clavier (fenêtre active), cliquez ou tournez la molette dans le cadre. Les raccourcis du bureau ne sont pas captés.")
+                            : @tr("Capte touches, clics et molette avec leurs délais réels ; les pas obtenus remplacent ceux de la séquence et restent modifiables.");
                     }
 
                     HorizontalLayout {

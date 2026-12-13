@@ -29,6 +29,7 @@ mod keyboard;
 mod lighting;
 mod pages;
 mod portal;
+mod recorder;
 mod settings;
 mod status;
 mod theme;

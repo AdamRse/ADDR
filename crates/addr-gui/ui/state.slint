@@ -300,6 +300,12 @@ export global Editor {
     in-out property <int> key-target: -1;
     // Attente d'une touche au clavier.
     in-out property <bool> capturing;
+    // Enregistrement d'une séquence en cours, et nombre d'événements reçus.
+    in-out property <bool> recording;
+    in property <int> recorded;
+    // Délais fixes à la fin de l'enregistrement (sinon délais réels), et leur valeur en ms.
+    in-out property <bool> fixed-delays;
+    in-out property <string> fixed-delay: "20";
     in-out property <EditorError> error;
     in property <string> error-detail;
 
@@ -316,6 +322,13 @@ export global Editor {
     callback move-step(index: int, delta: int);
     callback set-step(index: int, step: StepRow);
     callback add-text(text: string, delay: string);
+    // Enregistreur : début, fin (les pas remplacent ceux de la séquence), et événements reçus.
+    callback record-start();
+    callback record-stop();
+    callback record-key(text: string, pressed: bool);
+    // Bouton souris (`left`, `right`, `middle`, `back`, `forward`), ou cran de molette (`wheel_up`…).
+    callback record-button(button: string, pressed: bool);
+    callback record-wheel(button: string);
 }
 
 // Touche du clavier visuel (coordonnées en unités de touche).
