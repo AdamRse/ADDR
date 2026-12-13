@@ -1,7 +1,7 @@
 #!/bin/sh
 # Génère les images réduites utilisées par ADDR (images/icons/) à partir des originaux
-# (images/logos/). Taille maximale : la plus grande taille réellement affichée (256 px, icône
-# du menu des applications). À relancer après avoir changé un original.
+# (images/logos/, images/layers/). Taille maximale : la plus grande taille réellement affichée
+# (x2 pour les écrans HiDPI si besoin). À relancer après avoir changé un original.
 #   scripts/resize-images.sh
 # Outils : ffmpeg (obligatoire), oxipng ou optipng (facultatif, allège encore les PNG).
 set -eu
@@ -14,13 +14,12 @@ if ! command -v ffmpeg >/dev/null 2>&1; then
     exit 1
 fi
 
-SRC=images/logos
 DST=images/icons
 mkdir -p "$DST"
 
-# resize <original> <sortie> <taille en px>
+# resize <original> <sortie> <largeur> [hauteur] (carré si la hauteur est omise)
 resize() {
-    ffmpeg -loglevel error -y -i "$SRC/$1" -vf "scale=$3:$3:flags=lanczos" "$DST/$2"
+    ffmpeg -loglevel error -y -i "images/$1" -vf "scale=$3:${4:-$3}:flags=lanczos" "$DST/$2"
     if command -v oxipng >/dev/null 2>&1; then
         oxipng -q -o 4 --strip safe "$DST/$2"
     elif command -v optipng >/dev/null 2>&1; then
@@ -30,7 +29,10 @@ resize() {
 }
 
 # Icône de l'application (menu, fenêtre) : logo en couleur.
-resize logo_colored.png app-256.png 256
+resize logos/logo_colored.png app-256.png 256
 # Logo de la barre latérale : silhouette blanche, recolorée par le thème (affichée ~40 px,
 # 128 px couvrent les écrans HiDPI jusqu'à x3).
-resize logo_white.png sidebar-128.png 128
+resize logos/logo_white.png sidebar-128.png 128
+# Calque de l'aperçu RGB (678 × 1071 → 2/3) : affiché 226 × 357 px (texte 14 px), 452 × 714
+# couvrent les écrans HiDPI x2. Les zones de `lighting.slint` sont en pixels de cette image.
+resize layers/mouse-RGB-layer.png mouse-rgb-452.png 452 714

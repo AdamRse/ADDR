@@ -15,4 +15,3 @@ Pas de tache terminée, la tache est supprimée dans le dernier commit.
 - **Mode embarqué (exploration)** : étudier s'il est possible d'écrire les remaps simples (touche → touche) dans la mémoire de la souris pour qu'ils marchent sans démon (autre PC, Windows). Lecture seule et documentation dans `protocol.md` d'abord (captures iCUE si besoin) ; aucune écriture sans décision de l'humain.
 
 # A corriger
-- **améliorer l'apperçu graphique de la souris** dans le menu RGB. On va utiliser une image PNG transparente qui masquera les blocs de zone actives, On place l'image devant les zones dynamique, ce qui donnera l'illusion que l'image change de couleur sur chaque zone dynamiquement. Je donnerai les coordonées exactes des zones par rapport au top left de l'image (X:0 Y:0 pour les zones). l'image doit être en 7:12.
