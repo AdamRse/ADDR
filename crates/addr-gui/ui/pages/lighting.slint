@@ -301,6 +301,10 @@ export component LightingPage inherits Rectangle {
 
             flick := Flickable {
                 horizontal-stretch: 1;
+                // Défilement par la molette seulement : le glissé à la souris ferait défiler la
+                // page en même temps qu'un curseur d'intensité. Le couper pendant le glissé ne
+                // marche pas : le Flickable ignore alors le relâchement et reste collé au pointeur.
+                mouse-drag-pan-enabled: false;
                 content-height: form.preferred-height;
 
                 form := VerticalLayout {

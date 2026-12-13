@@ -707,7 +707,27 @@ fn refresh_lighting(
             brightness: i32::from(z.brightness),
         })
         .collect();
-    g.set_zones(ModelRc::new(VecModel::from(rows)));
+    sync_rows(&g.get_zones(), rows, |m| g.set_zones(m));
+}
+
+/// Met à jour en place un modèle affiché par un `for` (seules les lignes changées), ou le
+/// remplace par `set` si sa taille change. Un nouveau modèle recrée toutes les lignes, ce
+/// qui interrompt un glissé ou une saisie en cours (curseur d'intensité d'une zone).
+fn sync_rows<T: Clone + PartialEq + 'static>(
+    current: &ModelRc<T>,
+    rows: Vec<T>,
+    set: impl FnOnce(ModelRc<T>),
+) {
+    match current.as_any().downcast_ref::<VecModel<T>>() {
+        Some(model) if model.row_count() == rows.len() => {
+            for (i, row) in rows.into_iter().enumerate() {
+                if model.row_data(i).as_ref() != Some(&row) {
+                    model.set_row_data(i, row);
+                }
+            }
+        }
+        _ => set(ModelRc::new(VecModel::from(rows))),
+    }
 }
 
 /// Couleurs de départ d'un Loadout sans couleurs : celles de la souris (blanc si inconnues).
@@ -853,4 +873,24 @@ fn connect_dpi(window: &ui::AppWindow, pages: &Shared) {
         });
         true
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rows_are_updated_in_place_when_the_count_is_unchanged() {
+        let model = ModelRc::new(VecModel::from(vec![1, 2, 3]));
+        sync_rows(&model, vec![1, 5, 3], |_| panic!("modèle remplacé"));
+        assert_eq!(model.iter().collect::<Vec<_>>(), [1, 5, 3]);
+
+        let mut replaced = None;
+        sync_rows(&model, vec![1, 2], |m| replaced = Some(m));
+        assert_eq!(replaced.map(|m| m.row_count()), Some(2));
+        // Modèle vide par défaut (avant le premier état) : remplacé.
+        let mut replaced = false;
+        sync_rows(&ModelRc::default(), vec![1], |_| replaced = true);
+        assert!(replaced);
+    }
 }

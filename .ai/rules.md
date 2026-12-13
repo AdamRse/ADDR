@@ -33,6 +33,7 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - 1b8b : toujours en mode logiciel des boutons (couleurs fixes, D78) ; jamais `07 05 02`, qui éteint les LED (D76).
 - Juste après un branchement, la souris met ~0,5 s à répondre (D35).
 - Tests matériels sérialisés par un verrou (D48).
+- Canal de commande ouvert une fois par attachement (`link.rs`), purgé avant chaque usage, fermé au détachement ; jamais rouvert par opération (D80).
 - 1be3 (Bragi) : mode matériel tant que seuls des latéraux sont remappés ; sinon mode logiciel, paliers tenus par le démon (Loadout, sinon 400/800/1600/3200/6400). Clic molette non remappable, lift ignoré (D70).
 
 ## Démon et remap
@@ -54,6 +55,7 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - Dialogues de fichiers par le portail XDG, sans dépendance (D58).
 - Capture d'écran d'une page : `ADDR_GUI_PAGE`, `ADDR_GUI_EDIT` (D61).
 - Images : originaux dans `images/logos/`, versions réduites (taille max = la plus grande affichée) générées dans `images/icons/` par `scripts/resize-images.sh` ; seules ces dernières sont embarquées ou installées (D72).
+- Modèle d'un `for` déjà affiché : mis à jour en place (`sync_rows`), jamais remplacé (recrée les lignes, coupe glissé et saisie). Page à curseurs : `mouse-drag-pan-enabled: false`, jamais basculé pendant un geste (D81).
 - Page DPI : un seul DPI par palier (X = Y) ; modifier un palier retire son `dpi_y` (D71).
 - Réglages globaux : panneau ouvert par l'engrenage, hors registre des pages ; écrits aussitôt dans `config.toml`, appliqués à chaud depuis la config relue (D75).
 - Une seule interface à la fois (nom D-Bus) ; icône de la zone de notification seulement avec `close_to_tray`, sinon fermer quitte (D77).
