@@ -29,6 +29,7 @@ use crate::apply::{Applier, SharedEngine, read_corsair, read_side};
 use crate::corsair::CorsairReports;
 use crate::dpi::Direction;
 use crate::dpi_bragi::BragiDpi;
+use crate::link::{Lease, Link};
 use crate::remap::native::is_side;
 use crate::remap::{Engine, Request};
 
@@ -67,6 +68,8 @@ fn needs_software(loadout: &Loadout) -> bool {
 pub struct BragiApplier {
     requests: UnboundedSender<Request>,
     device: Option<DetectedDevice>,
+    /// Canal de commande, gardé ouvert tant que la souris est attachée.
+    link: Link<BragiHidraw>,
     engine: Option<SharedEngine>,
     /// Lecture du nœud « Keyboard » capturé (mode matériel).
     side_reader: Option<AbortHandle>,
@@ -88,6 +91,7 @@ impl BragiApplier {
         Self {
             requests,
             device: None,
+            link: Link::default(),
             engine: None,
             side_reader: None,
             software: None,
@@ -99,9 +103,10 @@ impl BragiApplier {
         }
     }
 
-    fn transport(&self) -> anyhow::Result<BragiHidraw> {
+    /// Canal de commande de la souris attachée (ouvert au premier usage puis conservé).
+    fn transport(&self) -> anyhow::Result<Lease<BragiHidraw>> {
         let device = self.device.as_ref().context("souris non attachée")?;
-        open_transport(device)
+        self.link.lease(|| open_transport(device))
     }
 
     fn engine(&mut self) -> anyhow::Result<SharedEngine> {
@@ -209,7 +214,7 @@ impl BragiApplier {
     }
 
     /// Affiche les couleurs voulues si elles ont changé.
-    fn show_colors(&mut self, t: &mut BragiHidraw) -> anyhow::Result<bool> {
+    fn show_colors(&mut self, t: &mut Lease<BragiHidraw>) -> anyhow::Result<bool> {
         let Some(frame) = self.frame() else {
             return Ok(false);
         };
@@ -226,7 +231,7 @@ impl BragiApplier {
 
     /// Rend l'éclairage du profil sans quitter le mode logiciel : seul le mode matériel le
     /// fait, et il remet aussi le DPI (réappliqué ensuite).
-    fn restore_profile_lighting(&mut self, t: &mut BragiHidraw) -> anyhow::Result<()> {
+    fn restore_profile_lighting(&mut self, t: &mut Lease<BragiHidraw>) -> anyhow::Result<()> {
         bragi::close_lighting(t)?;
         bragi::set_mode(t, Mode::Hardware)?;
         bragi::set_mode(t, Mode::Software)?;
@@ -259,15 +264,20 @@ fn open_transport(device: &DetectedDevice) -> anyhow::Result<BragiHidraw> {
 
 impl Applier for BragiApplier {
     fn attach(&mut self, device: &DetectedDevice) -> anyhow::Result<()> {
-        match open_transport(device).and_then(|mut t| {
-            let info = bragi::read_info(&mut t)?;
-            // Un démon précédent a pu s'arrêter en mode logiciel : on part du mode matériel.
-            if bragi::read_mode(&mut t)? == Mode::Software {
-                let _ = bragi::close_lighting(&mut t);
-                bragi::set_mode(&mut t, Mode::Hardware)?;
-            }
-            Ok(info)
-        }) {
+        // Canal d'une souris précédente éventuelle fermé.
+        self.link.close();
+        match self
+            .link
+            .lease(|| open_transport(device))
+            .and_then(|mut t| {
+                let info = bragi::read_info(&mut t)?;
+                // Un démon précédent a pu s'arrêter en mode logiciel : on part du mode matériel.
+                if bragi::read_mode(&mut t)? == Mode::Software {
+                    let _ = bragi::close_lighting(&mut t);
+                    bragi::set_mode(&mut t, Mode::Hardware)?;
+                }
+                Ok(info)
+            }) {
             Ok(info) => log::info!(
                 "souris prête ({}, {}, firmware {})",
                 device.model.name,
@@ -422,6 +432,7 @@ impl Applier for BragiApplier {
         {
             e.release_all();
         }
+        self.link.close();
         if self.device.take().is_some() {
             log::info!("souris libérée");
         }

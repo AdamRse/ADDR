@@ -18,6 +18,7 @@ use tokio::task::AbortHandle;
 
 use crate::corsair::CorsairReports;
 use crate::dpi::{Direction, Dpi};
+use crate::link::{Lease, Link};
 use crate::remap::native::{corsair_bits, is_side, side_button};
 use crate::remap::{Engine, Request};
 use crate::rgb::Rgb;
@@ -118,6 +119,8 @@ struct Software {
 pub struct RemapApplier {
     requests: UnboundedSender<Request>,
     device: Option<DetectedDevice>,
+    /// Canal de commande, gardé ouvert tant que la souris est attachée.
+    link: Link<HidrawTransport>,
     /// Créé au premier Loadout qui en a besoin, détruit au détachement.
     engine: Option<SharedEngine>,
     /// Tâche qui lit le nœud capturé ; l'annuler relâche le grab.
@@ -139,6 +142,7 @@ impl RemapApplier {
         Self {
             requests,
             device: None,
+            link: Link::default(),
             engine: None,
             side_reader: None,
             software: None,
@@ -148,10 +152,10 @@ impl RemapApplier {
         }
     }
 
-    /// Ouvre le canal de commande de la souris attachée (< 1 ms, aucune énumération).
-    fn transport(&self) -> anyhow::Result<HidrawTransport> {
+    /// Canal de commande de la souris attachée (ouvert au premier usage puis conservé).
+    fn transport(&self) -> anyhow::Result<Lease<HidrawTransport>> {
         let device = self.device.as_ref().context("souris non attachée")?;
-        open_transport(device)
+        self.link.lease(|| open_transport(device))
     }
 
     fn engine(&mut self) -> anyhow::Result<SharedEngine> {
@@ -273,7 +277,7 @@ fn routing(wheel_click: bool) -> [Route; nxp::ROUTED_BUTTONS] {
 
 /// Mode matériel, puis restauration du palier DPI (le changement de mode remet le palier
 /// enregistré en mémoire).
-fn hardware_mode_keeping_stage(t: &mut HidrawTransport) -> Result<(), nxp::Error> {
+fn hardware_mode_keeping_stage<T: nxp::Transport + ?Sized>(t: &mut T) -> Result<(), nxp::Error> {
     let stage = nxp::read_mouse_byte(t, mouse::DPI_CURRENT, Storage::Current)?;
     nxp::set_button_mode(t, ButtonMode::Hardware)?;
     nxp::set_current_dpi_stage(t, stage)
@@ -281,14 +285,18 @@ fn hardware_mode_keeping_stage(t: &mut HidrawTransport) -> Result<(), nxp::Error
 
 impl Applier for RemapApplier {
     fn attach(&mut self, device: &DetectedDevice) -> anyhow::Result<()> {
+        // Canal d'une souris précédente éventuelle fermé.
+        self.link.close();
         // Simple vérification de l'accès : un échec (souris encore en démarrage, ckb-next
         // qui occupe l'interface…) est signalé sans empêcher d'appliquer le Loadout.
-        match read_firmware(device) {
+        match read_firmware(&self.link, device) {
             Ok(fw) => {
                 log::info!("souris prête ({}, firmware {fw})", device.usb.bus_dev);
                 // Un démon précédent a pu s'arrêter brutalement en mode logiciel : on part
                 // toujours du mode matériel (commande volatile, sans usure).
-                if let Err(e) = open_transport(device)
+                if let Err(e) = self
+                    .link
+                    .lease(|| open_transport(device))
                     .and_then(|mut t| Ok(hardware_mode_keeping_stage(&mut t)?))
                 {
                     log::warn!("remise en mode matériel : {e:#}");
@@ -457,6 +465,7 @@ impl Applier for RemapApplier {
         {
             e.release_all();
         }
+        self.link.close();
         if self.device.take().is_some() {
             log::info!("souris libérée");
         }
@@ -523,8 +532,8 @@ pub(crate) fn log_read_end(what: &str, e: &std::io::Error) {
 
 /// Lit la version du firmware (commande de lecture seule). Bloquant : < 10 ms d'ordinaire,
 /// ~0,5 s juste après un branchement (la souris démarre), 1 s au plus (timeout).
-fn read_firmware(device: &DetectedDevice) -> anyhow::Result<String> {
-    let mut t = open_transport(device)?;
+fn read_firmware(link: &Link<HidrawTransport>, device: &DetectedDevice) -> anyhow::Result<String> {
+    let mut t = link.lease(|| open_transport(device))?;
     Ok(nxp::read_firmware(&mut t)?.firmware_string())
 }
 

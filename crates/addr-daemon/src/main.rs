@@ -13,6 +13,7 @@ mod dbus;
 mod dpi;
 mod dpi_bragi;
 mod hotplug;
+mod link;
 mod notify;
 mod presence;
 mod remap;

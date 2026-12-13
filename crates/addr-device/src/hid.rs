@@ -34,8 +34,9 @@ impl HidrawTransport {
         Ok(t)
     }
 
-    /// Vide les paquets en attente sans bloquer.
-    fn drain(&self) -> Result<(), Error> {
+    /// Vide les paquets en attente sans bloquer (à faire avant de réutiliser un canal
+    /// resté ouvert : les rapports souris s'y accumulent).
+    pub fn drain(&self) -> Result<(), Error> {
         let mut buf = [0u8; PACKET_LEN];
         for _ in 0..DRAIN_MAX {
             if self.inp.read_timeout(&mut buf, 0).map_err(io)? == 0 {
@@ -90,14 +91,22 @@ impl BragiHidraw {
     pub fn open(command: &Path) -> Result<Self, Error> {
         HidApi::disable_device_discovery();
         let api = HidApi::new().map_err(io)?;
-        let dev = open_path(&api, command)?;
+        let t = Self {
+            dev: open_path(&api, command)?,
+        };
+        t.drain()?;
+        Ok(t)
+    }
+
+    /// Vide les paquets en attente sans bloquer (à faire avant de réutiliser le canal).
+    pub fn drain(&self) -> Result<(), Error> {
         let mut buf = [0u8; bragi::PACKET_LEN];
         for _ in 0..DRAIN_MAX {
-            if dev.read_timeout(&mut buf, 0).map_err(io)? == 0 {
+            if self.dev.read_timeout(&mut buf, 0).map_err(io)? == 0 {
                 break;
             }
         }
-        Ok(Self { dev })
+        Ok(())
     }
 }
 
