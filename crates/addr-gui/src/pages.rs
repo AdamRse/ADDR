@@ -526,12 +526,13 @@ fn bind_recorder(window: &ui::AppWindow, pages: &Shared) {
         } else {
             None
         };
-        let mut p = p.borrow_mut();
         ed.set_recording(false);
-        let Some(recorder) = p.recorder.take() else {
+        // Emprunt mutable bref : `set_vec` peut rappeler d'autres callbacks.
+        let Some(recorder) = p.borrow_mut().recorder.take() else {
             return;
         };
         let steps = recorder.finish(fixed, Instant::now());
+        let p = p.borrow();
         let rows: Vec<ui::StepRow> = steps.iter().map(|s| step_row(&p, s)).collect();
         p.steps.set_vec(rows);
         ed.set_error(ui::EditorError::None);

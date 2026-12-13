@@ -56,16 +56,20 @@ component StepEditor inherits HorizontalLayout {
     callback capture();
     spacing: Theme.spacing;
 
+    // Largeurs fixes : toutes les lignes alignées en colonnes, quel que soit leur contenu.
     Text {
         text: root.index + 1;
         color: Theme.text-muted;
         font-size: Theme.font-size-small;
+        horizontal-alignment: right;
         vertical-alignment: center;
-        min-width: Theme.font-size * 1.5;
+        width: Theme.font-size * 2;
     }
 
     Select {
-        min-width: Theme.font-size * 7;
+        min-width: Theme.font-size * 9;
+        max-width: self.min-width;
+        horizontal-stretch: 0;
         items: Names.step-kinds;
         current-id: "\{root.step.kind}";
         display-text: Names.step(root.step.kind);
@@ -75,7 +79,9 @@ component StepEditor inherits HorizontalLayout {
     }
 
     Select {
-        min-width: Theme.font-size * 8;
+        min-width: Theme.font-size * 11;
+        max-width: self.min-width;
+        horizontal-stretch: 0;
         items: Names.step-inputs;
         current-id: root.step.input;
         display-text: root.step.input == "key" ? @tr("Touche") : Names.mouse(root.step.input);
@@ -92,6 +98,7 @@ component StepEditor inherits HorizontalLayout {
     }
 
     if root.step.input != "key": Rectangle {
+        min-width: Theme.font-size * 8;
         horizontal-stretch: 1;
     }
 
@@ -109,6 +116,7 @@ component StepEditor inherits HorizontalLayout {
         color: Theme.text-muted;
         font-size: Theme.font-size-small;
         vertical-alignment: center;
+        width: Theme.font-size * 1.5;
     }
 
     IconButton {
