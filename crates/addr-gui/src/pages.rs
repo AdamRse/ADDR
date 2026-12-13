@@ -5,16 +5,18 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Instant;
 
 use addr_core::{
     Action, Binding, Button, KeyCode, Loadout, MatchKind, Modifier, StepInput, StepKind, WindowRule,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
-use crate::capture::{KeyCapture, KeyInput};
+use crate::capture::{self, KeyCapture, KeyInput};
 use crate::client::{Command, LayoutInfo, Snapshot};
 use crate::edit::Edit;
 use crate::editor::{self, Draft, DraftError, Kind, Mode, StepDraft};
+use crate::recorder::Recorder;
 use crate::{dpi, keyboard, lighting, ui};
 
 /// État de l'interface partagé par les callbacks (thread de Slint uniquement).
@@ -23,6 +25,8 @@ pub struct Pages {
     snap: Snapshot,
     layout: Option<LayoutInfo>,
     capture: KeyCapture,
+    /// Enregistrement de séquence en cours.
+    recorder: Option<Recorder>,
     steps: Rc<VecModel<ui::StepRow>>,
     /// Fichier à importer dont les commandes attendent la confirmation de l'humain.
     pending_import: Option<PathBuf>,
@@ -39,6 +43,7 @@ impl Pages {
             snap: Snapshot::default(),
             layout: None,
             capture: KeyCapture::default(),
+            recorder: None,
             steps: Rc::new(VecModel::default()),
             pending_import: None,
         }
@@ -353,6 +358,7 @@ fn connect_loadouts(window: &ui::AppWindow, pages: &Shared) {
 
 fn connect_editor(window: &ui::AppWindow, pages: &Shared) {
     let ed = window.global::<ui::Editor>();
+    bind_recorder(window, pages);
 
     let (weak, p) = (window.as_weak(), Rc::clone(pages));
     ed.on_open(move |button| {
@@ -489,6 +495,96 @@ fn connect_editor(window: &ui::AppWindow, pages: &Shared) {
     });
 }
 
+/// Branche l'enregistreur de séquence.
+fn bind_recorder(window: &ui::AppWindow, pages: &Shared) {
+    let ed = window.global::<ui::Editor>();
+    let (weak, p) = (window.as_weak(), Rc::clone(pages));
+    ed.on_record_start(move || {
+        let Some(w) = weak.upgrade() else { return };
+        p.borrow_mut().recorder = Some(Recorder::new());
+        let ed = w.global::<ui::Editor>();
+        ed.set_capturing(false);
+        ed.set_key_target(-1);
+        ed.set_recorded(0);
+        ed.set_error(ui::EditorError::None);
+        ed.set_recording(true);
+    });
+    let (weak, p) = (window.as_weak(), Rc::clone(pages));
+    ed.on_record_stop(move || {
+        let Some(w) = weak.upgrade() else { return };
+        let ed = w.global::<ui::Editor>();
+        let fixed = if ed.get_fixed_delays() {
+            let text = ed.get_fixed_delay();
+            match text.trim().parse::<u32>() {
+                Ok(ms) => Some(ms),
+                Err(_) => {
+                    ed.set_error_detail(text.trim().into());
+                    ed.set_error(ui::EditorError::BadNumber);
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        ed.set_recording(false);
+        // Emprunt mutable bref : `set_vec` peut rappeler d'autres callbacks.
+        let Some(recorder) = p.borrow_mut().recorder.take() else {
+            return;
+        };
+        let steps = recorder.finish(fixed, Instant::now());
+        let p = p.borrow();
+        let rows: Vec<ui::StepRow> = steps.iter().map(|s| step_row(&p, s)).collect();
+        p.steps.set_vec(rows);
+        ed.set_error(ui::EditorError::None);
+    });
+    let (weak, p) = (window.as_weak(), Rc::clone(pages));
+    ed.on_record_key(move |text, pressed| {
+        let mut p = p.borrow_mut();
+        let p = &mut *p;
+        let key = p
+            .layout
+            .as_ref()
+            .and_then(|l| capture::key_of(&text, &l.keymap));
+        if let (Some(key), Some(rec)) = (key, p.recorder.as_mut()) {
+            record(rec, StepInput::Key(key), Some(pressed));
+            show_count(&weak, rec);
+        }
+    });
+    let (weak, p) = (window.as_weak(), Rc::clone(pages));
+    ed.on_record_button(move |id, pressed| {
+        let mut p = p.borrow_mut();
+        if let (Some(b), Some(rec)) = (editor::mouse_from_id(&id), p.recorder.as_mut()) {
+            record(rec, StepInput::Button(b), Some(pressed));
+            show_count(&weak, rec);
+        }
+    });
+    let (weak, p) = (window.as_weak(), Rc::clone(pages));
+    ed.on_record_wheel(move |id| {
+        let mut p = p.borrow_mut();
+        if let (Some(b), Some(rec)) = (editor::mouse_from_id(&id), p.recorder.as_mut()) {
+            record(rec, StepInput::Button(b), None);
+            show_count(&weak, rec);
+        }
+    });
+}
+
+/// Ajoute un événement : appui, relâchement, ou entrée tapée (`None`).
+fn record(rec: &mut Recorder, input: StepInput, pressed: Option<bool>) {
+    let now = Instant::now();
+    match pressed {
+        Some(true) => rec.press(input, now),
+        Some(false) => rec.release(input, now),
+        None => rec.tap(input, now),
+    }
+}
+
+fn show_count(weak: &slint::Weak<ui::AppWindow>, rec: &Recorder) {
+    if let Some(w) = weak.upgrade() {
+        w.global::<ui::Editor>()
+            .set_recorded(i32::try_from(rec.len()).unwrap_or(i32::MAX));
+    }
+}
+
 /// Remplit le formulaire avec le binding actuel du bouton.
 fn open_editor(window: &ui::AppWindow, p: &mut Pages, button: &str) {
     let Ok(button) = button.parse::<Button>() else {
@@ -529,14 +625,17 @@ fn open_editor(window: &ui::AppWindow, p: &mut Pages, button: &str) {
     p.steps.set_vec(rows);
     ed.set_key_target(-1);
     ed.set_capturing(false);
+    ed.set_recording(false);
     ed.set_error(ui::EditorError::None);
     p.capture = KeyCapture::default();
+    p.recorder = None;
 }
 
 fn close_editor(window: &ui::AppWindow) {
     let ed = window.global::<ui::Editor>();
     ed.set_button(SharedString::new());
     ed.set_capturing(false);
+    ed.set_recording(false);
     ed.set_error(ui::EditorError::None);
 }
 

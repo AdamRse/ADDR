@@ -129,6 +129,19 @@ impl KeyCapture {
     }
 }
 
+/// Position physique (keycode evdev) d'une touche Slint, sans ses modificateurs : touche
+/// spéciale ou première touche directe du caractère selon le layout (`None` : touche morte…).
+pub fn key_of(text: &str, keymap: &Keymap) -> Option<KeyCode> {
+    let mut chars = text.chars();
+    let (Some(ch), None) = (chars.next(), chars.next()) else {
+        return None;
+    };
+    special_key(ch).or_else(|| match keymap.chords_for(ch) {
+        Some([chord]) => Some(chord.key),
+        _ => None,
+    })
+}
+
 /// Ajoute les modificateurs tenus à ceux qu'exige le caractère (Shift pour « A »…).
 fn with_held_modifiers(mut chord: Chord, input: KeyInput<'_>) -> Chord {
     let altgr = chord.modifiers.contains(&Modifier::AltGr);
@@ -298,5 +311,16 @@ mod tests {
             c.on_event(at, &fr),
             Some(chord("KEY_0", &[Modifier::AltGr]))
         );
+    }
+
+    #[test]
+    fn key_of_ignores_modifiers_needed_by_the_character() {
+        let fr = keymap("fr");
+        let key = |name: &str| name.parse::<KeyCode>().ok();
+        assert_eq!(key_of("A", &fr), key("KEY_Q"));
+        assert_eq!(key_of("a", &fr), key("KEY_Q"));
+        assert_eq!(key_of("@", &fr), key("KEY_0"));
+        assert_eq!(key_of("\u{0010}", &fr), key("KEY_LEFTSHIFT"));
+        assert_eq!(key_of("ab", &fr), None);
     }
 }
