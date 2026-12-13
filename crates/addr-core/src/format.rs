@@ -155,6 +155,10 @@ mod tests {
             Action::LoadoutSet {
                 id: "default".parse().unwrap(),
             },
+            Action::Exec {
+                program: "obs".into(),
+                args: vec!["--startreplaybuffer".into(), "a \"b\"".into()],
+            },
         ];
         let mut l = Loadout::new("Counter-Strike 2");
         l.window_classes = vec![
@@ -176,7 +180,7 @@ mod tests {
     #[test]
     fn round_trip_all_actions() {
         let l = full();
-        assert_eq!(l.bindings.len(), 14);
+        assert_eq!(l.bindings.len(), 15);
         let text = to_toml(&l).unwrap();
         assert!(text.contains("\nschema_version = 2\n"), "{text}");
         assert_eq!(parse(&text).unwrap(), l);

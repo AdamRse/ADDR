@@ -20,6 +20,10 @@ impl Limits {
     pub const DELAY_MAX_MS: u32 = 60_000;
     /// Répétitions max. (`mode = { times = N }`).
     pub const TIMES_MAX: u32 = 1_000;
+    /// Nombre max. d'arguments d'une commande (`Exec`).
+    pub const ARGS_MAX: usize = 64;
+    /// Longueur max. d'une commande, programme et arguments compris (octets).
+    pub const COMMAND_MAX: usize = 4096;
     /// DPI minimal.
     pub const DPI_MIN: u32 = 100;
     /// DPI maximal.

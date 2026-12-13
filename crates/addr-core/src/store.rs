@@ -60,6 +60,10 @@ pub enum StoreError {
     /// Règles du modèle non respectées.
     #[error(transparent)]
     Invalid(#[from] ValidationErrors),
+    /// Le Loadout importé lance des commandes : import à confirmer (`allow_commands`).
+    /// Contient les commandes, une par élément (« side_3 : obs --startreplaybuffer »).
+    #[error("ce Loadout lance des commandes :\n  {}", .0.join("\n  "))]
+    CommandsNeedConfirmation(Vec<String>),
     /// Aucun nom ou identifiant libre trouvé.
     #[error("impossible de trouver un nom libre pour « {0} »")]
     NoFreeName(String),
@@ -90,6 +94,9 @@ pub struct ImportOptions {
     pub name: Option<String>,
     /// Écrase le Loadout de même nom au lieu de renommer l'import.
     pub replace: bool,
+    /// Accepte un Loadout qui lance des commandes (action `Exec`) ; sinon l'import est refusé
+    /// par [`StoreError::CommandsNeedConfirmation`], sans rien écrire.
+    pub allow_commands: bool,
 }
 
 /// Résultat d'un import.
@@ -345,9 +352,7 @@ impl Store {
             if let Some(name) = opts.name.as_ref().filter(|_| single) {
                 loadout.name = name.clone();
             }
-            report
-                .imported
-                .push(self.import_loadout(loadout, opts.replace)?);
+            report.imported.push(self.import_loadout(loadout, opts)?);
         }
         Ok(report)
     }
@@ -362,12 +367,20 @@ impl Store {
         if let Some(name) = &opts.name {
             loadout.name = name.clone();
         }
-        self.import_loadout(loadout, opts.replace)
+        self.import_loadout(loadout, opts)
     }
 
     /// Enregistre un Loadout importé (validé), en gérant les conflits de nom.
-    fn import_loadout(&self, mut loadout: Loadout, replace: bool) -> Result<Imported> {
+    fn import_loadout(&self, mut loadout: Loadout, opts: &ImportOptions) -> Result<Imported> {
         loadout.validate().map_err(ValidationErrors)?;
+        let commands: Vec<String> = loadout
+            .commands()
+            .map(|(b, c)| format!("{b} : {c}"))
+            .collect();
+        if !commands.is_empty() && !opts.allow_commands {
+            return Err(StoreError::CommandsNeedConfirmation(commands));
+        }
+        let replace = opts.replace;
         let wanted = loadout.name.clone();
 
         if let Some(existing) = self.find_by_name(&wanted)? {
@@ -737,6 +750,23 @@ mod tests {
     }
 
     #[test]
+    fn importing_commands_needs_confirmation() {
+        let (_tmp, s) = store();
+        let text = "schema_version = 2\nname = \"OBS\"\n[bindings.side_3]\naction = { type = \"exec\", program = \"obs\", args = [\"--startreplaybuffer\"] }\n";
+        let err = s.import_str(text, &ImportOptions::default()).unwrap_err();
+        let StoreError::CommandsNeedConfirmation(cmds) = err else {
+            panic!("{err:?}");
+        };
+        assert_eq!(cmds, ["side_3 : obs --startreplaybuffer"]);
+        assert!(!s.exists(&id("obs")));
+        let opts = ImportOptions {
+            allow_commands: true,
+            ..ImportOptions::default()
+        };
+        assert_eq!(s.import_str(text, &opts).unwrap().id, id("obs"));
+    }
+
+    #[test]
     fn invalid_backup_changes_nothing() {
         let (_tmp, s) = store();
         let cs2 = s.create("CS2").unwrap();
@@ -909,6 +939,7 @@ mod tests {
         let opts = ImportOptions {
             name: Some("Mon CS".into()),
             replace: false,
+            ..ImportOptions::default()
         };
         let imp = s.import_str(&text, &opts).unwrap();
         assert_eq!((imp.id.as_str(), imp.renamed), ("mon-cs", false));
@@ -920,6 +951,7 @@ mod tests {
         let opts = ImportOptions {
             name: None,
             replace: true,
+            ..ImportOptions::default()
         };
         let imp = s.import_str(&changed_text, &opts).unwrap();
         assert_eq!((imp.id, imp.replaced), (cs.clone(), true));
@@ -940,6 +972,7 @@ mod tests {
         let opts = ImportOptions {
             name: Some(" ".into()),
             replace: false,
+            ..ImportOptions::default()
         };
         assert!(
             s.import_str("schema_version = 1\nname = \"x\"", &opts)

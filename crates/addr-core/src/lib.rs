@@ -12,6 +12,7 @@ pub mod action;
 pub mod backup;
 pub mod button;
 pub mod color;
+pub mod command;
 pub mod config;
 pub mod dpi;
 #[cfg(feature = "foreign")]

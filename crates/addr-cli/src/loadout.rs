@@ -63,6 +63,9 @@ pub enum Command {
         /// Écrase le Loadout de même nom au lieu de renommer.
         #[arg(long)]
         replace: bool,
+        /// Accepte un Loadout qui lance des commandes (action `exec`) : vérifiez-les d'abord.
+        #[arg(long)]
+        allow_commands: bool,
     },
     /// Supprime un Loadout (« Défaut » est protégé).
     Rm {
@@ -113,8 +116,19 @@ pub fn run(cmd: Command) -> anyhow::Result<()> {
             file,
             name,
             replace,
+            allow_commands,
         } => {
-            let report = store.import_any_file(&file, &ImportOptions { name, replace })?;
+            let opts = ImportOptions {
+                name,
+                replace,
+                allow_commands,
+            };
+            let report = match store.import_any_file(&file, &opts) {
+                Err(e @ addr_core::StoreError::CommandsNeedConfirmation(_)) => {
+                    anyhow::bail!("{e}\nVérifiez-les, puis relancez avec --allow-commands.")
+                }
+                r => r?,
+            };
             if let Some(source) = report.source {
                 println!("Export {source} : {} Loadout(s)", report.imported.len());
             }
