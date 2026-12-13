@@ -21,6 +21,7 @@
   - `Sequence` : liste de pas `{press|release|tap, key|button, delay_ms}`. Modes : une fois, répéter tant que le bouton est maintenu, bascule on/off, N fois.
   - `DpiUp`, `DpiDown` (bornés), `DpiCycle` (boucle), `DpiShift` (sniper, DPI temporaire tant que le bouton est maintenu ; sans valeur : `sniper` du Loadout, sinon palier sniper de la souris). Valeurs actives seulement.
   - `LoadoutNext`, `LoadoutPrev`, `LoadoutSet(id)`.
+  - `Exec` : programme + arguments, lancé à chaque appui sans shell (pas de `|`, `&&`, `$VAR` ; `~/` remplacé par le dossier personnel). Saisi en une ligne (guillemets pour les espaces). Un Loadout importé qui en contient est confirmé avant l'écriture (GUI : liste des commandes ; CLI : `--allow-commands`).
   - `Disabled`, `Default` (comportement d'origine).
 
 ## Layouts clavier (critique)

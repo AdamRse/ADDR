@@ -5,7 +5,6 @@ Pas de tache terminée, la tache est supprimée dans le dernier commit.
 ## Idées
 - **Couche secondaire (« shift »)** : une action `Layer` qui, tant que le bouton est maintenu, active un second jeu de bindings sur les autres boutons (12 latéraux → 24 actions). Section optionnelle `[layer.bindings]` dans le Loadout, onglet « Couche 2 » sur la page Boutons.
 - **Appui long et double appui** : une action différente selon que le bouton est tapé, tenu (> N ms) ou tapé deux fois. Tâche tokio avec un minuteur (pas de polling), délai réglable par Loadout.
-- **Action « Lancer une commande »** : nouvelle variante `Exec` (programme + arguments, sans shell), lancée par `addrd` en tâche détachée. Utile pour OBS, un script ou un lanceur. Dans la GUI, avertir qu'un Loadout importé peut contenir des commandes (confirmation à l'import).
 - **Enregistreur de séquence** : bouton « Enregistrer » dans l'éditeur de séquence, qui capture les touches et clics avec leurs délais réels, puis les convertit en pas (délais arrondis, et option « délais fixes »).
 - **Menu de la zone de notification** : liste des Loadouts (le Loadout actif coché) pour en changer sans ouvrir la fenêtre, entrée « Mettre le remap en pause ». L'infobulle de l'icône indique le Loadout actif et le DPI.
 - **Pause du remap** : commande `addr pause|resume` (D-Bus) qui rend tous les boutons à leur comportement d'origine sans arrêter le démon (utile sur le bureau ou pour dépanner). Le grab est libéré pendant la pause.

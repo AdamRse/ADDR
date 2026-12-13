@@ -87,6 +87,7 @@ addr loadout use counter-strike-2          # choisit le Loadout actif
 addr loadout export counter-strike-2 cs2.toml   # exporte (sans fichier : affiche)
 addr loadout import cs2.toml [--name N] [--replace]  # importe (renomme « Nom (2) » en cas de conflit)
 addr loadout import profil.ckb                       # aussi les exports ckb-next (.ckb) et iCue (.cueprofile)
+addr loadout import obs.toml --allow-commands        # requis si le Loadout lance des commandes (vérifiez-les)
 addr loadout rm counter-strike-2           # supprime
 ```
 Si le démon tourne, `addr loadout use` lui transmet le choix et il l'applique aussitôt ; les autres modifications lui sont signalées.
@@ -103,6 +104,7 @@ addr bind dpi_down dpi shift 400           # DPI temporaire tant que le bouton e
 addr bind dpi_up dpi cycle                 # dpi up | down | cycle | shift [DPI]
 addr bind wheel_click loadout next         # loadout next | prev | ID
 addr bind side_6 disabled                  # le bouton ne fait plus rien
+addr bind side_7 exec -- obs --startreplaybuffer   # lance un programme (sans shell ; « ~/ » accepté)
 addr unbind side_6                         # comportement d'origine
 addr bind --help                           # toute la syntaxe
 ```
