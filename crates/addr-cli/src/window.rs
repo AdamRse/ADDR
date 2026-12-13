@@ -87,13 +87,16 @@ pub fn run(command: Option<Command>) -> anyhow::Result<()> {
     }
 }
 
-/// Démon requis : la fenêtre active n'est connue que de lui (via le script KWin).
+/// Démon requis : la fenêtre active n'est connue que de lui (via son backend de compositeur).
 async fn daemon() -> anyhow::Result<AddrProxy<'static>> {
     let Some((_, proxy)) = bus::daemon().await else {
         bail!("addrd ne tourne pas (lancement : systemctl --user start addrd)");
     };
     if proxy.window_backend().await?.is_empty() {
-        bail!("détection de fenêtre indisponible : seul KDE Plasma (KWin) est pris en charge");
+        bail!(
+            "détection de fenêtre indisponible : bureaux pris en charge : KDE Plasma, GNOME \
+             (après une reconnexion), Hyprland, Sway"
+        );
     }
     Ok(proxy)
 }

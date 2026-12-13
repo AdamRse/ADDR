@@ -292,8 +292,8 @@ msgstr "Capture the next window"
 msgid "Cliquez ensuite sur la fenêtre du jeu : sa classe est ajoutée comme règle."
 msgstr "Then click the game window: its class is added as a rule."
 
-msgid "Nécessite le démon et la détection de fenêtre (KDE Plasma)."
-msgstr "Requires the daemon and window detection (KDE Plasma)."
+msgid "Nécessite le démon et la détection de fenêtre (KDE Plasma, GNOME, Hyprland, Sway)."
+msgstr "Requires the daemon and window detection (KDE Plasma, GNOME, Hyprland, Sway)."
 
 msgid "En attente : cliquez sur la fenêtre du jeu…"
 msgstr "Waiting: click the game window…"
