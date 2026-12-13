@@ -60,7 +60,9 @@ for f in /usr/bin/addr /usr/bin/addrd /usr/bin/addr-gui /usr/bin/addr-uninstall 
     /usr/lib/systemd/user/addr-autostart.target \
     /usr/share/applications/io.github.adamrse.Addr.desktop \
     /usr/share/icons/hicolor/256x256/apps/io.github.adamrse.Addr.png \
-    /usr/share/metainfo/io.github.adamrse.Addr.metainfo.xml /usr/share/doc/addr/copyright; do
+    /usr/share/metainfo/io.github.adamrse.Addr.metainfo.xml /usr/share/doc/addr/copyright \
+    /usr/share/gnome-shell/extensions/addr-window@adamrse.github.io/metadata.json \
+    /usr/share/gnome-shell/extensions/addr-window@adamrse.github.io/extension.js; do
     [ -e "$f" ] || fail "fichier manquant : $f"
 done
 ok "fichiers présents"

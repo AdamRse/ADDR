@@ -57,6 +57,7 @@ if [ -n "$USER_HOME" ]; then
         "$USER_HOME/.local/share/applications/$APP_ID.desktop" \
         "$USER_HOME/.local/share/icons/hicolor/256x256/apps/$APP_ID.png" \
         "$USER_HOME/.local/share/icons/hicolor/scalable/apps/$APP_ID.svg"
+    rm -rf "$USER_HOME/.local/share/gnome-shell/extensions/addr-window@adamrse.github.io"
     systemctl --user -M "$USER_NAME@" daemon-reload >/dev/null 2>&1 || true
 fi
 if command -v udevadm >/dev/null 2>&1; then
