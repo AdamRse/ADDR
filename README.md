@@ -167,8 +167,11 @@ radius = 10
 ```
 Valeurs modifiables : couleurs `bg`, `surface`, `surface_alt`, `border`, `text`, `text_muted`, `accent`, `accent_text`, `success`, `warning`, `danger` (`"#rrggbb"`) ; tailles `radius` (0–32), `spacing` (2–32), `font_size` (8–32). Une valeur invalide est ignorée et signalée (`addr-gui` lancé dans un terminal), les autres s'appliquent.
 
-### Loadout selon la fenêtre active (KDE Plasma)
-Un Loadout s'applique tout seul quand la fenêtre d'un jeu prend le focus. Quand vous la quittez, le Loadout choisi à la main (`addr loadout use`, souvent « Défaut ») revient. Rien à installer : le démon charge un petit script dans KWin à son démarrage et le retire à son arrêt. Il ne réagit qu'aux changements de focus, sans polling.
+### Loadout selon la fenêtre active (KDE Plasma, GNOME, Hyprland, Sway)
+Un Loadout s'applique tout seul quand la fenêtre d'un jeu prend le focus. Quand vous la quittez, le Loadout choisi à la main (`addr loadout use`, souvent « Défaut ») revient. Le démon ne réagit qu'aux changements de focus, sans polling, et reconnaît le bureau tout seul :
+- **KDE Plasma** : rien à installer, le démon charge un petit script dans KWin à son démarrage et le retire à son arrêt.
+- **GNOME** (45 et plus) : une extension « ADDR window detection » est installée avec ADDR et activée par le démon. GNOME ne la voit qu'à l'ouverture de session suivante : **déconnectez-vous puis reconnectez-vous une fois** après l'installation.
+- **Hyprland, Sway** : rien à installer, le démon lit les événements du compositeur.
 
 Une règle compare un texte à la **classe** de la fenêtre (Proton : `steam_app_730`, natif : `cs2`), en nom exact par défaut ou en « contient » avec `--contains`. Les majuscules sont ignorées, sauf avec `--case-sensitive`. Si deux Loadouts reconnaissent la même fenêtre, une règle exacte l'emporte sur une règle « contient ».
 ```sh

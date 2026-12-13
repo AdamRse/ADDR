@@ -1,0 +1,7 @@
+{
+  "uuid": "addr-window@adamrse.github.io",
+  "name": "ADDR window detection",
+  "description": "Reports the focused window to the ADDR daemon (addrd), which switches the mouse Loadout. Enabled by addrd itself.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "url": "https://github.com/AdamRse/ADDR"
+}

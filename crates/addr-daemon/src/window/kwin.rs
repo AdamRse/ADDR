@@ -66,11 +66,7 @@ impl WindowWatcher for Kwin {
     }
 
     fn detect<'a>(&'a self, conn: &'a zbus::Connection) -> BoxFuture<'a, bool> {
-        Box::pin(async move {
-            let kde = std::env::var("XDG_CURRENT_DESKTOP")
-                .is_ok_and(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("KDE")));
-            kde || kwin_running(conn).await
-        })
+        Box::pin(async move { super::desktop_is("KDE") || kwin_running(conn).await })
     }
 
     fn start<'a>(

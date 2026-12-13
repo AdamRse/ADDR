@@ -44,6 +44,10 @@ install -D -m 0755 target/release/addr-gui "$BIN_DIR/addr-gui"
 mkdir -p "$DATA_DIR/applications"
 sed "s|@BINDIR@|$BIN_DIR|g" "packaging/desktop/$APP_ID.desktop" > "$DATA_DIR/applications/$APP_ID.desktop"
 install -D -m 0644 images/icons/app-256.png "$DATA_DIR/icons/hicolor/256x256/apps/$APP_ID.png"
+# Extension GNOME Shell de détection de fenêtre (activée par addrd ; vue par GNOME à la
+# prochaine ouverture de session).
+GNOME_EXT=packaging/gnome/addr-window@adamrse.github.io
+install -D -m 0644 -t "$DATA_DIR/gnome-shell/extensions/addr-window@adamrse.github.io" "$GNOME_EXT/metadata.json" "$GNOME_EXT/extension.js"
 command -v update-desktop-database >/dev/null && update-desktop-database "$DATA_DIR/applications" || true
 echo "Installé : $BIN_DIR/addr-gui, ADDR dans le menu des applications"
 mkdir -p "$UNIT_DIR"

@@ -53,6 +53,9 @@ sed "s|@BINDIR@|/usr/bin|g" "packaging/desktop/$APP_ID.desktop" > "$STAGE/usr/sh
 install -D -m 0644 images/icons/app-256.png "$STAGE/usr/share/icons/hicolor/256x256/apps/$APP_ID.png"
 install -D -m 0644 "packaging/desktop/$APP_ID.metainfo.xml" "$STAGE/usr/share/metainfo/$APP_ID.metainfo.xml"
 install -D -m 0644 packaging/deb/copyright "$STAGE/usr/share/doc/addr/copyright"
+# Extension GNOME Shell de détection de fenêtre (activée par addrd).
+GNOME_EXT=packaging/gnome/addr-window@adamrse.github.io
+install -D -m 0644 -t "$STAGE/usr/share/gnome-shell/extensions/addr-window@adamrse.github.io" "$GNOME_EXT/metadata.json" "$GNOME_EXT/extension.js"
 
 # Dépendances vers les bibliothèques liées, calculées par dpkg-shlibdeps (il exige un
 # fichier debian/control dans le dossier courant : un dossier temporaire suffit).

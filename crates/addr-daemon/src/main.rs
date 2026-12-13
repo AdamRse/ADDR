@@ -100,13 +100,17 @@ async fn run() -> anyhow::Result<()> {
     // changement) par D-Bus ou par ce canal.
     let (window_tx, mut windows) = mpsc::unbounded_channel();
     let mut watcher = window::start(&conn, &window_tx).await;
-    if let Some(w) = &watcher {
-        let mut s = service.get_mut().await;
-        s.window_backend = w.name().to_owned();
-        if let Err(e) = s.window_backend_changed(service.signal_emitter()).await {
-            log::warn!("signal D-Bus : {e}");
+    // Aucun compositeur reconnu (démon lancé avant lui) : attente de son socket Wayland.
+    let mut waiting = match &watcher {
+        Some(w) => {
+            set_window_backend(&service, w.name()).await;
+            None
         }
-    }
+        None => Some(Box::pin(window::wait_and_start(
+            conn.clone(),
+            window_tx.clone(),
+        ))),
+    };
 
     let mut sigterm = signal(SignalKind::terminate())?;
     let mut sigint = signal(SignalKind::interrupt())?;
@@ -123,6 +127,16 @@ async fn run() -> anyhow::Result<()> {
             }
             Some(request) = requests.recv() => on_request(&service, &request).await,
             Some(window) = windows.recv() => on_window(&service, window, &conn).await,
+            found = async { waiting.as_mut()?.await }, if waiting.is_some() => {
+                waiting = None;
+                match found {
+                    Some(w) => {
+                        set_window_backend(&service, w.name()).await;
+                        watcher = Some(w);
+                    }
+                    None => log::info!("détection de fenêtre indisponible"),
+                }
+            }
             _ = sighup.recv() => on_reload(&service).await,
             _ = sigterm.recv() => break Ok(()),
             _ = sigint.recv() => break Ok(()),
@@ -177,6 +191,15 @@ async fn on_window(
     let before = s.snapshot();
     s.on_window(window, conn);
     notify(service, &s, &before).await;
+}
+
+/// Publie le backend de détection de fenêtre démarré (propriété `WindowBackend`).
+async fn set_window_backend(service: &InterfaceRef<Service>, name: &str) {
+    let mut s = service.get_mut().await;
+    s.window_backend = name.to_owned();
+    if let Err(e) = s.window_backend_changed(service.signal_emitter()).await {
+        log::warn!("signal D-Bus : {e}");
+    }
 }
 
 async fn on_reload(service: &InterfaceRef<Service>) {
