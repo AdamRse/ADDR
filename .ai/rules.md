@@ -56,7 +56,7 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - L'éditeur de binding valide tout le brouillon avant l'envoi, avec Enregistrer/Annuler (D59).
 - Dialogues de fichiers par le portail XDG, sans dépendance (D58).
 - Capture d'écran d'une page : `ADDR_GUI_PAGE`, `ADDR_GUI_EDIT` (D61).
-- Images : originaux dans `images/logos/`, versions réduites (taille max = la plus grande affichée) générées dans `images/icons/` par `scripts/resize-images.sh` ; seules ces dernières sont embarquées ou installées (D72).
+- Images : originaux dans `images/logos/` et `images/layers/`, versions réduites (taille max = la plus grande affichée) générées dans `images/icons/` par `scripts/resize-images.sh` ; seules ces dernières sont embarquées ou installées (D72).
 - Modèle d'un `for` déjà affiché : mis à jour en place (`sync_rows`), jamais remplacé (recrée les lignes, coupe glissé et saisie). Page à curseurs : `mouse-drag-pan-enabled: false`, jamais basculé pendant un geste (D81).
 - Enregistreur de séquence : capture dans la fenêtre seulement, délais réels à la ms, remplace les pas (D84).
 - Page DPI : un seul DPI par palier (X = Y) ; modifier un palier retire son `dpi_y` (D71).

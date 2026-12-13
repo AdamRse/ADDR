@@ -82,6 +82,8 @@ component LightPreview inherits Rectangle {
     // Le fond noir de l'image s'arrête sur un cadre arrondi, comme les cartes de l'interface.
     border-radius: Theme.radius * 2;
     clip: true;
+    // Fond noir comme celui de l'image : masque ses bords semi-transparents (thème clair).
+    background: #000000;
     // Du fond vers le dessus : la dernière zone recouvre les précédentes.
     property <[LightArea]> areas: [
         { index: 3, x: 0, y: 244, w: 134, h: 303 },
