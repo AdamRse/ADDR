@@ -20,6 +20,7 @@ anyhow.workspace = true
 env_logger.workspace = true
 inotify.workspace = true
 log.workspace = true
+image-webp.workspace = true
 png.workspace = true
 serde.workspace = true
 sha2.workspace = true
@@ -28,6 +29,7 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["macros", "sync", "time"] }
 ureq.workspace = true
 zbus = { workspace = true, features = ["service"] }
+zune-bmp.workspace = true
 zune-core.workspace = true
 zune-jpeg.workspace = true
 

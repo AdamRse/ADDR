@@ -23,7 +23,7 @@ pub enum FileKind {
     Loadout,
     /// Sauvegarde complète.
     Backup,
-    /// Image de profil (PNG, JPEG).
+    /// Image de profil (PNG, JPEG, BMP, WebP).
     Image,
 }
 
@@ -69,9 +69,12 @@ fn filters(kind: FileKind, open: bool) -> Vec<(String, Vec<(u32, String)>)> {
         return vec![("Sauvegarde ADDR (*.toml)".to_owned(), vec![glob("*.toml")])];
     }
     if kind == FileKind::Image {
-        let globs = ["*.png", "*.jpg", "*.jpeg", "*.PNG", "*.JPG", "*.JPEG"];
+        let globs = [
+            "*.png", "*.jpg", "*.jpeg", "*.bmp", "*.webp", "*.PNG", "*.JPG", "*.JPEG", "*.BMP",
+            "*.WEBP",
+        ];
         return vec![(
-            "Image (*.png, *.jpg, *.jpeg)".to_owned(),
+            "Image (*.png, *.jpg, *.jpeg, *.bmp, *.webp)".to_owned(),
             globs.iter().map(|g| glob(g)).collect(),
         )];
     }
