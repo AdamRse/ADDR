@@ -1131,3 +1131,54 @@ mod tests {
         assert_eq!(broken.name(), "broken");
     }
 }
+
+/// Essai réel du contrôle du démon (service `addrd` installé et actif, bus de session).
+#[cfg(test)]
+mod daemon_control {
+    use super::*;
+    use std::sync::mpsc as std_mpsc;
+
+    /// Attend une mise à jour qui satisfait `pred` (10 s max) ; erreur si une `Error` arrive.
+    fn wait_for(rx: &std_mpsc::Receiver<Update>, what: &str, pred: impl Fn(&Update) -> bool) {
+        let end = std::time::Instant::now() + Duration::from_secs(12);
+        loop {
+            let left = end.saturating_duration_since(std::time::Instant::now());
+            let u = rx
+                .recv_timeout(left)
+                .unwrap_or_else(|_| panic!("{what} : rien reçu"));
+            if let Update::Error(kind, detail) = &u {
+                panic!("{what} : erreur {kind:?} ({detail})");
+            }
+            if pred(&u) {
+                return;
+            }
+        }
+    }
+
+    fn running(u: &Update, on: bool) -> bool {
+        matches!(u, Update::State(s) if s.daemon_running == on)
+    }
+
+    #[test]
+    #[ignore = "arrête et relance le vrai service addrd"]
+    fn stop_start_restart() {
+        let (utx, urx) = std_mpsc::channel();
+        let store = Store::open_default().unwrap();
+        let tx = spawn(store, move |u| drop(utx.send(u))).unwrap();
+        wait_for(&urx, "état initial", |u| running(u, true));
+
+        tx.send(Command::StopDaemon).unwrap();
+        wait_for(&urx, "arrêt", |u| running(u, false));
+        wait_for(&urx, "fin d'arrêt", |u| {
+            matches!(u, Update::Stopping(false))
+        });
+
+        tx.send(Command::StartDaemon).unwrap();
+        wait_for(&urx, "démarrage", |u| matches!(u, Update::Starting(false)));
+
+        tx.send(Command::RestartDaemon).unwrap();
+        wait_for(&urx, "redémarrage", |u| {
+            matches!(u, Update::Notice(Notice::DaemonRestarted))
+        });
+    }
+}
