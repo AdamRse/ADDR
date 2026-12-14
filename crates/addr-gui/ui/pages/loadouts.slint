@@ -54,11 +54,13 @@ component LoadoutCard inherits Rectangle {
     callback pin(on: bool);
     callback favorite(on: bool);
 
+    // Survol de la carte ou de l'un de ses boutons (posés au-dessus de `area`).
+    property <bool> hovered: area.has-hover || pin-button.hovered || star-button.hovered;
     height: layout.preferred-height;
     border-radius: Theme.radius;
     border-width: 1px;
     border-color: root.selected ? Theme.accent : Theme.border;
-    background: root.selected ? Theme.surface-alt : area.has-hover ? Theme.surface-alt.transparentize(50%) : Theme.surface;
+    background: root.selected ? Theme.surface-alt : root.hovered ? Theme.surface-alt.transparentize(50%) : Theme.surface;
     accessible-role: list-item;
     accessible-label: root.item.name;
     accessible-item-selected: root.selected;
@@ -96,18 +98,28 @@ component LoadoutCard inherits Rectangle {
                     horizontal-stretch: 1;
                 }
 
-                // Épingle et étoile : visibles si actives, ou au survol de la carte.
-                if root.item.error == "" && (root.item.pinned || area.has-hover): IconButton {
+                // Épingle et étoile : toujours présentes dans la mise en page (hauteur et
+                // position fixes, sinon le survol les fait bouger en boucle), mais
+                // invisibles tant qu'elles sont inactives et que la carte n'est pas survolée.
+                pin-button := IconButton {
                     icon: Icons.pin;
+                    icon-size: Theme.font-size * 1.3;
                     label: root.item.pinned ? @tr("Désépingler") : @tr("Épingler");
                     tone: root.item.pinned ? Theme.accent : Theme.text-muted;
+                    filled: root.item.pinned;
+                    visible: root.item.error == "";
+                    opacity: root.item.pinned || root.hovered ? 1 : 0;
                     clicked => { root.pin(!root.item.pinned); }
                 }
 
-                if root.item.error == "" && (root.item.favorite || area.has-hover): IconButton {
+                star-button := IconButton {
                     icon: Icons.star;
+                    icon-size: Theme.font-size * 1.3;
                     label: root.item.favorite ? @tr("Retirer des favoris") : @tr("Ajouter aux favoris");
                     tone: root.item.favorite ? Theme.accent : Theme.text-muted;
+                    filled: root.item.favorite;
+                    visible: root.item.error == "";
+                    opacity: root.item.favorite || root.hovered ? 1 : 0;
                     clicked => { root.favorite(!root.item.favorite); }
                 }
 
@@ -209,7 +221,7 @@ export component LoadoutsPage inherits Rectangle {
 
         // Liste des Loadouts.
         VerticalLayout {
-            width: Theme.font-size * 17;
+            width: Theme.font-size * 18;
             spacing: Theme.spacing;
 
             Text {
