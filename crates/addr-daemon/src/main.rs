@@ -19,6 +19,7 @@ mod notify;
 mod presence;
 mod remap;
 mod rgb;
+mod sleep;
 mod window;
 
 use std::process::ExitCode;
@@ -32,6 +33,7 @@ use crate::apply::ModelApplier;
 use crate::daemon::Daemon;
 use crate::dbus::Service;
 use crate::hotplug::Hotplug;
+use crate::sleep::SleepWatcher;
 
 fn main() -> ExitCode {
     // Niveau `info` par défaut ; `RUST_LOG=debug addrd` pour le détail. Sortie : journal systemd.
@@ -94,6 +96,8 @@ async fn run() -> anyhow::Result<()> {
         .object_server()
         .interface::<_, Service>(addr_ipc::OBJECT_PATH)
         .await?;
+    // Abonnement avant toute application : une sortie de veille n'est jamais manquée.
+    let mut sleep = SleepWatcher::new().await;
     // Souris déjà branchée au démarrage.
     on_hotplug(&service).await;
     // Détection de fenêtre : le backend signale la fenêtre active (aussitôt, puis à chaque
@@ -125,6 +129,7 @@ async fn run() -> anyhow::Result<()> {
                 }
                 on_hotplug(&service).await;
             }
+            () = sleep.resumed() => on_resume(&service).await,
             Some(request) = requests.recv() => on_request(&service, &request).await,
             Some(window) = windows.recv() => on_window(&service, window, &conn).await,
             found = async { waiting.as_mut()?.await }, if waiting.is_some() => {
@@ -168,6 +173,18 @@ async fn on_hotplug(service: &InterfaceRef<Service>) {
     // Change aussi quand une souris en remplace une autre d'un autre modèle.
     if s.daemon.fixed_buttons() != fixed
         && let Err(e) = s.fixed_buttons_changed(service.signal_emitter()).await
+    {
+        log::warn!("signal D-Bus : {e}");
+    }
+}
+
+async fn on_resume(service: &InterfaceRef<Service>) {
+    let mut s = service.get_mut().await;
+    let lighting = s.daemon.mouse_lighting().cloned();
+    s.daemon.on_resume();
+    // Couleurs enregistrées relues au rattachement.
+    if s.daemon.mouse_lighting() != lighting.as_ref()
+        && let Err(e) = s.mouse_lighting_changed(service.signal_emitter()).await
     {
         log::warn!("signal D-Bus : {e}");
     }

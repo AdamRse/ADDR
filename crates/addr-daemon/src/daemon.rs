@@ -340,6 +340,19 @@ impl Daemon {
             .unwrap_or_else(|| self.active.clone()))
     }
 
+    /// Sortie de veille : la souris a été réinitialisée sans être débranchée (état actif
+    /// perdu, mêmes nœuds). Elle est libérée puis rattachée, et le Loadout actif réappliqué.
+    pub fn on_resume(&mut self) {
+        if !std::mem::take(&mut self.attached) {
+            return;
+        }
+        log::info!("sortie de veille : Loadout réappliqué");
+        self.applier.detach();
+        if let Err(e) = self.apply_active() {
+            log::error!("{e}");
+        }
+    }
+
     /// Libère la souris (arrêt du démon).
     pub fn shutdown(&mut self) {
         self.release();
@@ -556,6 +569,22 @@ mod tests {
         rec.take();
         assert!(!d.on_scan(Some(mouse("001:009"))));
         assert_eq!(rec.take(), ["detach", "attach 001:009", "apply default"]);
+    }
+
+    #[test]
+    fn resume_from_sleep_reattaches_and_reapplies() {
+        let (_dir, mut d, rec) = daemon("resume");
+        // Souris absente : rien à faire.
+        d.on_resume();
+        assert!(rec.take().is_empty());
+        d.on_scan(Some(mouse("001:004")));
+        rec.take();
+        d.on_resume();
+        assert_eq!(rec.take(), ["detach", "attach 001:004", "apply default"]);
+        assert!(d.connected());
+        // Les événements udev de la reprise (même souris) ne rattachent pas une seconde fois.
+        assert!(!d.on_scan(Some(mouse("001:004"))));
+        assert!(rec.take().is_empty());
     }
 
     #[test]
