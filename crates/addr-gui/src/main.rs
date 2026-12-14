@@ -31,6 +31,7 @@ mod pages;
 mod portal;
 mod recorder;
 mod settings;
+mod snapshot;
 mod status;
 mod theme;
 mod tray;
@@ -115,6 +116,7 @@ fn main() -> anyhow::Result<()> {
         }
         slint::CloseRequestResponse::HideWindow
     });
+    snapshot::schedule(&window);
     window.show().context("affichage de la fenêtre")?;
     slint::run_event_loop_until_quit().context("boucle d'événements")?;
     Ok(())
