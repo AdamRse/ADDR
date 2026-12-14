@@ -31,6 +31,8 @@ export enum ErrorKind {
     save-lighting,
     // Le redémarrage du service addrd a échoué (détail : message de systemd ou délai).
     restart-daemon,
+    // L'arrêt du service addrd a échoué (détail : message de systemd ou délai).
+    stop-daemon,
 }
 
 // Étape de la mise à jour automatique.
@@ -90,6 +92,8 @@ export global Status {
     in property <bool> daemon-starting;
     // Redémarrage du démon demandé (Réglages), en attente.
     in property <bool> daemon-restarting;
+    // Arrêt du démon demandé (Réglages), en attente.
+    in property <bool> daemon-stopping;
     // État de la souris ; connu seulement par le démon.
     in property <bool> mouse-connected;
     in property <string> active-loadout-id;
@@ -124,6 +128,7 @@ export global Status {
 
     callback start-daemon();
     callback restart-daemon();
+    callback stop-daemon();
     callback install-update();
     callback check-update();
     callback relaunch();

@@ -54,6 +54,8 @@ pub enum Command {
     StartDaemon,
     /// Redémarre le service utilisateur `addrd` (le démarre s'il est arrêté).
     RestartDaemon,
+    /// Arrête le service utilisateur `addrd`.
+    StopDaemon,
     /// Rend un Loadout actif (identifiant).
     SelectLoadout(String),
     /// Modifie les fichiers des Loadouts.
@@ -131,6 +133,8 @@ pub enum ErrorKind {
     SaveLighting,
     /// Redémarrage du démon raté.
     RestartDaemon,
+    /// Arrêt du démon raté.
+    StopDaemon,
 }
 
 /// Information à afficher (succès).
@@ -252,6 +256,8 @@ pub enum Update {
     Starting(bool),
     /// Redémarrage du démon en cours (vrai) ou terminé (faux).
     Restarting(bool),
+    /// Arrêt du démon en cours (vrai) ou terminé (faux).
+    Stopping(bool),
     /// Erreur et son détail technique.
     Error(ErrorKind, String),
     /// Succès à signaler.
@@ -442,6 +448,7 @@ impl<F: Fn(Update)> Client<F> {
         // Redémarrage en attente : délai, et propriétaire du nom D-Bus avant la demande.
         let mut restart_deadline: Option<Pin<Box<tokio::time::Sleep>>> = None;
         let mut restart_from: Option<String> = None;
+        let mut stop_deadline: Option<Pin<Box<tokio::time::Sleep>>> = None;
         let mut files_deadline: Option<Pin<Box<tokio::time::Sleep>>> = None;
         let mut dialog: Option<DialogFuture> = None;
         let mut capture: Option<Capture> = None;
@@ -476,6 +483,18 @@ impl<F: Fn(Update)> Client<F> {
                                 Err(e) => {
                                     (self.notify)(Update::Restarting(false));
                                     self.error(ErrorKind::RestartDaemon, addr_ipc::error_message(&e));
+                                }
+                            }
+                            continue;
+                        }
+                        Command::StopDaemon => {
+                            let Some(b) = bus.as_ref().filter(|_| snap.daemon_running && stop_deadline.is_none()) else { continue };
+                            (self.notify)(Update::Stopping(true));
+                            match manage_daemon(&b.conn, "StopUnit").await {
+                                Ok(()) => stop_deadline = Some(Box::pin(tokio::time::sleep(START_TIMEOUT))),
+                                Err(e) => {
+                                    (self.notify)(Update::Stopping(false));
+                                    self.error(ErrorKind::StopDaemon, addr_ipc::error_message(&e));
                                 }
                             }
                             continue;
@@ -648,6 +667,12 @@ impl<F: Fn(Update)> Client<F> {
                     self.error(ErrorKind::RestartDaemon, "délai dépassé".into());
                     continue;
                 }
+                () = wait(&mut stop_deadline) => {
+                    stop_deadline = None;
+                    (self.notify)(Update::Stopping(false));
+                    self.error(ErrorKind::StopDaemon, "délai dépassé".into());
+                    continue;
+                }
                 (purpose, chosen) = wait_dialog(&mut dialog) => {
                     dialog = None;
                     self.file_chosen(purpose, chosen, bus.as_ref(), snap.daemon_running).await;
@@ -656,6 +681,9 @@ impl<F: Fn(Update)> Client<F> {
             snap = self.publish(bus.as_ref()).await;
             if snap.daemon_running && start_deadline.take().is_some() {
                 (self.notify)(Update::Starting(false));
+            }
+            if !snap.daemon_running && stop_deadline.take().is_some() {
+                (self.notify)(Update::Stopping(false));
             }
             if restart_deadline.is_some()
                 && let Some(b) = bus.as_ref()
@@ -944,7 +972,7 @@ async fn read_daemon(proxy: &AddrProxy<'_>, snap: &mut Snapshot) -> zbus::Result
     Ok(active)
 }
 
-/// Démarre (`StartUnit`) ou redémarre (`RestartUnit`) le service utilisateur par le
+/// Démarre (`StartUnit`), redémarre (`RestartUnit`) ou arrête (`StopUnit`) le service utilisateur par le
 /// gestionnaire systemd de la session (sans sudo). Rend la main dès la tâche créée.
 async fn manage_daemon(conn: &zbus::Connection, method: &str) -> zbus::Result<()> {
     conn.call_method(
