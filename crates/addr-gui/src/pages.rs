@@ -150,15 +150,14 @@ fn refresh(window: &ui::AppWindow, p: &Pages) {
         .loadouts
         .iter()
         .map(|e| {
-            let (bindings, rules, error, pinned, favorite) = match &e.loadout {
+            let (bindings, rules, error, favorite) = match &e.loadout {
                 Ok(l) => (
                     l.bindings.len(),
                     l.window_classes.len(),
                     String::new(),
-                    l.pinned,
                     l.favorite,
                 ),
-                Err(err) => (0, 0, err.clone(), false, false),
+                Err(err) => (0, 0, err.clone(), false),
             };
             ui::LoadoutRow {
                 image: e.image.as_ref().map(slint_image).unwrap_or_default(),
@@ -168,7 +167,6 @@ fn refresh(window: &ui::AppWindow, p: &Pages) {
                 error: error.into(),
                 bindings: count(bindings),
                 rules: count(rules),
-                pinned,
                 favorite,
             }
         })
@@ -318,8 +316,6 @@ fn connect_loadouts(window: &ui::AppWindow, pages: &Shared) {
     });
     let send = edit(pages);
     lo.on_remove(move |id| send(Edit::Remove { id: id.into() }));
-    let send = edit(pages);
-    lo.on_set_pinned(move |id, on| send(Edit::SetPinned { id: id.into(), on }));
     let send = edit(pages);
     lo.on_set_favorite(move |id, on| send(Edit::SetFavorite { id: id.into(), on }));
     let send = edit(pages);

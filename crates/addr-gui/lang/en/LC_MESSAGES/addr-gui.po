@@ -1018,12 +1018,6 @@ msgstr "Restarting…"
 msgid "Redémarrer"
 msgstr "Restart"
 
-msgid "Désépingler"
-msgstr "Unpin"
-
-msgid "Épingler"
-msgstr "Pin"
-
 msgid "Retirer des favoris"
 msgstr "Remove from favorites"
 

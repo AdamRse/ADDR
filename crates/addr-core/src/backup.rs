@@ -10,7 +10,7 @@
 //! active_loadout = "cs2"
 //!
 //! [loadouts.cs2]          # identifiant = nom du fichier
-//! schema_version = 2
+//! schema_version = 3
 //! name = "CS2"
 //! ```
 

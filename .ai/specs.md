@@ -53,12 +53,11 @@
 
 ## Loadouts
 - CRUD, duplication, renommage, Loadout actif. Nom unique (insensible à la casse), 64 caractères max. « Défaut » toujours présent, non supprimable.
-- Fichier (v2 ; v1 lu sans changement) :
+- Fichier (v3 ; v1 lu sans changement, `pinned = true` d'un v2 devient `favorite = true`) :
   ```toml
-  schema_version = 2
+  schema_version = 3
   name = "Counter-Strike 2"
-  pinned = true                                                       # optionnels : épinglé, favori (ordre des listes)
-  favorite = true
+  favorite = true                                                     # optionnel : favori (en tête des listes)
   window_classes = ["cs2", { class = "steam_app_730", match = "contains", case_sensitive = true }]   # chaîne = exact, casse ignorée
   [bindings.side_1]
   label = "Grenade"
