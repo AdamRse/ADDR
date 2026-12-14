@@ -334,17 +334,6 @@ export component LoadoutsPage inherits Rectangle {
                     }
 
                     Button {
-                        text: @tr("Image…");
-                        enabled: root.readable && Status.bus-available;
-                        clicked => { Loadouts.choose-image(Loadouts.selected-id, @tr("Image de « {} »", Loadouts.selected-name)); }
-                    }
-
-                    if Loadouts.selected-has-image: Button {
-                        text: @tr("Retirer l'image");
-                        clicked => { Loadouts.remove-image(Loadouts.selected-id); }
-                    }
-
-                    Button {
                         text: @tr("Exporter…");
                         enabled: root.readable && Status.bus-available;
                         clicked => { Loadouts.export(Loadouts.selected-id, @tr("Exporter « {} »", Loadouts.selected-name)); }
@@ -355,6 +344,24 @@ export component LoadoutsPage inherits Rectangle {
                         danger: true;
                         enabled: !root.is-default;
                         clicked => { root.open(DialogMode.remove, ""); }
+                    }
+                }
+
+                // Image de profil sur sa propre rangée : avec « Retirer l'image », une rangée
+                // unique dépassait la largeur du panneau et poussait l'en-tête hors champ.
+                HorizontalLayout {
+                    spacing: Theme.spacing;
+                    alignment: start;
+
+                    Button {
+                        text: @tr("Image…");
+                        enabled: root.readable && Status.bus-available;
+                        clicked => { Loadouts.choose-image(Loadouts.selected-id, @tr("Image de « {} »", Loadouts.selected-name)); }
+                    }
+
+                    if Loadouts.selected-has-image: Button {
+                        text: @tr("Retirer l'image");
+                        clicked => { Loadouts.remove-image(Loadouts.selected-id); }
                     }
                 }
 
