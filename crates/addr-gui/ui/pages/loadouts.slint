@@ -227,12 +227,20 @@ export component LoadoutsPage inherits Rectangle {
                     alignment: start;
                     spacing: Theme.spacing * 0.5;
 
-                    for row in Loadouts.rows: LoadoutCard {
-                        item: row;
-                        selected: row.id == Loadouts.selected-id;
-                        active: row.id == Status.active-loadout-id;
-                        clicked => { Loadouts.select(row.id); }
-                        favorite(on) => { Loadouts.set-favorite(row.id, on); }
+                    // Le Loadout « default » est toujours en tête (`display_order`) :
+                    // un séparateur l'isole des autres.
+                    for row in Loadouts.rows: VerticalLayout {
+                        spacing: Theme.spacing * 0.5;
+
+                        LoadoutCard {
+                            item: row;
+                            selected: row.id == Loadouts.selected-id;
+                            active: row.id == Status.active-loadout-id;
+                            clicked => { Loadouts.select(row.id); }
+                            favorite(on) => { Loadouts.set-favorite(row.id, on); }
+                        }
+
+                        if row.id == "default" && Loadouts.rows.length > 1: Separator {}
                     }
                 }
             }
