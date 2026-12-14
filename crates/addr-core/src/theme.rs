@@ -84,6 +84,8 @@ pub struct Theme {
     pub warning: Color,
     /// Erreur, action destructrice.
     pub danger: Color,
+    /// Texte posé sur `danger` (bouton de suppression).
+    pub danger_text: Color,
     /// Arrondi des coins, en pixels logiques.
     pub radius: f32,
     /// Espacement de base, en pixels logiques.
@@ -142,6 +144,7 @@ impl Theme {
         ("success", TokenKind::Color),
         ("warning", TokenKind::Color),
         ("danger", TokenKind::Color),
+        ("danger_text", TokenKind::Color),
         ("radius", TokenKind::Size { min: 0, max: 32 }),
         ("spacing", TokenKind::Size { min: 2, max: 32 }),
         ("font_size", TokenKind::Size { min: 8, max: 32 }),
@@ -161,6 +164,7 @@ impl Theme {
             success: Color::new(0x3f, 0xb9, 0x7a),
             warning: Color::new(0xe0, 0xa4, 0x3a),
             danger: Color::new(0xe5, 0x53, 0x4b),
+            danger_text: Color::new(0xff, 0xff, 0xff),
             radius: 6.0,
             spacing: 8.0,
             font_size: 14.0,
@@ -181,6 +185,7 @@ impl Theme {
             success: Color::new(0x23, 0x93, 0x5a),
             warning: Color::new(0xb7, 0x79, 0x1f),
             danger: Color::new(0xc9, 0x37, 0x2c),
+            danger_text: Color::new(0xff, 0xff, 0xff),
             radius: 6.0,
             spacing: 8.0,
             font_size: 14.0,
@@ -258,6 +263,7 @@ impl Theme {
                     "success" => &mut self.success,
                     "warning" => &mut self.warning,
                     "danger" => &mut self.danger,
+                    "danger_text" => &mut self.danger_text,
                     _ => return Err("clé inconnue".to_owned()),
                 };
                 *slot = c;

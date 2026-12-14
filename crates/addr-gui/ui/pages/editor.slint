@@ -2,7 +2,7 @@
 // visuel, bouton souris, séquence, DPI, Loadout). Rien n'est écrit avant « Enregistrer ».
 
 import { Theme } from "../theme.slint";
-import { Button, CheckBox, Hint, Icon, IconButton, Select, SectionTitle, TextField } from "../widgets.slint";
+import { Button, CheckBox, Hint, Icon, IconButton, Select, Separator, SectionTitle, TextField } from "../widgets.slint";
 import { Buttons, Editor, EditorError, Status, StepRow } from "../state.slint";
 import { Names } from "names.slint";
 import { VisualKeyboard } from "keyboard.slint";
@@ -559,6 +559,8 @@ export component BindingEditor inherits Rectangle {
                         current: root.current-key;
                     }
                 }
+
+                Separator {}
 
                 if Editor.error != EditorError.none: Text {
                     text: Editor.error == EditorError.missing-key ? @tr("Choisissez une touche.")

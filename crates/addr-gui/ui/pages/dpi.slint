@@ -3,7 +3,7 @@
 // enregistrée aussitôt : la souris change de DPI en direct si le Loadout est actif.
 
 import { Theme } from "../theme.slint";
-import { Button, Hint, IconButton, SectionTitle, Select, SelectItem, TextField } from "../widgets.slint";
+import { Button, Hint, IconButton, Separator, SectionTitle, Select, SelectItem, TextField } from "../widgets.slint";
 import { Dpi, Loadouts, StageRow, Status } from "../state.slint";
 
 // Textes de la page.
@@ -264,7 +264,7 @@ export component DpiPage inherits Rectangle {
                 if Dpi.custom: VerticalLayout {
                     spacing: Theme.spacing;
 
-                    Rectangle { height: Theme.spacing * 0.5; }
+                    Separator {}
 
                     SectionTitle { text: @tr("Paliers"); }
 
@@ -297,7 +297,7 @@ export component DpiPage inherits Rectangle {
                         }
                     }
 
-                    Rectangle { height: Theme.spacing * 0.5; }
+                    Separator {}
 
                     SectionTitle { text: @tr("Capteur"); }
 

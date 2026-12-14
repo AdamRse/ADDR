@@ -5,7 +5,7 @@
 // enregistrée aussitôt : la souris change de couleur en direct si le Loadout est actif.
 
 import { Theme } from "../theme.slint";
-import { Button, Hint, SectionTitle, Select, SelectItem, Slider, TextField } from "../widgets.slint";
+import { Button, Hint, Separator, SectionTitle, Select, SelectItem, Slider, TextField } from "../widgets.slint";
 import { Loadouts, Rgb, Status, Swatch, ZoneRow } from "../state.slint";
 
 // Textes de la page.
@@ -336,7 +336,7 @@ export component LightingPage inherits Rectangle {
                     VerticalLayout {
                         spacing: Theme.spacing;
 
-                        Rectangle { height: Theme.spacing * 0.5; }
+                        Separator {}
 
                         SectionTitle { text: @tr("Zones"); }
 
@@ -350,7 +350,7 @@ export component LightingPage inherits Rectangle {
                             brightness(v) => { Rgb.set-brightness(Loadouts.selected-id, zone.id, v); }
                         }
 
-                        Rectangle { height: Theme.spacing * 0.5; }
+                        Separator {}
 
                         SectionTitle { text: @tr("Intensité générale"); }
 
@@ -379,7 +379,7 @@ export component LightingPage inherits Rectangle {
                             text: @tr("Règle d'un coup toutes les zones en couleur fixe ; chaque zone peut ensuite être réglée à part. Appliqué en direct.");
                         }
 
-                        Rectangle { height: Theme.spacing * 0.5; }
+                        Separator {}
 
                         SectionTitle {
                             text: @tr("Palette : {}", LightNames.zone(root.current.id));
@@ -420,7 +420,7 @@ export component LightingPage inherits Rectangle {
                             }
                         }
 
-                        Rectangle { height: Theme.spacing * 0.5; }
+                        Separator {}
 
                         SectionTitle { text: @tr("Mémoire de la souris"); }
 

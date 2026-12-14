@@ -165,7 +165,7 @@ base = "light"           # dark (défaut) ou light
 accent = "#e05a2f"       # remplace une valeur du thème
 radius = 10
 ```
-Valeurs modifiables : couleurs `bg`, `surface`, `surface_alt`, `border`, `text`, `text_muted`, `accent`, `accent_text`, `success`, `warning`, `danger` (`"#rrggbb"`) ; tailles `radius` (0–32), `spacing` (2–32), `font_size` (8–32). Une valeur invalide est ignorée et signalée (`addr-gui` lancé dans un terminal), les autres s'appliquent.
+Valeurs modifiables : couleurs `bg`, `surface`, `surface_alt`, `border`, `text`, `text_muted`, `accent`, `accent_text`, `success`, `warning`, `danger`, `danger_text` (`"#rrggbb"`) ; tailles `radius` (0–32), `spacing` (2–32), `font_size` (8–32). Une valeur invalide est ignorée et signalée (`addr-gui` lancé dans un terminal), les autres s'appliquent.
 
 ### Loadout selon la fenêtre active (KDE Plasma, GNOME, Hyprland, Sway)
 Un Loadout s'applique tout seul quand la fenêtre d'un jeu prend le focus. Quand vous la quittez, le Loadout choisi à la main (`addr loadout use`, souvent « Défaut ») revient. Le démon ne réagit qu'aux changements de focus, sans polling, et reconnaît le bureau tout seul :

@@ -24,6 +24,7 @@ pub fn apply(window: &ui::AppWindow, theme: &Theme) {
     g.set_success(color(theme.success));
     g.set_warning(color(theme.warning));
     g.set_danger(color(theme.danger));
+    g.set_danger_text(color(theme.danger_text));
     g.set_radius(theme.radius);
     g.set_spacing(theme.spacing);
     g.set_font_size(theme.font_size);

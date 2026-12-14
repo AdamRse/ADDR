@@ -20,12 +20,16 @@ export component Icon inherits Path {
 export component Button inherits Rectangle {
     in property <string> text;
     in property <bool> primary;
+    // Action destructrice (suppression) : rouge, plein si `primary`, sinon texte rouge.
+    in property <bool> danger;
     in property <bool> enabled: true;
     callback clicked();
 
+    property <color> fill: root.danger ? Theme.danger : Theme.accent;
     border-radius: Theme.radius;
     background: !root.enabled ? Theme.surface-alt
-        : root.primary ? (area.has-hover ? Theme.accent.brighter(10%) : Theme.accent)
+        : root.primary ? (area.has-hover ? root.fill.brighter(10%) : root.fill)
+        : root.danger && area.has-hover ? Theme.danger.transparentize(75%)
         : (area.has-hover ? Theme.border : Theme.surface-alt);
     opacity: root.enabled ? 1 : 0.6;
     min-height: label.preferred-height + Theme.spacing;
@@ -36,7 +40,8 @@ export component Button inherits Rectangle {
 
     label := Text {
         text: root.text;
-        color: root.primary ? Theme.accent-text : Theme.text;
+        color: root.primary ? (root.danger ? Theme.danger-text : Theme.accent-text)
+            : root.danger && root.enabled ? Theme.danger : Theme.text;
         font-size: Theme.font-size;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -320,7 +325,9 @@ export component IconButton inherits Rectangle {
 
     Icon {
         data: root.icon;
-        color: area.has-hover && root.enabled ? Theme.text : root.tone;
+        // Une teinte choisie (rouge des suppressions) reste au survol, en plus vive.
+        color: !area.has-hover || !root.enabled ? root.tone
+            : root.tone == Theme.text-muted ? Theme.text : root.tone.brighter(20%);
         width: root.icon-size;
         height: root.icon-size;
         x: (parent.width - self.width) / 2;
@@ -384,6 +391,21 @@ export component SectionTitle inherits Text {
     color: Theme.text;
     font-size: Theme.font-size * 1.1;
     font-weight: 600;
+}
+
+// Séparation discrète entre deux zones empilées : trait fin centré, plus court que la
+// largeur disponible, avec une petite marge au-dessus et au-dessous (en plus du `spacing`
+// du layout).
+export component Separator inherits Rectangle {
+    height: Theme.spacing + 1px;
+
+    Rectangle {
+        x: Theme.spacing * 3;
+        y: (parent.height - self.height) / 2;
+        width: max(0px, parent.width - 2 * self.x);
+        height: 1px;
+        background: Theme.border;
+    }
 }
 
 // Texte secondaire sur plusieurs lignes.

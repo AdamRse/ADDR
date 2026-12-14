@@ -2,7 +2,7 @@
 // fenêtre (avec capture de la prochaine fenêtre), import/export.
 
 import { Theme } from "../theme.slint";
-import { Button, CheckBox, Hint, Icon, IconButton, Modal, SectionTitle, TextField } from "../widgets.slint";
+import { Button, CheckBox, Hint, Icon, IconButton, Modal, Separator, SectionTitle, TextField } from "../widgets.slint";
 import { Loadouts, LoadoutRow, RuleRow, Status } from "../state.slint";
 
 // Icônes (tracés SVG 24×24).
@@ -261,6 +261,7 @@ export component LoadoutsPage inherits Rectangle {
 
                     Button {
                         text: @tr("Supprimer");
+                        danger: true;
                         enabled: !root.is-default;
                         clicked => { root.open(DialogMode.remove, ""); }
                     }
@@ -270,7 +271,7 @@ export component LoadoutsPage inherits Rectangle {
                     text: @tr("« Défaut » est le Loadout de repli : il ne peut pas être supprimé.");
                 }
 
-                Rectangle { height: Theme.spacing; }
+                Separator {}
 
                 SectionTitle {
                     text: @tr("Règles de fenêtre");
@@ -438,6 +439,7 @@ export component LoadoutsPage inherits Rectangle {
             Button {
                 text: root.dialog == DialogMode.remove ? @tr("Supprimer") : @tr("Valider");
                 primary: true;
+                danger: root.dialog == DialogMode.remove;
                 enabled: root.dialog == DialogMode.remove || root.dialog-text != "";
                 clicked => { root.confirm(); }
             }
