@@ -93,6 +93,8 @@ dependencies = [
  "tokio",
  "ureq",
  "zbus 6.6.0",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

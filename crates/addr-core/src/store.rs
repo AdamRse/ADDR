@@ -67,6 +67,9 @@ pub enum StoreError {
     /// Aucun nom ou identifiant libre trouvé.
     #[error("impossible de trouver un nom libre pour « {0} »")]
     NoFreeName(String),
+    /// Image de profil refusée (PNG attendu, taille bornée).
+    #[error("image de profil invalide (PNG de {} Kio max. attendu)", crate::image::MAX_IMAGE_SIZE / 1024)]
+    InvalidImage,
     /// Sauvegarde refusée.
     #[error(transparent)]
     Backup(#[from] BackupError),
@@ -259,6 +262,8 @@ impl Store {
         }
         let id = self.free_id(&loadout.name)?;
         self.write(&id, loadout)?;
+        // Image laissée par un ancien Loadout du même identifiant : pas la sienne.
+        self.remove_image(&id)?;
         Ok(id)
     }
 
@@ -266,7 +271,11 @@ impl Store {
     pub fn duplicate(&self, id: &LoadoutId, new_name: &str) -> Result<LoadoutId> {
         let mut copy = self.load(id)?;
         copy.name = new_name.to_owned();
-        self.insert(&copy)
+        let new = self.insert(&copy)?;
+        if let Some(png) = self.image(id)? {
+            self.set_image(&new, Some(&png))?;
+        }
+        Ok(new)
     }
 
     /// Renomme un Loadout (son identifiant et son fichier ne changent pas).
@@ -286,6 +295,7 @@ impl Store {
             return Err(StoreError::NotFound(id.clone()));
         }
         fs::remove_file(&path).map_err(|error| StoreError::Io { path, error })?;
+        self.remove_image(id)?;
         if self.read_config()?.active_loadout.as_ref() == Some(id) {
             self.set_active(&LoadoutId::default_id())?;
         }
@@ -328,6 +338,22 @@ impl Store {
             .take(MAX_FOREIGN_SIZE + 1)
             .read_to_end(&mut data)
             .map_err(io_err)?;
+        if let Some((text, picture)) = crate::archive::read(&data) {
+            let mut warnings = Vec::new();
+            let imported = self
+                .import_archive(&text, picture.as_deref(), opts, &mut warnings)
+                .map_err(|e| match e {
+                    StoreError::Format { error, .. } => {
+                        crate::archive::format_error(&path.display().to_string(), error)
+                    }
+                    other => other,
+                })?;
+            return Ok(ImportReport {
+                imported: vec![imported],
+                warnings,
+                ..ImportReport::default()
+            });
+        }
         let Some(source) = crate::foreign::detect(&data) else {
             let imported = self.import_file(path, opts)?;
             return Ok(ImportReport {
@@ -538,6 +564,7 @@ impl Store {
             {
                 let path = self.path_of(&id);
                 fs::remove_file(&path).map_err(|error| StoreError::Io { path, error })?;
+                self.remove_image(&id)?;
             }
         }
         for (id, loadout) in &loadouts {
@@ -661,7 +688,7 @@ fn read_text(path: &Path, max: u64) -> Result<String> {
 }
 
 /// Écrit dans `.<nom>.tmp` puis renomme : le fichier final est toujours complet.
-fn write_atomic(path: &Path, text: &str) -> Result<()> {
+pub(crate) fn write_atomic(path: &Path, text: impl AsRef<[u8]>) -> Result<()> {
     let file_name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -678,7 +705,7 @@ fn write_atomic(path: &Path, text: &str) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use super::*;
@@ -687,7 +714,7 @@ mod tests {
     use crate::loadout::Binding;
 
     /// Dossier temporaire supprimé à la fin du test.
-    struct TempDir(PathBuf);
+    pub(crate) struct TempDir(PathBuf);
 
     impl TempDir {
         fn new() -> Self {
@@ -710,6 +737,11 @@ mod tests {
         let tmp = TempDir::new();
         let store = Store::open(&tmp.0).unwrap();
         (tmp, store)
+    }
+
+    /// Store dans un dossier temporaire (pour les tests des autres modules).
+    pub(crate) fn temp_store() -> (TempDir, Store) {
+        store()
     }
 
     fn id(s: &str) -> LoadoutId {

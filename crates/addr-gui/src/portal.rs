@@ -23,6 +23,8 @@ pub enum FileKind {
     Loadout,
     /// Sauvegarde complète.
     Backup,
+    /// Image de profil (PNG, JPEG).
+    Image,
 }
 
 /// Dialogue demandé.
@@ -66,13 +68,28 @@ fn filters(kind: FileKind, open: bool) -> Vec<(String, Vec<(u32, String)>)> {
     if kind == FileKind::Backup {
         return vec![("Sauvegarde ADDR (*.toml)".to_owned(), vec![glob("*.toml")])];
     }
-    let mut filters = vec![("Loadout ADDR (*.toml)".to_owned(), vec![glob("*.toml")])];
+    if kind == FileKind::Image {
+        let globs = ["*.png", "*.jpg", "*.jpeg", "*.PNG", "*.JPG", "*.JPEG"];
+        return vec![(
+            "Image (*.png, *.jpg, *.jpeg)".to_owned(),
+            globs.iter().map(|g| glob(g)).collect(),
+        )];
+    }
+    let mut filters = vec![(
+        "Loadout ADDR (*.toml, *.zip)".to_owned(),
+        vec![glob("*.toml"), glob("*.zip")],
+    )];
     if open {
         filters.insert(
             0,
             (
-                "Loadout ADDR, ckb-next, iCue (*.toml, *.ckb, *.cueprofile)".to_owned(),
-                vec![glob("*.toml"), glob("*.ckb"), glob("*.cueprofile")],
+                "Loadout ADDR, ckb-next, iCue (*.toml, *.zip, *.ckb, *.cueprofile)".to_owned(),
+                vec![
+                    glob("*.toml"),
+                    glob("*.zip"),
+                    glob("*.ckb"),
+                    glob("*.cueprofile"),
+                ],
             ),
         );
     }

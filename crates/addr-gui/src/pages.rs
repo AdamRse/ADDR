@@ -161,6 +161,8 @@ fn refresh(window: &ui::AppWindow, p: &Pages) {
                 Err(err) => (0, 0, err.clone(), false, false),
             };
             ui::LoadoutRow {
+                image: e.image.as_ref().map(slint_image).unwrap_or_default(),
+                has_image: e.image.is_some(),
                 id: e.id.as_str().into(),
                 name: e.name().into(),
                 error: error.into(),
@@ -183,6 +185,14 @@ fn refresh(window: &ui::AppWindow, p: &Pages) {
     );
     refresh_dpi(window, loadout.ok().and_then(|l| l.dpi.as_ref()));
     lo.set_selected_id(id.into());
+    let image = p
+        .snap
+        .loadouts
+        .iter()
+        .find(|e| e.id == id)
+        .and_then(|e| e.image.as_ref());
+    lo.set_selected_image(image.map(slint_image).unwrap_or_default());
+    lo.set_selected_has_image(image.is_some());
     let (name, error, rules, bindings) = match loadout {
         Ok(l) => (l.name.as_str(), "", rule_rows(&l.window_classes), Some(l)),
         Err(e) => (id, e, Vec::new(), None),
@@ -197,6 +207,13 @@ fn refresh(window: &ui::AppWindow, p: &Pages) {
     window
         .global::<ui::Buttons>()
         .set_rows(ModelRc::new(VecModel::from(buttons)));
+}
+
+/// Image de profil décodée → image Slint.
+fn slint_image(p: &crate::picture::Pixels) -> slint::Image {
+    slint::Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(
+        &p.rgba, p.width, p.height,
+    ))
 }
 
 fn count(n: usize) -> i32 {
@@ -339,6 +356,20 @@ fn connect_loadouts(window: &ui::AppWindow, pages: &Shared) {
     lo.on_capture(move |id| send(Command::CaptureWindow(id.into())));
     let send = cmd(pages);
     lo.on_cancel_capture(move || send(Command::CancelCapture));
+    let send = cmd(pages);
+    lo.on_choose_image(move |id, title| {
+        send(Command::ChooseImage {
+            id: id.into(),
+            title: title.into(),
+        })
+    });
+    let send = edit(pages);
+    lo.on_remove_image(move |id| {
+        send(Edit::SetImage {
+            id: id.into(),
+            path: None,
+        })
+    });
     let send = cmd(pages);
     lo.on_import(move |title| {
         send(Command::Import {

@@ -51,6 +51,13 @@ pub enum Edit {
         /// Favori.
         on: bool,
     },
+    /// Remplace l'image de profil par ce fichier (PNG ou JPEG, réduit), ou la retire (`None`).
+    SetImage {
+        /// Loadout modifié.
+        id: String,
+        /// Image choisie.
+        path: Option<std::path::PathBuf>,
+    },
     /// Ajoute une règle de fenêtre.
     AddRule {
         /// Loadout modifié.
@@ -165,6 +172,28 @@ pub enum EditError {
     /// Règle inexistante (liste modifiée entre-temps).
     #[error("règle n° {0} introuvable")]
     NoRule(usize),
+    /// Image de profil illisible.
+    #[error("image illisible : {0}")]
+    Picture(#[from] crate::picture::PictureError),
+}
+
+/// Lit une image choisie (taille bornée) et la prépare pour `Store::set_image`.
+fn read_picture(path: &std::path::Path) -> Result<Vec<u8>, EditError> {
+    use std::io::Read;
+    let io = |error| StoreError::Io {
+        path: path.to_owned(),
+        error,
+    };
+    let mut data = Vec::new();
+    std::fs::File::open(path)
+        .map_err(io)?
+        .take(crate::picture::MAX_FILE + 1)
+        .read_to_end(&mut data)
+        .map_err(io)?;
+    if data.len() as u64 > crate::picture::MAX_FILE {
+        return Err(EditError::Store(StoreError::InvalidImage));
+    }
+    Ok(crate::picture::prepare(&data)?)
 }
 
 /// Applique une modification.
@@ -193,6 +222,11 @@ pub fn apply(store: &Store, edit: Edit) -> Result<Done, EditError> {
                 l.favorite = on;
                 Ok(())
             })?;
+            Done::Saved
+        }
+        Edit::SetImage { id, path } => {
+            let png = path.as_deref().map(read_picture).transpose()?;
+            store.set_image(&id_of(&id)?, png.as_deref())?;
             Done::Saved
         }
         Edit::AddRule { id, rule } => {
@@ -316,14 +350,24 @@ pub fn import(
     store.import_any_file(path, &opts)
 }
 
-/// Écrit l'export d'un Loadout dans `path` (fichier TOML autonome).
-pub fn export(store: &Store, id: &str, path: &std::path::Path) -> Result<(), EditError> {
-    let text = store.export(&id.parse()?)?;
-    std::fs::write(path, text).map_err(|error| StoreError::Io {
-        path: path.to_owned(),
+/// Écrit l'export d'un Loadout : `.toml` autonome, ou archive `.zip` avec son image (extension
+/// corrigée si besoin). Renvoie le chemin écrit.
+pub fn export(
+    store: &Store,
+    id: &str,
+    path: &std::path::Path,
+) -> Result<std::path::PathBuf, EditError> {
+    let bundle = store.export_bundle(&id.parse()?)?;
+    let path = if path.extension().is_some_and(|e| e == bundle.extension()) {
+        path.to_owned()
+    } else {
+        path.with_extension(bundle.extension())
+    };
+    std::fs::write(&path, bundle.bytes()).map_err(|error| StoreError::Io {
+        path: path.clone(),
         error,
     })?;
-    Ok(())
+    Ok(path)
 }
 
 /// Lit, modifie et réenregistre un Loadout (validé par `Store::save`).
