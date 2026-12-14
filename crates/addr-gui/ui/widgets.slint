@@ -6,6 +6,8 @@ import { Theme } from "theme.slint";
 export component Icon inherits Path {
     in property <string> data;
     in property <color> color: Theme.text;
+    // Remplit le tracé de la couleur (icône « active » : épingle, étoile).
+    in property <bool> filled;
     width: Theme.icon-size;
     height: Theme.icon-size;
     viewbox-width: 24;
@@ -13,7 +15,7 @@ export component Icon inherits Path {
     commands: root.data;
     stroke: root.color;
     stroke-width: 1.8px;
-    fill: transparent;
+    fill: root.filled ? root.color : transparent;
 }
 
 // Bouton texte ; `primary` = fond d'accent.
@@ -312,6 +314,10 @@ export component IconButton inherits Rectangle {
     in property <bool> enabled: true;
     in property <color> tone: Theme.text-muted;
     in property <length> icon-size: Theme.font-size;
+    // Icône pleine (état activé).
+    in property <bool> filled;
+    // Pointeur au-dessus du bouton (le parent s'en sert pour rester « survolé »).
+    out property <bool> hovered: area.has-hover;
     callback clicked();
 
     width: root.icon-size + 1.5 * Theme.spacing;
@@ -325,6 +331,7 @@ export component IconButton inherits Rectangle {
 
     Icon {
         data: root.icon;
+        filled: root.filled;
         // Une teinte choisie (rouge des suppressions) reste au survol, en plus vive.
         color: !area.has-hover || !root.enabled ? root.tone
             : root.tone == Theme.text-muted ? Theme.text : root.tone.brighter(20%);
