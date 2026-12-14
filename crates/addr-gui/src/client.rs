@@ -193,14 +193,13 @@ impl LoadoutEntry {
     }
 }
 
-/// Ordre des listes de l'interface : épinglés, puis favoris, puis les autres (fichiers
-/// illisibles compris) ; dans chaque groupe, par nom sans tenir compte de la casse.
+/// Ordre des listes de l'interface : favoris, puis les autres (fichiers illisibles
+/// compris) ; dans chaque groupe, par nom sans tenir compte de la casse.
 pub fn display_order(loadouts: &mut [LoadoutEntry]) {
     loadouts.sort_by_cached_key(|e| {
         let group = match &e.loadout {
-            Ok(l) if l.pinned => 0,
-            Ok(l) if l.favorite => 1,
-            _ => 2,
+            Ok(l) if l.favorite => 0,
+            _ => 1,
         };
         (group, e.name().to_lowercase(), e.id.clone())
     });
@@ -1033,10 +1032,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pinned_then_favorites_then_others_by_name() {
-        let entry = |id: &str, name: &str, pinned: bool, favorite: bool| {
+    fn favorites_then_others_by_name() {
+        let entry = |id: &str, name: &str, favorite: bool| {
             let mut l = Loadout::new(name);
-            l.pinned = pinned;
             l.favorite = favorite;
             LoadoutEntry {
                 id: id.into(),
@@ -1045,21 +1043,21 @@ mod tests {
             }
         };
         let mut list = vec![
-            entry("default", "Défaut", false, false),
+            entry("default", "Défaut", false),
             LoadoutEntry {
                 id: "broken".into(),
                 loadout: Err("x".into()),
                 image: None,
             },
-            entry("zz", "zz", false, true),
-            entry("b", "B", true, true),
-            entry("a", "a", false, false),
-            entry("c", "C", true, false),
-            entry("aa", "AA", false, true),
+            entry("zz", "zz", true),
+            entry("b", "B", true),
+            entry("a", "a", false),
+            entry("c", "C", false),
+            entry("aa", "AA", true),
         ];
         display_order(&mut list);
         let ids: Vec<&str> = list.iter().map(|e| e.id.as_str()).collect();
-        assert_eq!(ids, ["b", "c", "aa", "zz", "a", "broken", "default"]);
+        assert_eq!(ids, ["aa", "b", "zz", "a", "broken", "c", "default"]);
     }
 
     #[test]

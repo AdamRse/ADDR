@@ -10,18 +10,28 @@ use crate::loadout::Loadout;
 use crate::validate::ValidationErrors;
 
 /// Version courante du format.
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 /// Taille maximale d'un fichier de Loadout (garde-fou à l'import).
 pub const MAX_FILE_SIZE: u64 = 1024 * 1024;
 
 /// Migration `n` : table au format `n + 1` → format `n + 2`.
-/// Pour ajouter la v3 : incrémenter [`SCHEMA_VERSION`] et ajouter `migrate_v2_to_v3` ici.
-const MIGRATIONS: [fn(&mut Table); SCHEMA_VERSION as usize - 1] = [migrate_v1_to_v2];
+/// Pour ajouter la v4 : incrémenter [`SCHEMA_VERSION`] et ajouter `migrate_v3_to_v4` ici.
+const MIGRATIONS: [fn(&mut Table); SCHEMA_VERSION as usize - 1] =
+    [migrate_v1_to_v2, migrate_v2_to_v3];
 
 /// v2 : les règles de fenêtre acceptent aussi la forme longue `{ class, match, case_sensitive }`.
 /// Une chaîne v1 garde son sens (règle exacte, insensible à la casse) : rien à convertir. La
 /// version change pour qu'un ADDR v1 refuse proprement un fichier qui utilise la forme longue.
 fn migrate_v1_to_v2(_: &mut Table) {}
+
+/// v3 : l'épingle (`pinned`) disparaît, un Loadout épinglé devient favori.
+fn migrate_v2_to_v3(table: &mut Table) {
+    if let Some(pinned) = table.remove("pinned")
+        && pinned.as_bool() == Some(true)
+    {
+        table.insert("favorite".into(), toml::Value::Boolean(true));
+    }
+}
 
 /// Fichier de Loadout illisible ou invalide.
 #[derive(Debug, thiserror::Error)]
@@ -161,7 +171,7 @@ mod tests {
             },
         ];
         let mut l = Loadout::new("Counter-Strike 2");
-        l.pinned = true;
+        l.favorite = true;
         l.window_classes = vec![
             crate::window::WindowRule::exact("cs2"),
             crate::window::WindowRule {
@@ -183,17 +193,14 @@ mod tests {
         let l = full();
         assert_eq!(l.bindings.len(), 15);
         let text = to_toml(&l).unwrap();
-        assert!(text.contains("\nschema_version = 2\n"), "{text}");
+        assert!(text.contains("\nschema_version = 3\n"), "{text}");
         assert_eq!(parse(&text).unwrap(), l);
     }
 
     #[test]
     fn unset_marks_are_not_written() {
         let text = to_toml(&Loadout::new("A")).unwrap();
-        assert!(
-            !text.contains("pinned") && !text.contains("favorite"),
-            "{text}"
-        );
+        assert!(!text.contains("favorite"), "{text}");
         let mut l = Loadout::new("A");
         l.favorite = true;
         let text = to_toml(&l).unwrap();
@@ -248,11 +255,23 @@ action = { type = "mouse_button", button = "back" }
             Err(FormatError::MissingVersion)
         ));
         assert!(matches!(
-            parse("schema_version = 3\nname = \"x\""),
-            Err(FormatError::TooNew { found: 3 })
+            parse("schema_version = 4\nname = \"x\""),
+            Err(FormatError::TooNew { found: 4 })
         ));
         assert!(parse("schema_version = 1\nname = \"x\"").is_ok());
         assert!(parse("schema_version = 2\nname = \"x\"").is_ok());
+        assert!(parse("schema_version = 3\nname = \"x\"").is_ok());
+    }
+
+    #[test]
+    fn v2_pinned_becomes_favorite() {
+        let l = parse("schema_version = 2\nname = \"x\"\npinned = true").unwrap();
+        assert!(l.favorite);
+        let l = parse("schema_version = 2\nname = \"x\"\npinned = false").unwrap();
+        assert!(!l.favorite);
+        let l = parse("schema_version = 2\nname = \"x\"\npinned = true\nfavorite = true").unwrap();
+        assert!(l.favorite);
+        assert!(parse("schema_version = 3\nname = \"x\"\npinned = true").is_err());
     }
 
     #[test]

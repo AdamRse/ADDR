@@ -20,10 +20,7 @@ use crate::window::WindowRule;
 pub struct Loadout {
     /// Nom affiché (« Counter-Strike 2 »).
     pub name: String,
-    /// Épinglé : affiché en tête des listes de l'interface.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub pinned: bool,
-    /// Favori : affiché après les épinglés.
+    /// Favori : affiché en tête des listes de l'interface.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub favorite: bool,
     /// Règles de fenêtre qui activent ce Loadout (`steam_app_730`, `cs2`…).

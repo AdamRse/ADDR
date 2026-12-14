@@ -186,7 +186,6 @@ export struct LoadoutRow {
     error: string,
     bindings: int,
     rules: int,
-    pinned: bool,
     favorite: bool,
     // Image de profil (vide si `has-image` est faux : silhouette par défaut).
     image: image,
@@ -219,7 +218,6 @@ export global Loadouts {
     callback duplicate(id: string, name: string);
     callback rename(id: string, name: string);
     callback remove(id: string);
-    callback set-pinned(id: string, on: bool);
     // Titre du dialogue de fichiers (traduit côté Slint).
     callback choose-image(id: string, title: string);
     callback remove-image(id: string);
