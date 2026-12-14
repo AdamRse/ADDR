@@ -1,8 +1,10 @@
-//! Images de profil des Loadouts : décodage (PNG, JPEG), recadrage carré centré et réduction
+//! Images de profil des Loadouts : décodage (PNG, JPEG, BMP, WebP), recadrage carré centré et réduction
 //! à [`SIZE`] px, réencodage en PNG avant l'écriture par `Store::set_image`.
 
 use std::io::Cursor;
 
+use image_webp::WebPDecoder;
+use zune_bmp::BmpDecoder;
 use zune_core::colorspace::ColorSpace;
 use zune_core::options::DecoderOptions;
 use zune_jpeg::JpegDecoder;
@@ -34,14 +36,18 @@ fn bad(e: impl std::fmt::Display) -> PictureError {
     PictureError(e.to_string())
 }
 
-/// Décode un PNG ou un JPEG (reconnu à son contenu).
+/// Décode un PNG, un JPEG, un BMP ou un WebP (reconnu à son contenu, pas à l'extension).
 pub fn decode(data: &[u8]) -> Result<Pixels, PictureError> {
     let pixels = if data.starts_with(b"\x89PNG") {
         decode_png(data)?
     } else if data.starts_with(&[0xff, 0xd8]) {
         decode_jpeg(data)?
+    } else if data.starts_with(b"BM") {
+        decode_bmp(data)?
+    } else if data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP") {
+        decode_webp(data)?
     } else {
-        return Err(bad("format non reconnu (PNG ou JPEG attendu)"));
+        return Err(bad("format non reconnu (PNG, JPEG, BMP ou WebP attendu)"));
     };
     let expected = u64::from(pixels.width) * u64::from(pixels.height) * 4;
     if pixels.width == 0 || pixels.height == 0 || pixels.rgba.len() as u64 != expected {
@@ -103,6 +109,74 @@ fn decode_jpeg(data: &[u8]) -> Result<Pixels, PictureError> {
         width: u32::from(info.width),
         height: u32::from(info.height),
         rgba,
+    })
+}
+
+/// Erreur de zune-bmp (qui n'implémente que `Debug`).
+fn bad_bmp(e: zune_bmp::BmpDecoderErrors) -> PictureError {
+    PictureError(format!("{e:?}"))
+}
+
+fn decode_bmp(data: &[u8]) -> Result<Pixels, PictureError> {
+    let side = MAX_SIDE as usize;
+    let options = DecoderOptions::default()
+        .set_max_width(side)
+        .set_max_height(side);
+    let mut decoder = BmpDecoder::new_with_options(Cursor::new(data), options);
+    decoder.decode_headers().map_err(bad_bmp)?;
+    let (width, height) = decoder
+        .dimensions()
+        .ok_or_else(|| bad("en-têtes BMP invalides"))?;
+    let components = decoder
+        .colorspace()
+        .ok_or_else(|| bad("en-têtes BMP invalides"))?
+        .num_components();
+    let raw = decoder.decode().map_err(bad_bmp)?;
+    Ok(Pixels {
+        width: u32::try_from(width).map_err(bad)?,
+        height: u32::try_from(height).map_err(bad)?,
+        rgba: to_rgba(&raw, components)?,
+    })
+}
+
+fn decode_webp(data: &[u8]) -> Result<Pixels, PictureError> {
+    let mut decoder = WebPDecoder::new(Cursor::new(data)).map_err(bad)?;
+    let (width, height) = decoder.dimensions();
+    if width > MAX_SIDE || height > MAX_SIDE {
+        return Err(bad("image trop grande"));
+    }
+    let size = decoder
+        .output_buffer_size()
+        .ok_or_else(|| bad("image trop grande"))?;
+    let mut raw = vec![0; size];
+    // Image animée : la première image seulement.
+    decoder.read_image(&mut raw).map_err(bad)?;
+    let components = if decoder.has_alpha() { 4 } else { 3 };
+    Ok(Pixels {
+        width,
+        height,
+        rgba: to_rgba(&raw, components)?,
+    })
+}
+
+/// Pixels gris, RVB ou RVBA 8 bits → RVBA.
+fn to_rgba(raw: &[u8], components: usize) -> Result<Vec<u8>, PictureError> {
+    Ok(match components {
+        4 => raw.to_vec(),
+        3 => raw
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|&[r, g, b]| [r, g, b, 255])
+            .collect(),
+        2 => raw
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|&[v, a]| [v, v, v, a])
+            .collect(),
+        1 => raw.iter().flat_map(|&v| [v, v, v, 255]).collect(),
+        n => return Err(bad(format!("{n} composantes par pixel"))),
     })
 }
 
@@ -215,9 +289,79 @@ mod tests {
         assert_eq!(&back.rgba[..4], &[10, 20, 30, 255]);
     }
 
+    /// BMP non compressé, lignes de bas en haut complétées à 4 octets ; `px` en BVR(A).
+    fn bmp(width: u32, height: u32, bits: u16, px: &[u8]) -> Vec<u8> {
+        let bpp = u32::from(bits / 8);
+        let row = (width * bpp).div_ceil(4) * 4;
+        let size = 54 + row * height;
+        let mut out = b"BM".to_vec();
+        for v in [size, 0, 54, 40, width, height] {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&bits.to_le_bytes());
+        for v in [0u32, row * height, 2835, 2835, 0, 0] {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        for _ in 0..height {
+            for _ in 0..width {
+                out.extend_from_slice(px);
+            }
+            out.resize(out.len() + (row - width * bpp) as usize, 0);
+        }
+        out
+    }
+
+    #[test]
+    fn bmp_24_bits_is_decoded() {
+        let p = decode(&bmp(3, 2, 24, &[30, 20, 10])).unwrap();
+        assert_eq!((p.width, p.height), (3, 2));
+        assert!(p.rgba.chunks(4).all(|c| c == [10, 20, 30, 255]));
+        assert!(addr_core::image::is_valid(
+            &prepare(&bmp(300, 200, 24, &[0; 3])).unwrap()
+        ));
+    }
+
+    #[test]
+    fn bmp_32_bits_is_decoded() {
+        let p = decode(&bmp(2, 2, 32, &[30, 20, 10, 255])).unwrap();
+        assert_eq!((p.width, p.height), (2, 2));
+        assert_eq!(&p.rgba[..3], &[10, 20, 30]);
+    }
+
+    fn webp(p: &Pixels) -> Vec<u8> {
+        let mut out = Vec::new();
+        image_webp::WebPEncoder::new(&mut out)
+            .encode(&p.rgba, p.width, p.height, image_webp::ColorType::Rgba8)
+            .unwrap();
+        out
+    }
+
+    #[test]
+    fn webp_is_decoded_with_alpha() {
+        let src = solid(200, 100, [10, 20, 30, 128]);
+        let p = decode(&webp(&src)).unwrap();
+        assert_eq!(p, src);
+        let png = prepare(&webp(&src)).unwrap();
+        assert!(addr_core::image::is_valid(&png));
+        assert_eq!(decode(&png).unwrap().width, 100);
+    }
+
+    #[test]
+    fn webp_without_alpha_is_decoded() {
+        let mut out = Vec::new();
+        image_webp::WebPEncoder::new(&mut out)
+            .encode(&[10, 20, 30].repeat(4), 2, 2, image_webp::ColorType::Rgb8)
+            .unwrap();
+        let p = decode(&out).unwrap();
+        assert_eq!(p.rgba, [10, 20, 30, 255].repeat(4));
+    }
+
     #[test]
     fn unknown_format_is_refused() {
         assert!(prepare(b"GIF89a....").is_err());
         assert!(prepare(&[0xff, 0xd8, 0, 0]).is_err());
+        assert!(prepare(b"BM\0\0").is_err());
+        assert!(prepare(b"RIFF\0\0\0\0WEBPVP8 ").is_err());
     }
 }

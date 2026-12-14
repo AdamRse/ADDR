@@ -82,6 +82,7 @@ dependencies = [
  "addr-ipc",
  "anyhow",
  "env_logger",
+ "image-webp",
  "inotify",
  "log",
  "png",
@@ -93,6 +94,7 @@ dependencies = [
  "tokio",
  "ureq",
  "zbus 6.6.0",
+ "zune-bmp",
  "zune-core",
  "zune-jpeg",
 ]
@@ -6261,6 +6263,16 @@ checksum = "ac67096b97c00742108c4674db6bb6178adb78c4b66a506b0e4a7a9593aa5d9e"
 dependencies = [
  "futures-core",
  "futures-io",
+]
+
+[[package]]
+name = "zune-bmp"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1b77b890dbf6b1a32fc57d9f1f30e22175694c454581de7c6e466f2853cf9fe3"
+dependencies = [
+ "log",
+ "zune-core",
 ]
 
 [[package]]
