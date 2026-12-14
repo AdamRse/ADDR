@@ -57,6 +57,8 @@
   ```toml
   schema_version = 2
   name = "Counter-Strike 2"
+  pinned = true                                                       # optionnels : épinglé, favori (ordre des listes)
+  favorite = true
   window_classes = ["cs2", { class = "steam_app_730", match = "contains", case_sensitive = true }]   # chaîne = exact, casse ignorée
   [bindings.side_1]
   label = "Grenade"

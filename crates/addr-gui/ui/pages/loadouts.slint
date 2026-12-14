@@ -10,6 +10,8 @@ export global Icons {
     out property <string> trash: "M4 7 H20 M9 7 V4 H15 V7 M6 7 L7 20 H17 L18 7";
     out property <string> plus: "M12 5 V19 M5 12 H19";
     out property <string> target: "M12 3 V7 M12 17 V21 M3 12 H7 M17 12 H21 M12 8 A4 4 0 1 0 12.01 8";
+    out property <string> pin: "M9 4 H15 M10 4 V10 L7 14 H17 L14 10 V4 M12 14 V20";
+    out property <string> star: "M12 3.5 L14.6 8.9 L20.5 9.6 L16.1 13.6 L17.3 19.5 L12 16.6 L6.7 19.5 L7.9 13.6 L3.5 9.6 L9.4 8.9 Z";
 }
 
 enum DialogMode { none, create, rename, duplicate, remove }
@@ -19,6 +21,8 @@ component LoadoutCard inherits Rectangle {
     in property <bool> selected;
     in property <bool> active;
     callback clicked();
+    callback pin(on: bool);
+    callback favorite(on: bool);
 
     height: layout.preferred-height;
     border-radius: Theme.radius;
@@ -29,6 +33,12 @@ component LoadoutCard inherits Rectangle {
     accessible-label: root.item.name;
     accessible-item-selected: root.selected;
     accessible-action-default => { area.clicked(); }
+
+    // Avant le contenu : les boutons épingle/étoile restent cliquables par-dessus.
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 
     layout := VerticalLayout {
         padding: Theme.spacing;
@@ -45,6 +55,21 @@ component LoadoutCard inherits Rectangle {
                 font-weight: 600;
                 overflow: elide;
                 horizontal-stretch: 1;
+            }
+
+            // Épingle et étoile : visibles si actives, ou au survol de la carte.
+            if root.item.error == "" && (root.item.pinned || area.has-hover): IconButton {
+                icon: Icons.pin;
+                label: root.item.pinned ? @tr("Désépingler") : @tr("Épingler");
+                tone: root.item.pinned ? Theme.accent : Theme.text-muted;
+                clicked => { root.pin(!root.item.pinned); }
+            }
+
+            if root.item.error == "" && (root.item.favorite || area.has-hover): IconButton {
+                icon: Icons.star;
+                label: root.item.favorite ? @tr("Retirer des favoris") : @tr("Ajouter aux favoris");
+                tone: root.item.favorite ? Theme.accent : Theme.text-muted;
+                clicked => { root.favorite(!root.item.favorite); }
             }
 
             if root.active: Rectangle {
@@ -69,11 +94,6 @@ component LoadoutCard inherits Rectangle {
             font-size: Theme.font-size-small;
             overflow: elide;
         }
-    }
-
-    area := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
     }
 }
 
@@ -173,6 +193,8 @@ export component LoadoutsPage inherits Rectangle {
                         selected: row.id == Loadouts.selected-id;
                         active: row.id == Status.active-loadout-id;
                         clicked => { Loadouts.select(row.id); }
+                        pin(on) => { Loadouts.set-pinned(row.id, on); }
+                        favorite(on) => { Loadouts.set-favorite(row.id, on); }
                     }
                 }
             }

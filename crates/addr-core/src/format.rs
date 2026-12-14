@@ -161,6 +161,7 @@ mod tests {
             },
         ];
         let mut l = Loadout::new("Counter-Strike 2");
+        l.pinned = true;
         l.window_classes = vec![
             crate::window::WindowRule::exact("cs2"),
             crate::window::WindowRule {
@@ -183,6 +184,20 @@ mod tests {
         assert_eq!(l.bindings.len(), 15);
         let text = to_toml(&l).unwrap();
         assert!(text.contains("\nschema_version = 2\n"), "{text}");
+        assert_eq!(parse(&text).unwrap(), l);
+    }
+
+    #[test]
+    fn unset_marks_are_not_written() {
+        let text = to_toml(&Loadout::new("A")).unwrap();
+        assert!(
+            !text.contains("pinned") && !text.contains("favorite"),
+            "{text}"
+        );
+        let mut l = Loadout::new("A");
+        l.favorite = true;
+        let text = to_toml(&l).unwrap();
+        assert!(text.contains("\nfavorite = true\n"), "{text}");
         assert_eq!(parse(&text).unwrap(), l);
     }
 

@@ -184,6 +184,19 @@ impl LoadoutEntry {
     }
 }
 
+/// Ordre des listes de l'interface : épinglés, puis favoris, puis les autres (fichiers
+/// illisibles compris) ; dans chaque groupe, par nom sans tenir compte de la casse.
+pub fn display_order(loadouts: &mut [LoadoutEntry]) {
+    loadouts.sort_by_cached_key(|e| {
+        let group = match &e.loadout {
+            Ok(l) if l.pinned => 0,
+            Ok(l) if l.favorite => 1,
+            _ => 2,
+        };
+        (group, e.name().to_lowercase(), e.id.clone())
+    });
+}
+
 /// État complet à afficher.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Snapshot {
@@ -199,7 +212,7 @@ pub struct Snapshot {
     pub mouse_lighting: Option<addr_core::RgbSettings>,
     /// Identifiant du Loadout actif.
     pub active: String,
-    /// Tous les Loadouts du dossier, triés par identifiant.
+    /// Tous les Loadouts du dossier, dans l'ordre d'affichage ([`display_order`]).
     pub loadouts: Vec<LoadoutEntry>,
     /// Classe de la fenêtre active (vide = inconnue ou bureau).
     pub window_class: String,
@@ -838,6 +851,7 @@ impl<F: Fn(Update)> Client<F> {
                         loadout: e.loadout.map_err(|e| e.to_string()),
                     })
                     .collect();
+                display_order(&mut snap.loadouts);
             }
             Err(e) => self.error(ErrorKind::ReadLoadouts, e.to_string()),
         }
@@ -982,6 +996,34 @@ async fn wait_dialog(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pinned_then_favorites_then_others_by_name() {
+        let entry = |id: &str, name: &str, pinned: bool, favorite: bool| {
+            let mut l = Loadout::new(name);
+            l.pinned = pinned;
+            l.favorite = favorite;
+            LoadoutEntry {
+                id: id.into(),
+                loadout: Ok(l),
+            }
+        };
+        let mut list = vec![
+            entry("default", "Défaut", false, false),
+            LoadoutEntry {
+                id: "broken".into(),
+                loadout: Err("x".into()),
+            },
+            entry("zz", "zz", false, true),
+            entry("b", "B", true, true),
+            entry("a", "a", false, false),
+            entry("c", "C", true, false),
+            entry("aa", "AA", false, true),
+        ];
+        display_order(&mut list);
+        let ids: Vec<&str> = list.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, ["b", "c", "aa", "zz", "a", "broken", "default"]);
+    }
 
     #[test]
     fn restart_needs_a_new_daemon() {
