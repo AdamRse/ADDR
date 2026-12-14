@@ -62,6 +62,7 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - Enregistreur de séquence : capture dans la fenêtre seulement, délais réels à la ms, remplace les pas (D84).
 - Page DPI : un seul DPI par palier (X = Y) ; modifier un palier retire son `dpi_y` (D71).
 - Réglages globaux : panneau ouvert par l'engrenage, hors registre des pages ; écrits aussitôt dans `config.toml`, appliqués à chaud depuis la config relue (D75).
+- Ordre des Loadouts dans toute l'interface : épinglés, favoris, autres, puis nom sans casse (`client::display_order`) ; `loadout_next`/`loadout_prev` gardent l'ordre des identifiants (D87).
 - Une seule interface à la fois (nom D-Bus) ; icône de la zone de notification seulement avec `close_to_tray`, sinon fermer quitte (D77).
 
 ## Paquet et installation

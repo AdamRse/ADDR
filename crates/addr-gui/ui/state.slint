@@ -186,6 +186,8 @@ export struct LoadoutRow {
     error: string,
     bindings: int,
     rules: int,
+    pinned: bool,
+    favorite: bool,
 }
 
 // Règle de fenêtre (cf. D49).
@@ -212,6 +214,8 @@ export global Loadouts {
     callback duplicate(id: string, name: string);
     callback rename(id: string, name: string);
     callback remove(id: string);
+    callback set-pinned(id: string, on: bool);
+    callback set-favorite(id: string, on: bool);
     callback add-rule(id: string, rule: RuleRow);
     callback set-rule(id: string, index: int, rule: RuleRow);
     callback remove-rule(id: string, index: int);

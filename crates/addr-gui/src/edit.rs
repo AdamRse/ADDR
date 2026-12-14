@@ -37,6 +37,20 @@ pub enum Edit {
         /// Loadout supprimé.
         id: String,
     },
+    /// Épingle ou désépingle un Loadout (ordre des listes).
+    SetPinned {
+        /// Loadout modifié.
+        id: String,
+        /// Épinglé.
+        on: bool,
+    },
+    /// Ajoute ou retire un Loadout des favoris (ordre des listes).
+    SetFavorite {
+        /// Loadout modifié.
+        id: String,
+        /// Favori.
+        on: bool,
+    },
     /// Ajoute une règle de fenêtre.
     AddRule {
         /// Loadout modifié.
@@ -165,6 +179,20 @@ pub fn apply(store: &Store, edit: Edit) -> Result<Done, EditError> {
         }
         Edit::Remove { id } => {
             store.remove(&id_of(&id)?)?;
+            Done::Saved
+        }
+        Edit::SetPinned { id, on } => {
+            modify(store, &id, |l| {
+                l.pinned = on;
+                Ok(())
+            })?;
+            Done::Saved
+        }
+        Edit::SetFavorite { id, on } => {
+            modify(store, &id, |l| {
+                l.favorite = on;
+                Ok(())
+            })?;
             Done::Saved
         }
         Edit::AddRule { id, rule } => {
@@ -354,6 +382,28 @@ pub(crate) mod tests {
 
     fn load(store: &Store, id: &str) -> addr_core::Loadout {
         store.load(&id.parse().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn pin_and_favorite_are_saved() {
+        let (_t, s) = store();
+        let id = "default".to_owned();
+        let set = |e| apply(&s, e).unwrap();
+        set(Edit::SetPinned {
+            id: id.clone(),
+            on: true,
+        });
+        set(Edit::SetFavorite {
+            id: id.clone(),
+            on: true,
+        });
+        let l = load(&s, &id);
+        assert!(l.pinned && l.favorite);
+        set(Edit::SetPinned {
+            id: id.clone(),
+            on: false,
+        });
+        assert!(!load(&s, &id).pinned);
     }
 
     #[test]

@@ -150,9 +150,15 @@ fn refresh(window: &ui::AppWindow, p: &Pages) {
         .loadouts
         .iter()
         .map(|e| {
-            let (bindings, rules, error) = match &e.loadout {
-                Ok(l) => (l.bindings.len(), l.window_classes.len(), String::new()),
-                Err(err) => (0, 0, err.clone()),
+            let (bindings, rules, error, pinned, favorite) = match &e.loadout {
+                Ok(l) => (
+                    l.bindings.len(),
+                    l.window_classes.len(),
+                    String::new(),
+                    l.pinned,
+                    l.favorite,
+                ),
+                Err(err) => (0, 0, err.clone(), false, false),
             };
             ui::LoadoutRow {
                 id: e.id.as_str().into(),
@@ -160,6 +166,8 @@ fn refresh(window: &ui::AppWindow, p: &Pages) {
                 error: error.into(),
                 bindings: count(bindings),
                 rules: count(rules),
+                pinned,
+                favorite,
             }
         })
         .collect();
@@ -293,6 +301,10 @@ fn connect_loadouts(window: &ui::AppWindow, pages: &Shared) {
     });
     let send = edit(pages);
     lo.on_remove(move |id| send(Edit::Remove { id: id.into() }));
+    let send = edit(pages);
+    lo.on_set_pinned(move |id, on| send(Edit::SetPinned { id: id.into(), on }));
+    let send = edit(pages);
+    lo.on_set_favorite(move |id, on| send(Edit::SetFavorite { id: id.into(), on }));
     let send = edit(pages);
     lo.on_add_rule(move |id, rule| {
         send(Edit::AddRule {
