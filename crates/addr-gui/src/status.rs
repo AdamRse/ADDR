@@ -39,6 +39,8 @@ pub fn connect(window: &ui::AppWindow, store: Store) -> std::io::Result<()> {
     let p = Rc::clone(&pages);
     status.on_start_daemon(move || p.borrow().send(Command::StartDaemon));
     let p = Rc::clone(&pages);
+    status.on_restart_daemon(move || p.borrow().send(Command::RestartDaemon));
+    let p = Rc::clone(&pages);
     status.on_select_loadout(move |id| p.borrow().send(Command::SelectLoadout(id.into())));
     Ok(())
 }
@@ -62,6 +64,7 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
             pages::on_snapshot(window, pages, snap);
         }
         Update::Starting(on) => status.set_daemon_starting(on),
+        Update::Restarting(on) => status.set_daemon_restarting(on),
         Update::Error(kind, detail) => {
             status.set_error_detail(detail.into());
             status.set_error(match kind {
@@ -76,6 +79,7 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
                 ErrorKind::Backup => ui::ErrorKind::Backup,
                 ErrorKind::Restore => ui::ErrorKind::Restore,
                 ErrorKind::SaveLighting => ui::ErrorKind::SaveLighting,
+                ErrorKind::RestartDaemon => ui::ErrorKind::RestartDaemon,
             });
         }
         Update::Notice(notice) => {
@@ -106,6 +110,7 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
                 }
                 Notice::Restored(previous) => (ui::NoticeKind::Restored, previous),
                 Notice::LightingSaved => (ui::NoticeKind::LightingSaved, String::new()),
+                Notice::DaemonRestarted => (ui::NoticeKind::DaemonRestarted, String::new()),
             };
             status.set_notice_detail(detail.into());
             status.set_notice_warnings(warnings.into());

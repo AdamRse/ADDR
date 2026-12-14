@@ -294,7 +294,7 @@ export component AppWindow inherits Window {
                     text: @tr("Bus D-Bus de session introuvable : l'interface modifie directement vos fichiers, sans le démon.");
                 }
 
-                if Status.bus-available && !Status.daemon-running: Banner {
+                if Status.bus-available && !Status.daemon-running && !Status.daemon-restarting: Banner {
                     tone: Theme.warning;
                     text: @tr("Le démon addrd est arrêté : vos modifications sont enregistrées, mais les remaps, les DPI des Loadouts et le changement selon la fenêtre sont inactifs.");
                     action: Status.daemon-starting ? @tr("Démarrage…") : @tr("Démarrer le démon");
@@ -324,6 +324,8 @@ export component AppWindow inherits Window {
                         ? @tr("Restauration refusée, rien n'a été modifié : {}", Status.error-detail)
                         : Status.error == ErrorKind.save-lighting
                         ? @tr("Couleurs non enregistrées dans la souris : {}", Status.error-detail)
+                        : Status.error == ErrorKind.restart-daemon
+                        ? @tr("Impossible de redémarrer le démon : {}", Status.error-detail)
                         : @tr("Impossible de lire les Loadouts : {}", Status.error-detail);
                     action: @tr("Fermer");
                     action-clicked => { Status.error = ErrorKind.none; }
@@ -340,6 +342,7 @@ export component AppWindow inherits Window {
                             + (Status.notice-warnings == "" ? "" : "\n" + @tr("Fichiers illisibles non sauvegardés : {}", Status.notice-warnings))
                         : Status.notice == NoticeKind.restored ? @tr("Sauvegarde restaurée. L'état précédent est copié dans {}", Status.notice-detail)
                         : Status.notice == NoticeKind.lighting-saved ? @tr("Couleurs enregistrées dans la souris.")
+                        : Status.notice == NoticeKind.daemon-restarted ? @tr("Démon redémarré.")
                         : @tr("Règle ajoutée pour la fenêtre « {} ».", Status.notice-detail);
                     action: @tr("Fermer");
                     action-clicked => { Status.notice = NoticeKind.none; }

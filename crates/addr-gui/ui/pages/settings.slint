@@ -363,6 +363,17 @@ export component SettingsPage inherits Rectangle {
                     }
 
                     SettingRow {
+                        label: @tr("Redémarrer le démon");
+                        hint: @tr("En cas de souci (remap ou changement de Loadout inactif) : le démon s'arrête puis repart avec vos Loadouts.");
+
+                        Button {
+                            text: Status.daemon-restarting ? @tr("Redémarrage…") : @tr("Redémarrer");
+                            enabled: Status.bus-available && !Status.daemon-restarting && !Status.daemon-starting;
+                            clicked => { Status.restart-daemon(); }
+                        }
+                    }
+
+                    SettingRow {
                         label: @tr("Fermer la fenêtre la réduit dans la zone de notification");
                         hint: Settings.close-to-tray && !Settings.tray-active
                             ? @tr("Zone de notification introuvable : fermer la fenêtre quitte l'interface.")

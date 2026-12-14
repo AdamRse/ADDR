@@ -52,6 +52,8 @@ const SELF_CLASS: &str = crate::APP_ID;
 pub enum Command {
     /// Démarre le service utilisateur `addrd`.
     StartDaemon,
+    /// Redémarre le service utilisateur `addrd` (le démarre s'il est arrêté).
+    RestartDaemon,
     /// Rend un Loadout actif (identifiant).
     SelectLoadout(String),
     /// Modifie les fichiers des Loadouts.
@@ -120,6 +122,8 @@ pub enum ErrorKind {
     Restore,
     /// Couleurs non enregistrées dans la souris.
     SaveLighting,
+    /// Redémarrage du démon raté.
+    RestartDaemon,
 }
 
 /// Information à afficher (succès).
@@ -157,6 +161,8 @@ pub enum Notice {
     Restored(String),
     /// Couleurs enregistrées dans la souris.
     LightingSaved,
+    /// Démon redémarré : un nouveau processus a pris le nom D-Bus.
+    DaemonRestarted,
 }
 
 /// Un Loadout du dossier, lisible ou non.
@@ -222,6 +228,8 @@ pub enum Update {
     State(Snapshot),
     /// Démarrage du démon en cours (vrai) ou terminé (faux).
     Starting(bool),
+    /// Redémarrage du démon en cours (vrai) ou terminé (faux).
+    Restarting(bool),
     /// Erreur et son détail technique.
     Error(ErrorKind, String),
     /// Succès à signaler.
@@ -408,6 +416,9 @@ impl<F: Fn(Update)> Client<F> {
         };
 
         let mut start_deadline: Option<Pin<Box<tokio::time::Sleep>>> = None;
+        // Redémarrage en attente : délai, et propriétaire du nom D-Bus avant la demande.
+        let mut restart_deadline: Option<Pin<Box<tokio::time::Sleep>>> = None;
+        let mut restart_from: Option<String> = None;
         let mut files_deadline: Option<Pin<Box<tokio::time::Sleep>>> = None;
         let mut dialog: Option<DialogFuture> = None;
         let mut capture: Option<Capture> = None;
@@ -424,11 +435,24 @@ impl<F: Fn(Update)> Client<F> {
                         Command::StartDaemon => {
                             let Some(b) = bus.as_ref().filter(|_| !snap.daemon_running) else { continue };
                             (self.notify)(Update::Starting(true));
-                            match start_daemon(&b.conn).await {
+                            match manage_daemon(&b.conn, "StartUnit").await {
                                 Ok(()) => start_deadline = Some(Box::pin(tokio::time::sleep(START_TIMEOUT))),
                                 Err(e) => {
                                     (self.notify)(Update::Starting(false));
                                     self.error(ErrorKind::StartDaemon, addr_ipc::error_message(&e));
+                                }
+                            }
+                            continue;
+                        }
+                        Command::RestartDaemon => {
+                            let Some(b) = bus.as_ref().filter(|_| restart_deadline.is_none()) else { continue };
+                            restart_from = addr_ipc::daemon_owner(&b.conn).await.ok().flatten();
+                            (self.notify)(Update::Restarting(true));
+                            match manage_daemon(&b.conn, "RestartUnit").await {
+                                Ok(()) => restart_deadline = Some(Box::pin(tokio::time::sleep(START_TIMEOUT))),
+                                Err(e) => {
+                                    (self.notify)(Update::Restarting(false));
+                                    self.error(ErrorKind::RestartDaemon, addr_ipc::error_message(&e));
                                 }
                             }
                             continue;
@@ -586,6 +610,12 @@ impl<F: Fn(Update)> Client<F> {
                     self.error(ErrorKind::StartDaemon, "délai dépassé".into());
                     continue;
                 }
+                () = wait(&mut restart_deadline) => {
+                    restart_deadline = None;
+                    (self.notify)(Update::Restarting(false));
+                    self.error(ErrorKind::RestartDaemon, "délai dépassé".into());
+                    continue;
+                }
                 (purpose, chosen) = wait_dialog(&mut dialog) => {
                     dialog = None;
                     self.file_chosen(purpose, chosen, bus.as_ref(), snap.daemon_running).await;
@@ -594,6 +624,15 @@ impl<F: Fn(Update)> Client<F> {
             snap = self.publish(bus.as_ref()).await;
             if snap.daemon_running && start_deadline.take().is_some() {
                 (self.notify)(Update::Starting(false));
+            }
+            if restart_deadline.is_some()
+                && let Some(b) = bus.as_ref()
+                && let Ok(owner) = addr_ipc::daemon_owner(&b.conn).await
+                && is_restarted(restart_from.as_deref(), owner.as_deref())
+            {
+                restart_deadline = None;
+                (self.notify)(Update::Restarting(false));
+                (self.notify)(Update::Notice(Notice::DaemonRestarted));
             }
             if let Some(c) = &capture
                 && is_capturable(&snap.window_class, &c.initial)
@@ -856,17 +895,24 @@ async fn read_daemon(proxy: &AddrProxy<'_>, snap: &mut Snapshot) -> zbus::Result
     Ok(active)
 }
 
-/// Démarre le service utilisateur par le gestionnaire systemd de la session (sans sudo).
-async fn start_daemon(conn: &zbus::Connection) -> zbus::Result<()> {
+/// Démarre (`StartUnit`) ou redémarre (`RestartUnit`) le service utilisateur par le
+/// gestionnaire systemd de la session (sans sudo). Rend la main dès la tâche créée.
+async fn manage_daemon(conn: &zbus::Connection, method: &str) -> zbus::Result<()> {
     conn.call_method(
         Some("org.freedesktop.systemd1"),
         "/org/freedesktop/systemd1",
         Some("org.freedesktop.systemd1.Manager"),
-        "StartUnit",
+        method,
         &(DAEMON_UNIT, "replace"),
     )
     .await?;
     Ok(())
+}
+
+/// Vrai si un démon tourne (`now`) et n'est plus celui d'avant le redémarrage (`before`,
+/// noms uniques D-Bus, jamais réutilisés sur un bus).
+fn is_restarted(before: Option<&str>, now: Option<&str>) -> bool {
+    now.is_some() && now != before
 }
 
 /// Prochain élément d'un flux.
@@ -936,6 +982,14 @@ async fn wait_dialog(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restart_needs_a_new_daemon() {
+        assert!(!is_restarted(Some(":1.4"), Some(":1.4")));
+        assert!(!is_restarted(Some(":1.4"), None));
+        assert!(is_restarted(Some(":1.4"), Some(":1.9")));
+        assert!(is_restarted(None, Some(":1.9")));
+    }
 
     #[test]
     fn capture_skips_addr_and_the_starting_window() {

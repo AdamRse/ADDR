@@ -110,6 +110,17 @@ pub async fn daemon_running(conn: &zbus::Connection) -> zbus::Result<bool> {
     Ok(DBusProxy::new(conn).await?.name_has_owner(name).await?)
 }
 
+/// Nom unique D-Bus (`:1.42`) du processus qui possède [`BUS_NAME`] ; `None` sans démon.
+/// Il change à chaque redémarrage : un bus ne réutilise jamais un nom unique.
+pub async fn daemon_owner(conn: &zbus::Connection) -> zbus::Result<Option<String>> {
+    let name = BusName::try_from(BUS_NAME)?;
+    match DBusProxy::new(conn).await?.get_name_owner(name).await {
+        Ok(owner) => Ok(Some(owner.to_string())),
+        Err(zbus::fdo::Error::NameHasNoOwner(_)) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// PID du démon (pour mesurer sa mémoire et son CPU via `/proc`).
 pub async fn daemon_pid(conn: &zbus::Connection) -> zbus::Result<u32> {
     let name = BusName::try_from(BUS_NAME)?;

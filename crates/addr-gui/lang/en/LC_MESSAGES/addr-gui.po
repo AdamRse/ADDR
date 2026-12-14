@@ -999,3 +999,21 @@ msgstr "Captures keys, clicks and wheel with their real delays; the resulting st
 
 msgid "● Enregistrement… cliquez ou tournez la molette ici"
 msgstr "● Recording… click or turn the wheel here"
+
+msgid "Impossible de redémarrer le démon : {}"
+msgstr "Could not restart the daemon: {}"
+
+msgid "Démon redémarré."
+msgstr "Daemon restarted."
+
+msgid "Redémarrer le démon"
+msgstr "Restart the daemon"
+
+msgid "En cas de souci (remap ou changement de Loadout inactif) : le démon s'arrête puis repart avec vos Loadouts."
+msgstr "If something goes wrong (remaps or Loadout switching not working): the daemon stops and starts again with your Loadouts."
+
+msgid "Redémarrage…"
+msgstr "Restarting…"
+
+msgid "Redémarrer"
+msgstr "Restart"
