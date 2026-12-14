@@ -105,7 +105,8 @@ component LoadoutCard inherits Rectangle {
                     label: root.item.favorite ? @tr("Retirer des favoris") : @tr("Ajouter aux favoris");
                     tone: root.item.favorite ? Theme.accent : Theme.text-muted;
                     filled: root.item.favorite;
-                    visible: root.item.error == "";
+                    // Pas d'étoile sur `default` : il est déjà toujours en tête.
+                    visible: root.item.error == "" && root.item.id != "default";
                     opacity: root.item.favorite || root.hovered ? 1 : 0;
                     clicked => { root.favorite(!root.item.favorite); }
                 }
