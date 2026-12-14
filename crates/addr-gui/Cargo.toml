@@ -28,6 +28,8 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["macros", "sync", "time"] }
 ureq.workspace = true
 zbus = { workspace = true, features = ["service"] }
+zune-core.workspace = true
+zune-jpeg.workspace = true
 
 [build-dependencies]
 slint-build.workspace = true

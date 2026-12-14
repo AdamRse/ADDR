@@ -28,6 +28,7 @@ mod instance;
 mod keyboard;
 mod lighting;
 mod pages;
+mod picture;
 mod portal;
 mod recorder;
 mod settings;

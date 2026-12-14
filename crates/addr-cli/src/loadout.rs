@@ -52,7 +52,7 @@ pub enum Command {
         #[arg(long)]
         force: bool,
     },
-    /// Importe un fichier .toml, un export ckb-next (.ckb) ou iCue (.cueprofile)
+    /// Importe un fichier .toml, une archive .zip (avec image), un export ckb-next (.ckb) ou iCue (.cueprofile)
     /// (validé ; renommé en « Nom (2) » si le nom existe).
     Import {
         /// Fichier à importer.

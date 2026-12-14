@@ -89,53 +89,108 @@ fn u32_at(data: &[u8], pos: usize) -> Option<u32> {
     Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
 
-/// Construit une archive (tests) : fichiers stockés si `deflate` est faux.
-#[cfg(test)]
-pub fn build(files: &[(&str, &[u8])], deflate: bool) -> Vec<u8> {
-    use std::io::Write;
+/// Fichier prêt à écrire dans l'archive.
+struct Packed<'a> {
+    name: &'a str,
+    /// Contenu tel qu'écrit (compressé ou non).
+    data: Vec<u8>,
+    /// 0 = stocké, 8 = deflate.
+    method: u16,
+    crc: u32,
+    size: usize,
+}
+
+/// Archive zip de fichiers stockés sans compression (les PNG le sont déjà). Tailles bornées
+/// par l'appelant (bien en dessous de 4 Gio).
+pub fn write(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let packed: Vec<Packed<'_>> = files
+        .iter()
+        .map(|&(name, content)| {
+            let mut crc = flate2::Crc::new();
+            crc.update(content);
+            Packed {
+                name,
+                data: content.to_vec(),
+                method: 0,
+                crc: crc.sum(),
+                size: content.len(),
+            }
+        })
+        .collect();
+    assemble(&packed)
+}
+
+/// Entier little-endian sur 4 octets (tailles bornées par l'appelant).
+fn le32(n: usize) -> [u8; 4] {
+    u32::try_from(n).unwrap_or(u32::MAX).to_le_bytes()
+}
+
+/// Entier little-endian sur 2 octets.
+fn le16(n: usize) -> [u8; 2] {
+    u16::try_from(n).unwrap_or(u16::MAX).to_le_bytes()
+}
+
+fn assemble(files: &[Packed<'_>]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut central = Vec::new();
-    for (name, content) in files {
-        let data = if deflate {
-            let mut enc =
-                flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
-            enc.write_all(content).unwrap();
-            enc.finish().unwrap()
-        } else {
-            content.to_vec()
-        };
-        let method: u16 = if deflate { 8 } else { 0 };
-        // Champs communs : méthode, heure, date, crc (non vérifié), tailles, nom, extra.
+    for f in files {
+        // Champs communs : méthode, heure, date, crc, tailles, nom, extra.
         let mut common = Vec::new();
-        common.extend_from_slice(&method.to_le_bytes());
-        common.extend_from_slice(&[0; 8]);
-        common.extend_from_slice(&(data.len() as u32).to_le_bytes());
-        common.extend_from_slice(&(content.len() as u32).to_le_bytes());
-        common.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        common.extend_from_slice(&f.method.to_le_bytes());
+        common.extend_from_slice(&[0, 0, 0x21, 0]); // 00:00, 1980-01-01
+        common.extend_from_slice(&f.crc.to_le_bytes());
+        common.extend_from_slice(&le32(f.data.len()));
+        common.extend_from_slice(&le32(f.size));
+        common.extend_from_slice(&le16(f.name.len()));
         common.extend_from_slice(&[0, 0]);
         central.extend_from_slice(&CENTRAL_SIG.to_le_bytes());
         central.extend_from_slice(&[20, 0, 20, 0, 0, 0]);
         central.extend_from_slice(&common);
         central.extend_from_slice(&[0; 6]); // commentaire, disque, attributs internes
         central.extend_from_slice(&[0; 4]); // attributs externes
-        central.extend_from_slice(&(out.len() as u32).to_le_bytes());
-        central.extend_from_slice(name.as_bytes());
+        central.extend_from_slice(&le32(out.len()));
+        central.extend_from_slice(f.name.as_bytes());
         out.extend_from_slice(&LOCAL_SIG.to_le_bytes());
         out.extend_from_slice(&[20, 0, 0, 0]);
         out.extend_from_slice(&common);
-        out.extend_from_slice(name.as_bytes());
-        out.extend_from_slice(&data);
+        out.extend_from_slice(f.name.as_bytes());
+        out.extend_from_slice(&f.data);
     }
-    let offset = out.len() as u32;
+    let offset = out.len();
     out.extend_from_slice(&central);
     out.extend_from_slice(&END_SIG.to_le_bytes());
     out.extend_from_slice(&[0; 4]);
-    out.extend_from_slice(&(files.len() as u16).to_le_bytes());
-    out.extend_from_slice(&(files.len() as u16).to_le_bytes());
-    out.extend_from_slice(&(central.len() as u32).to_le_bytes());
-    out.extend_from_slice(&offset.to_le_bytes());
+    out.extend_from_slice(&le16(files.len()));
+    out.extend_from_slice(&le16(files.len()));
+    out.extend_from_slice(&le32(central.len()));
+    out.extend_from_slice(&le32(offset));
     out.extend_from_slice(&[0, 0]);
     out
+}
+
+/// Construit une archive (tests) : fichiers stockés si `deflate` est faux.
+#[cfg(test)]
+pub fn build(files: &[(&str, &[u8])], deflate: bool) -> Vec<u8> {
+    use std::io::Write;
+    if !deflate {
+        return write(files);
+    }
+    let packed: Vec<Packed<'_>> = files
+        .iter()
+        .map(|&(name, content)| {
+            let mut enc =
+                flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+            enc.write_all(content).unwrap();
+            Packed {
+                name,
+                data: enc.finish().unwrap(),
+                method: 8,
+                crc: 0,
+                size: content.len(),
+            }
+        })
+        .collect();
+    assemble(&packed)
 }
 
 #[cfg(test)]

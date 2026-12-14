@@ -9,6 +9,8 @@
 //! - [`backup`] : sauvegarde complète (réglages et Loadouts) en un seul fichier.
 
 pub mod action;
+#[cfg(feature = "foreign")]
+pub mod archive;
 pub mod backup;
 pub mod button;
 pub mod color;
@@ -19,6 +21,7 @@ pub mod dpi;
 pub mod foreign;
 pub mod format;
 pub mod id;
+pub mod image;
 pub mod keyboard_layout;
 pub mod keycode;
 mod keycode_table;

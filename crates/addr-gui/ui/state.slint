@@ -188,6 +188,9 @@ export struct LoadoutRow {
     rules: int,
     pinned: bool,
     favorite: bool,
+    // Image de profil (vide si `has-image` est faux : silhouette par défaut).
+    image: image,
+    has-image: bool,
 }
 
 // Règle de fenêtre (cf. D49).
@@ -203,6 +206,8 @@ export global Loadouts {
     in-out property <string> selected-id;
     in property <string> selected-name;
     in property <string> selected-error;
+    in property <image> selected-image;
+    in property <bool> selected-has-image;
     in property <[RuleRow]> rules;
     // Capture de la prochaine fenêtre en cours.
     in property <bool> capturing;
@@ -215,6 +220,9 @@ export global Loadouts {
     callback rename(id: string, name: string);
     callback remove(id: string);
     callback set-pinned(id: string, on: bool);
+    // Titre du dialogue de fichiers (traduit côté Slint).
+    callback choose-image(id: string, title: string);
+    callback remove-image(id: string);
     callback set-favorite(id: string, on: bool);
     callback add-rule(id: string, rule: RuleRow);
     callback set-rule(id: string, index: int, rule: RuleRow);

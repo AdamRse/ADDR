@@ -16,6 +16,36 @@ export global Icons {
 
 enum DialogMode { none, create, rename, duplicate, remove }
 
+// Image de profil ; sans image, silhouette de la souris aux couleurs du thème.
+component LoadoutPicture inherits Rectangle {
+    in property <image> source;
+    in property <bool> custom;
+    in property <length> size;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size * 0.2;
+    clip: true;
+    background: root.custom ? transparent : Theme.accent.transparentize(85%);
+
+    if root.custom: Image {
+        source: root.source;
+        width: parent.width;
+        height: parent.height;
+        image-fit: cover;
+        image-rendering: smooth;
+    }
+
+    if !root.custom: Image {
+        source: @image-url("../../../../images/icons/sidebar-128.png");
+        colorize: Theme.accent;
+        width: parent.width * 0.7;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        image-rendering: smooth;
+    }
+}
+
 component LoadoutCard inherits Rectangle {
     in property <LoadoutRow> item;
     in property <bool> selected;
@@ -40,59 +70,69 @@ component LoadoutCard inherits Rectangle {
         clicked => { root.clicked(); }
     }
 
-    layout := VerticalLayout {
+    layout := HorizontalLayout {
         padding: Theme.spacing;
-        padding-left: Theme.spacing * 1.5;
-        spacing: Theme.spacing * 0.25;
+        spacing: Theme.spacing;
 
-        HorizontalLayout {
-            spacing: Theme.spacing;
-
-            Text {
-                text: root.item.name;
-                color: root.item.error != "" ? Theme.danger : Theme.text;
-                font-size: Theme.font-size;
-                font-weight: 600;
-                overflow: elide;
-                horizontal-stretch: 1;
-            }
-
-            // Épingle et étoile : visibles si actives, ou au survol de la carte.
-            if root.item.error == "" && (root.item.pinned || area.has-hover): IconButton {
-                icon: Icons.pin;
-                label: root.item.pinned ? @tr("Désépingler") : @tr("Épingler");
-                tone: root.item.pinned ? Theme.accent : Theme.text-muted;
-                clicked => { root.pin(!root.item.pinned); }
-            }
-
-            if root.item.error == "" && (root.item.favorite || area.has-hover): IconButton {
-                icon: Icons.star;
-                label: root.item.favorite ? @tr("Retirer des favoris") : @tr("Ajouter aux favoris");
-                tone: root.item.favorite ? Theme.accent : Theme.text-muted;
-                clicked => { root.favorite(!root.item.favorite); }
-            }
-
-            if root.active: Rectangle {
-                border-radius: self.height / 2;
-                background: Theme.success.transparentize(75%);
-                width: badge.preferred-width + Theme.spacing * 1.5;
-
-                badge := Text {
-                    text: @tr("actif");
-                    color: Theme.success;
-                    font-size: Theme.font-size-small;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-            }
+        LoadoutPicture {
+            source: root.item.image;
+            custom: root.item.has-image;
+            size: Theme.font-size * 2.6;
         }
 
-        Text {
-            text: root.item.error != "" ? @tr("Fichier invalide")
-                : @tr("{} bouton(s) · {} règle(s)", root.item.bindings, root.item.rules);
-            color: Theme.text-muted;
-            font-size: Theme.font-size-small;
-            overflow: elide;
+        VerticalLayout {
+            alignment: center;
+            spacing: Theme.spacing * 0.25;
+
+            HorizontalLayout {
+                spacing: Theme.spacing;
+
+                Text {
+                    text: root.item.name;
+                    color: root.item.error != "" ? Theme.danger : Theme.text;
+                    font-size: Theme.font-size;
+                    font-weight: 600;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+
+                // Épingle et étoile : visibles si actives, ou au survol de la carte.
+                if root.item.error == "" && (root.item.pinned || area.has-hover): IconButton {
+                    icon: Icons.pin;
+                    label: root.item.pinned ? @tr("Désépingler") : @tr("Épingler");
+                    tone: root.item.pinned ? Theme.accent : Theme.text-muted;
+                    clicked => { root.pin(!root.item.pinned); }
+                }
+
+                if root.item.error == "" && (root.item.favorite || area.has-hover): IconButton {
+                    icon: Icons.star;
+                    label: root.item.favorite ? @tr("Retirer des favoris") : @tr("Ajouter aux favoris");
+                    tone: root.item.favorite ? Theme.accent : Theme.text-muted;
+                    clicked => { root.favorite(!root.item.favorite); }
+                }
+
+                if root.active: Rectangle {
+                    border-radius: self.height / 2;
+                    background: Theme.success.transparentize(75%);
+                    width: badge.preferred-width + Theme.spacing * 1.5;
+
+                    badge := Text {
+                        text: @tr("actif");
+                        color: Theme.success;
+                        font-size: Theme.font-size-small;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Text {
+                text: root.item.error != "" ? @tr("Fichier invalide")
+                    : @tr("{} bouton(s) · {} règle(s)", root.item.bindings, root.item.rules);
+                color: Theme.text-muted;
+                font-size: Theme.font-size-small;
+                overflow: elide;
+            }
         }
     }
 }
@@ -231,7 +271,14 @@ export component LoadoutsPage inherits Rectangle {
                 HorizontalLayout {
                     spacing: Theme.spacing * 1.5;
 
+                    LoadoutPicture {
+                        source: Loadouts.selected-image;
+                        custom: Loadouts.selected-has-image;
+                        size: Theme.font-size * 4;
+                    }
+
                     Text {
+                        vertical-alignment: center;
                         text: Loadouts.selected-name;
                         color: Theme.text;
                         font-size: Theme.font-size-title;
@@ -240,11 +287,15 @@ export component LoadoutsPage inherits Rectangle {
                         horizontal-stretch: 1;
                     }
 
-                    Button {
-                        text: root.is-active ? @tr("Loadout actif") : @tr("Rendre actif");
-                        primary: !root.is-active;
-                        enabled: !root.is-active && root.readable;
-                        clicked => { Status.select-loadout(Loadouts.selected-id); }
+                    VerticalLayout {
+                        alignment: center;
+
+                        Button {
+                            text: root.is-active ? @tr("Loadout actif") : @tr("Rendre actif");
+                            primary: !root.is-active;
+                            enabled: !root.is-active && root.readable;
+                            clicked => { Status.select-loadout(Loadouts.selected-id); }
+                        }
                     }
                 }
 
@@ -273,6 +324,17 @@ export component LoadoutsPage inherits Rectangle {
                         text: @tr("Dupliquer");
                         enabled: root.readable;
                         clicked => { root.open(DialogMode.duplicate, @tr("{} (copie)", Loadouts.selected-name)); }
+                    }
+
+                    Button {
+                        text: @tr("Image…");
+                        enabled: root.readable && Status.bus-available;
+                        clicked => { Loadouts.choose-image(Loadouts.selected-id, @tr("Image de « {} »", Loadouts.selected-name)); }
+                    }
+
+                    if Loadouts.selected-has-image: Button {
+                        text: @tr("Retirer l'image");
+                        clicked => { Loadouts.remove-image(Loadouts.selected-id); }
                     }
 
                     Button {

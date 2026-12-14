@@ -1029,3 +1029,12 @@ msgstr "Remove from favorites"
 
 msgid "Ajouter aux favoris"
 msgstr "Add to favorites"
+
+msgid "Image…"
+msgstr "Picture…"
+
+msgid "Image de « {} »"
+msgstr "Picture for “{}”"
+
+msgid "Retirer l'image"
+msgstr "Remove picture"

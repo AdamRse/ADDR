@@ -65,6 +65,13 @@ pub enum Command {
     },
     /// Importe un fichier dont l'humain a accepté les commandes (action `Exec`).
     ImportWithCommands(PathBuf),
+    /// Choisit l'image de profil d'un Loadout dans le dialogue natif.
+    ChooseImage {
+        /// Loadout modifié.
+        id: String,
+        /// Titre du dialogue (traduit).
+        title: String,
+    },
     /// Exporte un Loadout vers un fichier choisi dans le dialogue natif.
     Export {
         /// Loadout exporté.
@@ -172,6 +179,8 @@ pub struct LoadoutEntry {
     pub id: String,
     /// Contenu, ou le message d'erreur qui empêche de le lire.
     pub loadout: Result<Loadout, String>,
+    /// Image de profil décodée (`None` : image par défaut).
+    pub image: Option<crate::picture::Pixels>,
 }
 
 impl LoadoutEntry {
@@ -336,6 +345,7 @@ impl Bus {
 /// Fichier choisi dans le dialogue : pour quoi faire.
 enum Purpose {
     Import,
+    Image(String),
     Export(String),
     Backup,
     Restore,
@@ -491,6 +501,7 @@ impl<F: Fn(Update)> Client<F> {
                         }
                         Command::Import { title }
                         | Command::Export { title, .. }
+                        | Command::ChooseImage { title, .. }
                         | Command::Backup { title }
                         | Command::Restore { title } if dialog.is_some() => {
                             log::debug!("dialogue déjà ouvert ({title})");
@@ -501,8 +512,16 @@ impl<F: Fn(Update)> Client<F> {
                             dialog = self.open_dialog(bus.as_ref(), Purpose::Import, d);
                             continue;
                         }
+                        Command::ChooseImage { id, title } => {
+                            let d = Dialog::Open { title, kind: FileKind::Image };
+                            dialog = self.open_dialog(bus.as_ref(), Purpose::Image(id), d);
+                            continue;
+                        }
                         Command::Export { id, title } => {
-                            let name = format!("{id}.toml");
+                            let with_image = id
+                                .parse::<LoadoutId>()
+                                .is_ok_and(|i| self.store.image_path(&i).is_file());
+                            let name = format!("{id}.{}", if with_image { "zip" } else { "toml" });
                             let d = Dialog::Save { title, name, kind: FileKind::Loadout };
                             dialog = self.open_dialog(bus.as_ref(), Purpose::Export(id), d);
                             continue;
@@ -746,8 +765,15 @@ impl<F: Fn(Update)> Client<F> {
         };
         match purpose {
             Purpose::Import => self.import(&path, false, bus, running).await,
+            Purpose::Image(id) => {
+                let e = Edit::SetImage {
+                    id,
+                    path: Some(path),
+                };
+                self.edit(e, bus, running).await;
+            }
             Purpose::Export(id) => match edit::export(&self.store, &id, &path) {
-                Ok(()) => {
+                Ok(path) => {
                     (self.notify)(Update::Notice(Notice::Exported(path.display().to_string())))
                 }
                 Err(e) => self.error(ErrorKind::Export, e.to_string()),
@@ -778,6 +804,14 @@ impl<F: Fn(Update)> Client<F> {
                 Err(e) => self.error(ErrorKind::Restore, e.to_string()),
             },
         }
+    }
+
+    /// Image de profil décodée ; illisible : journalisée, image par défaut.
+    fn image(&self, id: &str) -> Option<crate::picture::Pixels> {
+        let png = self.store.image(&id.parse().ok()?).ok()??;
+        crate::picture::decode(&png)
+            .inspect_err(|e| log::warn!("image de « {id} » : {e}"))
+            .ok()
     }
 
     fn select_direct(&self, id: &str) {
@@ -847,6 +881,7 @@ impl<F: Fn(Update)> Client<F> {
                 snap.loadouts = entries
                     .into_iter()
                     .map(|e| LoadoutEntry {
+                        image: e.loadout.as_ref().ok().and_then(|_| self.image(&e.id)),
                         id: e.id,
                         loadout: e.loadout.map_err(|e| e.to_string()),
                     })
@@ -1006,6 +1041,7 @@ mod tests {
             LoadoutEntry {
                 id: id.into(),
                 loadout: Ok(l),
+                image: None,
             }
         };
         let mut list = vec![
@@ -1013,6 +1049,7 @@ mod tests {
             LoadoutEntry {
                 id: "broken".into(),
                 loadout: Err("x".into()),
+                image: None,
             },
             entry("zz", "zz", false, true),
             entry("b", "B", true, true),
@@ -1056,10 +1093,12 @@ mod tests {
         let ok = LoadoutEntry {
             id: "cs2".into(),
             loadout: Ok(Loadout::new("Counter-Strike 2")),
+            image: None,
         };
         let broken = LoadoutEntry {
             id: "broken".into(),
             loadout: Err("illisible".into()),
+            image: None,
         };
         assert_eq!(ok.name(), "Counter-Strike 2");
         assert_eq!(broken.name(), "broken");
