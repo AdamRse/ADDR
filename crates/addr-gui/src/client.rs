@@ -193,13 +193,14 @@ impl LoadoutEntry {
     }
 }
 
-/// Ordre des listes de l'interface : favoris, puis les autres (fichiers illisibles
+/// Ordre des listes de l'interface : `default` en tête, favoris, puis les autres (fichiers illisibles
 /// compris) ; dans chaque groupe, par nom sans tenir compte de la casse.
 pub fn display_order(loadouts: &mut [LoadoutEntry]) {
     loadouts.sort_by_cached_key(|e| {
         let group = match &e.loadout {
-            Ok(l) if l.favorite => 0,
-            _ => 1,
+            _ if e.id == "default" => 0,
+            Ok(l) if l.favorite => 1,
+            _ => 2,
         };
         (group, e.name().to_lowercase(), e.id.clone())
     });
@@ -1057,7 +1058,7 @@ mod tests {
         ];
         display_order(&mut list);
         let ids: Vec<&str> = list.iter().map(|e| e.id.as_str()).collect();
-        assert_eq!(ids, ["aa", "b", "zz", "a", "broken", "c", "default"]);
+        assert_eq!(ids, ["default", "aa", "b", "zz", "a", "broken", "c"]);
     }
 
     #[test]

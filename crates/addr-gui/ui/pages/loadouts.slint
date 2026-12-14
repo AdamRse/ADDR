@@ -105,7 +105,8 @@ component LoadoutCard inherits Rectangle {
                     label: root.item.favorite ? @tr("Retirer des favoris") : @tr("Ajouter aux favoris");
                     tone: root.item.favorite ? Theme.accent : Theme.text-muted;
                     filled: root.item.favorite;
-                    visible: root.item.error == "";
+                    // Pas d'étoile sur `default` : il est déjà toujours en tête.
+                    visible: root.item.error == "" && root.item.id != "default";
                     opacity: root.item.favorite || root.hovered ? 1 : 0;
                     clicked => { root.favorite(!root.item.favorite); }
                 }
@@ -227,12 +228,20 @@ export component LoadoutsPage inherits Rectangle {
                     alignment: start;
                     spacing: Theme.spacing * 0.5;
 
-                    for row in Loadouts.rows: LoadoutCard {
-                        item: row;
-                        selected: row.id == Loadouts.selected-id;
-                        active: row.id == Status.active-loadout-id;
-                        clicked => { Loadouts.select(row.id); }
-                        favorite(on) => { Loadouts.set-favorite(row.id, on); }
+                    // Le Loadout « default » est toujours en tête (`display_order`) :
+                    // un séparateur l'isole des autres.
+                    for row in Loadouts.rows: VerticalLayout {
+                        spacing: Theme.spacing * 0.5;
+
+                        LoadoutCard {
+                            item: row;
+                            selected: row.id == Loadouts.selected-id;
+                            active: row.id == Status.active-loadout-id;
+                            clicked => { Loadouts.select(row.id); }
+                            favorite(on) => { Loadouts.set-favorite(row.id, on); }
+                        }
+
+                        if row.id == "default" && Loadouts.rows.length > 1: Separator {}
                     }
                 }
             }
