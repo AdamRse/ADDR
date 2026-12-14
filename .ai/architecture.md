@@ -43,7 +43,7 @@ scripts/                # check.sh (fmt + clippy + tests) ; protocols/ (tests ma
 Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` ← `daemon`, `cli`, `gui`. `core` ne dépend de rien de spécifique au système. La GUI et la CLI parlent au démon par D-Bus quand il tourne, sinon elles utilisent directement `core` et `device`.
 
 ## Démon `addrd`
-- Un thread : `main` attend avec `select!` la socket udev, les signaux (SIGHUP = reload, SIGTERM/SIGINT = arrêt) et les `Request` du remap ; zbus, les lecteurs de boutons et les séquences sont des tâches du même runtime (timers tokio activés).
+- Un thread : `main` attend avec `select!` la socket udev, la sortie de veille (`sleep` : signal logind `PrepareForSleep`, bus système), les signaux (SIGHUP = reload, SIGTERM/SIGINT = arrêt) et les `Request` du remap ; zbus, les lecteurs de boutons et les séquences sont des tâches du même runtime (timers tokio activés).
 - `hotplug` : chaque événement hidraw/`eventN` relit sysfs ; souris **prête** = nœuds commande, réponse et « Keyboard » présents **et** initialisés par udev (droits posés). `presence` ne retient que les transitions (clé = bus:numéro USB + série).
 - `daemon::Daemon` : Loadout actif, attache/applique/libère ; `dbus::Service` le possède et l'expose ; la boucle d'événements y accède via `InterfaceRef::get_mut`.
 - `apply::ModelApplier` délègue selon `Model::protocol` : `RemapApplier` (NXP) ou `apply_bragi::BragiApplier` (Bragi : mode matériel si seuls des latéraux sont remappés, sinon mode logiciel avec paliers tenus par `dpi_bragi`). `apply::fixed_buttons` = boutons non remappables d'un modèle, propriété D-Bus `FixedButtons` (grisés dans la GUI).
