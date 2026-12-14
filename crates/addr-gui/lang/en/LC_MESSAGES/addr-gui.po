@@ -742,6 +742,9 @@ msgstr "Orange"
 msgid "Ambre"
 msgstr "Amber"
 
+msgid "Jaune"
+msgstr "Yellow"
+
 msgid "Vert"
 msgstr "Green"
 
