@@ -2,21 +2,15 @@
 # Protocole de test : démon ADDR avec la Scimitar RGB Elite 1b1c:1be3 (protocole Bragi).
 # Configuration de test séparée (outputs/cfg) : tes Loadouts ne sont pas touchés.
 # Le démon installé est arrêté pendant le test et relancé à la fin (même après Ctrl+C).
-set -u
-cd "$(dirname "$0")/../.."
-ROOT=$PWD
-OUT=$ROOT/outputs
-RES=$OUT/scimitar-bragi-result.log
-mkdir -p "$OUT"
-: > "$RES"
+SLUG=scimitar-bragi TOTAL=13
+. "$(dirname "$0")/lib.sh"
+test_config
 : > "$OUT/cli.log"
-export XDG_CONFIG_HOME=$OUT/cfg
-rm -rf "$XDG_CONFIG_HOME"
 ADDR=$ROOT/target/debug/addr
 ADDRD=$ROOT/target/debug/addrd
 DPID=
 
-cleanup() {
+restore() {
     [ -n "$DPID" ] && kill "$DPID" 2>/dev/null && wait "$DPID" 2>/dev/null
     # Fréquence d'origine (1000 Hz), si le test l'a changée.
     if [ -x "$ADDR" ] && lsusb -d 1b1c:1be3 >/dev/null \
@@ -25,35 +19,12 @@ cleanup() {
         sleep 2
     fi
     systemctl --user start addrd 2>/dev/null
-    echo
-    echo "Démon installé relancé. Résultats : outputs/scimitar-bragi-result.log. Préviens l'agent."
+    echo "Démon installé relancé."
 }
-trap cleanup EXIT
-trap 'exit 130' INT TERM
-
-log() { echo "$*" >> "$RES"; }
 
 # Lecture seule : mode, DPI et polling de la nouvelle souris.
 state() { "$ADDR" probe 2>/dev/null | grep -E "^  (Mode|DPI|Polling) " | tr -s ' ' | tr '\n' ' '; }
 
-N=0
-TOTAL=13
-ask() { # ask "titre" "action" "question"
-    N=$((N + 1))
-    echo
-    echo "== Essai $N/$TOTAL : $1"
-    echo "   $2"
-    read -r -p "   $3 (o/n) " a
-    c=""
-    [ "$a" != o ] && read -r -p "   Commentaire (facultatif) : " c
-    log "Essai $N $1 -> $a $c | $(state)"
-}
-check() { # check "titre" : relevé automatique, sans question
-    N=$((N + 1))
-    echo
-    echo "== Essai $N/$TOTAL : $1 (automatique)"
-    log "Essai $N $1 -> $(state)"
-}
 apply() {
     "$@" >> "$OUT/cli.log" 2>&1
     sleep 0.7
@@ -61,7 +32,7 @@ apply() {
 
 echo "But : vérifier qu'ADDR pilote la NOUVELLE souris (boutons, DPI, couleurs). Durée : ~6 min."
 echo "Pas de sudo. Tes Loadouts ne sont pas modifiés (configuration de test séparée)."
-lsusb -d 1b1c:1be3 >/dev/null || { echo "Nouvelle souris absente : branche-la puis relance."; exit 1; }
+need_mouse 1be3
 if lsusb -d 1b1c:1b8b >/dev/null; then
     echo
     echo "Débranche l'ANCIENNE souris : ADDR ne pilote qu'une souris à la fois et choisirait l'ancienne."
@@ -72,10 +43,7 @@ if lsusb -d 1b1c:1b8b >/dev/null; then
         exit 1
     fi
 fi
-if pgrep -x ckb-next-daemon >/dev/null; then
-    echo "Arrête ckb-next d'abord."
-    exit 1
-fi
+need_no_ckb
 
 echo "Compilation…"
 if ! cargo build -q -p addr-daemon -p addr-cli > "$OUT/build.log" 2>&1; then

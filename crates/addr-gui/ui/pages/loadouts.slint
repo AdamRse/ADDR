@@ -9,6 +9,7 @@ import { Loadouts, LoadoutRow, RuleRow, Status } from "../state.slint";
 export global Icons {
     out property <string> trash: "M4 7 H20 M9 7 V4 H15 V7 M6 7 L7 20 H17 L18 7";
     out property <string> plus: "M12 5 V19 M5 12 H19";
+    out property <string> close: "M6 6 L18 18 M18 6 L6 18";
     out property <string> target: "M12 3 V7 M12 17 V21 M3 12 H7 M17 12 H21 M12 8 A4 4 0 1 0 12.01 8";
     out property <string> star: "M12 3.5 L14.6 8.9 L20.5 9.6 L16.1 13.6 L17.3 19.5 L12 16.6 L6.7 19.5 L7.9 13.6 L3.5 9.6 L9.4 8.9 Z";
 }
@@ -184,6 +185,9 @@ export component LoadoutsPage inherits Rectangle {
     property <bool> is-active: Loadouts.selected-id == Status.active-loadout-id;
     property <bool> readable: Loadouts.selected-error == "";
     property <bool> can-capture: Status.daemon-running && Status.window-backend != "";
+    // Recherche dans la liste, filtrée à chaque frappe.
+    property <string> query;
+    property <int> match-count: Loadouts.count-matches(Loadouts.rows, root.query);
 
     function open(mode: DialogMode, text: string) {
         root.dialog-text = text;
@@ -219,6 +223,27 @@ export component LoadoutsPage inherits Rectangle {
                 font-weight: 600;
             }
 
+            HorizontalLayout {
+                spacing: Theme.spacing * 0.5;
+
+                TextField {
+                    horizontal-stretch: 1;
+                    text <=> root.query;
+                    placeholder: @tr("Rechercher…");
+                }
+
+                if root.query != "": IconButton {
+                    y: (parent.height - self.height) / 2;
+                    icon: Icons.close;
+                    label: @tr("Effacer la recherche");
+                    clicked => { root.query = ""; }
+                }
+            }
+
+            if root.match-count == 0 && Loadouts.rows.length > 0: Hint {
+                text: @tr("Aucun Loadout trouvé");
+            }
+
             list-flick := Flickable {
                 vertical-stretch: 1;
                 content-height: list.preferred-height;
@@ -226,14 +251,15 @@ export component LoadoutsPage inherits Rectangle {
                 list := VerticalLayout {
                     width: list-flick.width;
                     alignment: start;
-                    spacing: Theme.spacing * 0.5;
 
                     // Le Loadout « default » est toujours en tête (`display_order`) :
-                    // un séparateur l'isole des autres.
+                    // un séparateur l'isole des autres Loadouts affichés.
                     for row in Loadouts.rows: VerticalLayout {
+                        property <bool> shown: Loadouts.matches(row.name, root.query);
                         spacing: Theme.spacing * 0.5;
+                        padding-bottom: self.shown ? Theme.spacing * 0.5 : 0;
 
-                        LoadoutCard {
+                        if shown: LoadoutCard {
                             item: row;
                             selected: row.id == Loadouts.selected-id;
                             active: row.id == Status.active-loadout-id;
@@ -241,7 +267,7 @@ export component LoadoutsPage inherits Rectangle {
                             favorite(on) => { Loadouts.set-favorite(row.id, on); }
                         }
 
-                        if row.id == "default" && Loadouts.rows.length > 1: Separator {}
+                        if shown && row.id == "default" && root.match-count > 1: Separator {}
                     }
                 }
             }
@@ -334,6 +360,28 @@ export component LoadoutsPage inherits Rectangle {
                     }
 
                     Button {
+                        text: @tr("Exporter…");
+                        enabled: root.readable && Status.bus-available;
+                        clicked => { Loadouts.open-export(); }
+                    }
+
+                    Button {
+                        text: @tr("Supprimer");
+                        danger: true;
+                        enabled: !root.is-default;
+                        clicked => { root.open(DialogMode.remove, ""); }
+                    }
+                }
+
+                Separator {}
+
+                // Image de profil sur sa propre rangée : avec « Retirer l'image », une rangée
+                // unique dépassait la largeur du panneau et poussait l'en-tête hors champ.
+                HorizontalLayout {
+                    spacing: Theme.spacing;
+                    alignment: start;
+
+                    Button {
                         text: @tr("Image…");
                         enabled: root.readable && Status.bus-available;
                         clicked => { Loadouts.choose-image(Loadouts.selected-id, @tr("Image de « {} »", Loadouts.selected-name)); }
@@ -342,19 +390,6 @@ export component LoadoutsPage inherits Rectangle {
                     if Loadouts.selected-has-image: Button {
                         text: @tr("Retirer l'image");
                         clicked => { Loadouts.remove-image(Loadouts.selected-id); }
-                    }
-
-                    Button {
-                        text: @tr("Exporter…");
-                        enabled: root.readable && Status.bus-available;
-                        clicked => { Loadouts.export(Loadouts.selected-id, @tr("Exporter « {} »", Loadouts.selected-name)); }
-                    }
-
-                    Button {
-                        text: @tr("Supprimer");
-                        danger: true;
-                        enabled: !root.is-default;
-                        clicked => { root.open(DialogMode.remove, ""); }
                     }
                 }
 
@@ -494,6 +529,58 @@ export component LoadoutsPage inherits Rectangle {
                 text: @tr("Importer quand même");
                 primary: true;
                 clicked => { Loadouts.confirm-import(true); }
+            }
+        }
+    }
+
+    if Loadouts.export-rows.length > 0: Modal {
+        width: root.width;
+        height: root.height;
+        title: @tr("Exporter des Loadouts");
+        dismissed => { Loadouts.close-export(); }
+
+        Hint {
+            text: @tr("Les Loadouts cochés et leurs images sont enregistrés dans une seule archive .addr, à réimporter avec « Importer… ».");
+        }
+
+        export-flick := Flickable {
+            height: min(export-list.preferred-height, Theme.font-size * 16);
+            content-height: export-list.preferred-height;
+
+            export-list := VerticalLayout {
+                width: export-flick.width;
+                alignment: start;
+                spacing: Theme.spacing * 0.75;
+
+                for row[i] in Loadouts.export-rows: CheckBox {
+                    text: row.name;
+                    checked: row.checked;
+                    toggled(on) => { Loadouts.toggle-export(i, on); }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.spacing;
+
+            Button {
+                property <bool> all: Loadouts.export-count == Loadouts.export-rows.length;
+                text: self.all ? @tr("Tout décocher") : @tr("Tout cocher");
+                clicked => { Loadouts.toggle-export(-1, !self.all); }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            Button {
+                text: @tr("Annuler");
+                clicked => { Loadouts.close-export(); }
+            }
+
+            Button {
+                text: @tr("Exporter…");
+                primary: true;
+                enabled: Loadouts.export-count > 0;
+                clicked => { Loadouts.export(@tr("Exporter des Loadouts")); }
             }
         }
     }

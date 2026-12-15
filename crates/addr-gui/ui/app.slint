@@ -326,6 +326,8 @@ export component AppWindow inherits Window {
                         ? @tr("Couleurs non enregistrées dans la souris : {}", Status.error-detail)
                         : Status.error == ErrorKind.restart-daemon
                         ? @tr("Impossible de redémarrer le démon : {}", Status.error-detail)
+                        : Status.error == ErrorKind.stop-daemon
+                        ? @tr("Impossible d'arrêter le démon : {}", Status.error-detail)
                         : @tr("Impossible de lire les Loadouts : {}", Status.error-detail);
                     action: @tr("Fermer");
                     action-clicked => { Status.error = ErrorKind.none; }
@@ -337,7 +339,7 @@ export component AppWindow inherits Window {
                         : Status.notice == NoticeKind.imported-renamed ? @tr("Loadout importé sous le nom « {} » (ce nom était déjà pris).", Status.notice-detail)
                         : Status.notice == NoticeKind.imported-foreign ? @tr("Import terminé : {}.", Status.notice-detail)
                             + (Status.notice-warnings == "" ? "" : "\n" + @tr("Ignoré ou à vérifier :") + "\n" + Status.notice-warnings)
-                        : Status.notice == NoticeKind.exported ? @tr("Loadout exporté dans {}", Status.notice-detail)
+                        : Status.notice == NoticeKind.exported ? @tr("Loadouts exportés dans {}", Status.notice-detail)
                         : Status.notice == NoticeKind.backed-up ? @tr("Sauvegarde écrite dans {}", Status.notice-detail)
                             + (Status.notice-warnings == "" ? "" : "\n" + @tr("Fichiers illisibles non sauvegardés : {}", Status.notice-warnings))
                         : Status.notice == NoticeKind.restored ? @tr("Sauvegarde restaurée. L'état précédent est copié dans {}", Status.notice-detail)

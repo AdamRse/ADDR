@@ -31,6 +31,7 @@ mod pages;
 mod picture;
 mod portal;
 mod recorder;
+mod search;
 mod settings;
 mod snapshot;
 mod status;

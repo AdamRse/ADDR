@@ -41,6 +41,8 @@ pub fn connect(window: &ui::AppWindow, store: Store) -> std::io::Result<()> {
     let p = Rc::clone(&pages);
     status.on_restart_daemon(move || p.borrow().send(Command::RestartDaemon));
     let p = Rc::clone(&pages);
+    status.on_stop_daemon(move || p.borrow().send(Command::StopDaemon));
+    let p = Rc::clone(&pages);
     status.on_select_loadout(move |id| p.borrow().send(Command::SelectLoadout(id.into())));
     Ok(())
 }
@@ -65,6 +67,7 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
         }
         Update::Starting(on) => status.set_daemon_starting(on),
         Update::Restarting(on) => status.set_daemon_restarting(on),
+        Update::Stopping(on) => status.set_daemon_stopping(on),
         Update::Error(kind, detail) => {
             status.set_error_detail(detail.into());
             status.set_error(match kind {
@@ -80,6 +83,7 @@ fn apply(window: &ui::AppWindow, pages: &Shared, update: Update) {
                 ErrorKind::Restore => ui::ErrorKind::Restore,
                 ErrorKind::SaveLighting => ui::ErrorKind::SaveLighting,
                 ErrorKind::RestartDaemon => ui::ErrorKind::RestartDaemon,
+                ErrorKind::StopDaemon => ui::ErrorKind::StopDaemon,
             });
         }
         Update::Notice(notice) => {

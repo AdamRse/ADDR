@@ -54,6 +54,8 @@ pub enum Command {
     StartDaemon,
     /// Redémarre le service utilisateur `addrd` (le démarre s'il est arrêté).
     RestartDaemon,
+    /// Arrête le service utilisateur `addrd`.
+    StopDaemon,
     /// Rend un Loadout actif (identifiant).
     SelectLoadout(String),
     /// Modifie les fichiers des Loadouts.
@@ -72,10 +74,10 @@ pub enum Command {
         /// Titre du dialogue (traduit).
         title: String,
     },
-    /// Exporte un Loadout vers un fichier choisi dans le dialogue natif.
+    /// Exporte des Loadouts dans une archive `.addr` choisie dans le dialogue natif.
     Export {
-        /// Loadout exporté.
-        id: String,
+        /// Loadouts exportés.
+        ids: Vec<String>,
         /// Titre du dialogue (traduit).
         title: String,
     },
@@ -131,6 +133,8 @@ pub enum ErrorKind {
     SaveLighting,
     /// Redémarrage du démon raté.
     RestartDaemon,
+    /// Arrêt du démon raté.
+    StopDaemon,
 }
 
 /// Information à afficher (succès).
@@ -252,6 +256,8 @@ pub enum Update {
     Starting(bool),
     /// Redémarrage du démon en cours (vrai) ou terminé (faux).
     Restarting(bool),
+    /// Arrêt du démon en cours (vrai) ou terminé (faux).
+    Stopping(bool),
     /// Erreur et son détail technique.
     Error(ErrorKind, String),
     /// Succès à signaler.
@@ -346,7 +352,7 @@ impl Bus {
 enum Purpose {
     Import,
     Image(String),
-    Export(String),
+    Export(Vec<String>),
     Backup,
     Restore,
 }
@@ -442,6 +448,7 @@ impl<F: Fn(Update)> Client<F> {
         // Redémarrage en attente : délai, et propriétaire du nom D-Bus avant la demande.
         let mut restart_deadline: Option<Pin<Box<tokio::time::Sleep>>> = None;
         let mut restart_from: Option<String> = None;
+        let mut stop_deadline: Option<Pin<Box<tokio::time::Sleep>>> = None;
         let mut files_deadline: Option<Pin<Box<tokio::time::Sleep>>> = None;
         let mut dialog: Option<DialogFuture> = None;
         let mut capture: Option<Capture> = None;
@@ -476,6 +483,18 @@ impl<F: Fn(Update)> Client<F> {
                                 Err(e) => {
                                     (self.notify)(Update::Restarting(false));
                                     self.error(ErrorKind::RestartDaemon, addr_ipc::error_message(&e));
+                                }
+                            }
+                            continue;
+                        }
+                        Command::StopDaemon => {
+                            let Some(b) = bus.as_ref().filter(|_| snap.daemon_running && stop_deadline.is_none()) else { continue };
+                            (self.notify)(Update::Stopping(true));
+                            match manage_daemon(&b.conn, "StopUnit").await {
+                                Ok(()) => stop_deadline = Some(Box::pin(tokio::time::sleep(START_TIMEOUT))),
+                                Err(e) => {
+                                    (self.notify)(Update::Stopping(false));
+                                    self.error(ErrorKind::StopDaemon, addr_ipc::error_message(&e));
                                 }
                             }
                             continue;
@@ -517,13 +536,14 @@ impl<F: Fn(Update)> Client<F> {
                             dialog = self.open_dialog(bus.as_ref(), Purpose::Image(id), d);
                             continue;
                         }
-                        Command::Export { id, title } => {
-                            let with_image = id
-                                .parse::<LoadoutId>()
-                                .is_ok_and(|i| self.store.image_path(&i).is_file());
-                            let name = format!("{id}.{}", if with_image { "zip" } else { "toml" });
+                        Command::Export { ids, title } => {
+                            let stem = match ids.as_slice() {
+                                [one] => one.as_str(),
+                                _ => "loadouts",
+                            };
+                            let name = format!("{stem}.{}", addr_core::archive::EXTENSION);
                             let d = Dialog::Save { title, name, kind: FileKind::Loadout };
-                            dialog = self.open_dialog(bus.as_ref(), Purpose::Export(id), d);
+                            dialog = self.open_dialog(bus.as_ref(), Purpose::Export(ids), d);
                             continue;
                         }
                         Command::Backup { title } => {
@@ -648,6 +668,12 @@ impl<F: Fn(Update)> Client<F> {
                     self.error(ErrorKind::RestartDaemon, "délai dépassé".into());
                     continue;
                 }
+                () = wait(&mut stop_deadline) => {
+                    stop_deadline = None;
+                    (self.notify)(Update::Stopping(false));
+                    self.error(ErrorKind::StopDaemon, "délai dépassé".into());
+                    continue;
+                }
                 (purpose, chosen) = wait_dialog(&mut dialog) => {
                     dialog = None;
                     self.file_chosen(purpose, chosen, bus.as_ref(), snap.daemon_running).await;
@@ -656,6 +682,9 @@ impl<F: Fn(Update)> Client<F> {
             snap = self.publish(bus.as_ref()).await;
             if snap.daemon_running && start_deadline.take().is_some() {
                 (self.notify)(Update::Starting(false));
+            }
+            if !snap.daemon_running && stop_deadline.take().is_some() {
+                (self.notify)(Update::Stopping(false));
             }
             if restart_deadline.is_some()
                 && let Some(b) = bus.as_ref()
@@ -772,7 +801,7 @@ impl<F: Fn(Update)> Client<F> {
                 };
                 self.edit(e, bus, running).await;
             }
-            Purpose::Export(id) => match edit::export(&self.store, &id, &path) {
+            Purpose::Export(ids) => match edit::export(&self.store, &ids, &path) {
                 Ok(path) => {
                     (self.notify)(Update::Notice(Notice::Exported(path.display().to_string())))
                 }
@@ -944,7 +973,7 @@ async fn read_daemon(proxy: &AddrProxy<'_>, snap: &mut Snapshot) -> zbus::Result
     Ok(active)
 }
 
-/// Démarre (`StartUnit`) ou redémarre (`RestartUnit`) le service utilisateur par le
+/// Démarre (`StartUnit`), redémarre (`RestartUnit`) ou arrête (`StopUnit`) le service utilisateur par le
 /// gestionnaire systemd de la session (sans sudo). Rend la main dès la tâche créée.
 async fn manage_daemon(conn: &zbus::Connection, method: &str) -> zbus::Result<()> {
     conn.call_method(
@@ -1101,5 +1130,56 @@ mod tests {
         };
         assert_eq!(ok.name(), "Counter-Strike 2");
         assert_eq!(broken.name(), "broken");
+    }
+}
+
+/// Essai réel du contrôle du démon (service `addrd` installé et actif, bus de session).
+#[cfg(test)]
+mod daemon_control {
+    use super::*;
+    use std::sync::mpsc as std_mpsc;
+
+    /// Attend une mise à jour qui satisfait `pred` (10 s max) ; erreur si une `Error` arrive.
+    fn wait_for(rx: &std_mpsc::Receiver<Update>, what: &str, pred: impl Fn(&Update) -> bool) {
+        let end = std::time::Instant::now() + Duration::from_secs(12);
+        loop {
+            let left = end.saturating_duration_since(std::time::Instant::now());
+            let u = rx
+                .recv_timeout(left)
+                .unwrap_or_else(|_| panic!("{what} : rien reçu"));
+            if let Update::Error(kind, detail) = &u {
+                panic!("{what} : erreur {kind:?} ({detail})");
+            }
+            if pred(&u) {
+                return;
+            }
+        }
+    }
+
+    fn running(u: &Update, on: bool) -> bool {
+        matches!(u, Update::State(s) if s.daemon_running == on)
+    }
+
+    #[test]
+    #[ignore = "arrête et relance le vrai service addrd"]
+    fn stop_start_restart() {
+        let (utx, urx) = std_mpsc::channel();
+        let store = Store::open_default().unwrap();
+        let tx = spawn(store, move |u| drop(utx.send(u))).unwrap();
+        wait_for(&urx, "état initial", |u| running(u, true));
+
+        tx.send(Command::StopDaemon).unwrap();
+        wait_for(&urx, "arrêt", |u| running(u, false));
+        wait_for(&urx, "fin d'arrêt", |u| {
+            matches!(u, Update::Stopping(false))
+        });
+
+        tx.send(Command::StartDaemon).unwrap();
+        wait_for(&urx, "démarrage", |u| matches!(u, Update::Starting(false)));
+
+        tx.send(Command::RestartDaemon).unwrap();
+        wait_for(&urx, "redémarrage", |u| {
+            matches!(u, Update::Notice(Notice::DaemonRestarted))
+        });
     }
 }

@@ -31,6 +31,8 @@ export enum ErrorKind {
     save-lighting,
     // Le redémarrage du service addrd a échoué (détail : message de systemd ou délai).
     restart-daemon,
+    // L'arrêt du service addrd a échoué (détail : message de systemd ou délai).
+    stop-daemon,
 }
 
 // Étape de la mise à jour automatique.
@@ -90,6 +92,8 @@ export global Status {
     in property <bool> daemon-starting;
     // Redémarrage du démon demandé (Réglages), en attente.
     in property <bool> daemon-restarting;
+    // Arrêt du démon demandé (Réglages), en attente.
+    in property <bool> daemon-stopping;
     // État de la souris ; connu seulement par le démon.
     in property <bool> mouse-connected;
     in property <string> active-loadout-id;
@@ -124,6 +128,7 @@ export global Status {
 
     callback start-daemon();
     callback restart-daemon();
+    callback stop-daemon();
     callback install-update();
     callback check-update();
     callback relaunch();
@@ -192,6 +197,13 @@ export struct LoadoutRow {
     has-image: bool,
 }
 
+// Loadout proposé dans la fenêtre d'export.
+export struct ExportRow {
+    id: string,
+    name: string,
+    checked: bool,
+}
+
 // Règle de fenêtre (cf. D49).
 export struct RuleRow {
     class: string,
@@ -212,7 +224,14 @@ export global Loadouts {
     in property <bool> capturing;
     // Commandes du fichier à importer (une par ligne) ; non vide = confirmation demandée.
     in property <string> import-commands;
+    // Fenêtre d'export : Loadouts proposés (vide = fenêtre fermée) et nombre de cochés.
+    in property <[ExportRow]> export-rows;
+    in property <int> export-count;
 
+    // Recherche dans la liste : `name` correspond-il à `query` (sans casse ni accents) ?
+    pure callback matches(name: string, query: string) -> bool;
+    // Nombre de Loadouts de `rows` qui correspondent à `query`.
+    pure callback count-matches(rows: [LoadoutRow], query: string) -> int;
     callback select(id: string);
     callback create(name: string);
     callback duplicate(id: string, name: string);
@@ -231,7 +250,13 @@ export global Loadouts {
     callback import(title: string);
     // Réponse à la confirmation des commandes (vrai = importer quand même).
     callback confirm-import(accepted: bool);
-    callback export(id: string, title: string);
+    // Ouvre la fenêtre d'export (Loadout ouvert pré-coché).
+    callback open-export();
+    // Coche ou décoche une ligne (`index` < 0 : toutes).
+    callback toggle-export(index: int, checked: bool);
+    callback close-export();
+    // Exporte les Loadouts cochés (titre du dialogue de fichiers, traduit côté Slint).
+    callback export(title: string);
 }
 
 // Bouton physique et son binding dans le Loadout ouvert.

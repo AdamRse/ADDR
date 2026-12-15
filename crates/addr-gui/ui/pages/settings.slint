@@ -372,14 +372,31 @@ export component SettingsPage inherits Rectangle {
 
                     Separator {}
 
-                    SettingRow {
-                        label: @tr("Redémarrer le démon");
-                        hint: @tr("En cas de souci (remap ou changement de Loadout inactif) : le démon s'arrête puis repart avec vos Loadouts.");
+                    daemon-row := SettingRow {
+                        property <bool> busy: Status.daemon-restarting || Status.daemon-starting || Status.daemon-stopping;
+                        label: @tr("Démon");
+                        hint: Status.daemon-running
+                            ? @tr("En cas de souci (remap ou changement de Loadout inactif), redémarrez-le : il repart avec vos Loadouts. Arrêté, il ne gère plus la souris jusqu'à son prochain démarrage.")
+                            : @tr("Arrêté : remaps, changement de Loadout et règles de fenêtre sont inactifs.");
+
+                        if Status.daemon-running || Status.daemon-restarting: Button {
+                            text: Status.daemon-restarting ? @tr("Redémarrage…") : @tr("Redémarrer");
+                            enabled: Status.bus-available && !daemon-row.busy;
+                            clicked => { Status.restart-daemon(); }
+                        }
+
+                        if !Status.daemon-running && !Status.daemon-restarting: Button {
+                            text: Status.daemon-starting ? @tr("Démarrage…") : @tr("Démarrer");
+                            primary: true;
+                            enabled: Status.bus-available && !daemon-row.busy;
+                            clicked => { Status.start-daemon(); }
+                        }
 
                         Button {
-                            text: Status.daemon-restarting ? @tr("Redémarrage…") : @tr("Redémarrer");
-                            enabled: Status.bus-available && !Status.daemon-restarting && !Status.daemon-starting;
-                            clicked => { Status.restart-daemon(); }
+                            text: Status.daemon-stopping ? @tr("Arrêt…") : @tr("Arrêter");
+                            danger: true;
+                            enabled: Status.bus-available && Status.daemon-running && !daemon-row.busy;
+                            clicked => { Status.stop-daemon(); }
                         }
                     }
 

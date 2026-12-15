@@ -16,6 +16,7 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - « Défaut » existe toujours, renommable, non supprimable (D21).
 - Nouveau champ optionnel : pas de nouvelle version du format. Changement de sens : migration (D49, D62).
 - Loadout de base (choix manuel, enregistré) ≠ Loadout actif (règle de fenêtre, jamais écrit sur disque) (D51).
+- Export = archive `.addr` seulement (un ou plusieurs Loadouts, images comprises) ; import tout ou rien (D91).
 - Import ckb-next / iCue : boutons et règles de fenêtre seulement, tout le reste ignoré et signalé ; règle par titre ou programme → « contient » approximé, signalé (D69).
 
 ## Layouts et touches
@@ -56,7 +57,6 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - Toute écriture de fichier passe par le thread client, puis `Reload` du démon (D57, D59).
 - L'éditeur de binding valide tout le brouillon avant l'envoi, avec Enregistrer/Annuler (D59).
 - Dialogues de fichiers par le portail XDG, sans dépendance (D58).
-- Capture d'écran d'une page : `ADDR_GUI_PAGE`, `ADDR_GUI_EDIT` (D61), `ADDR_GUI_SNAPSHOT=fichier.png` enregistre le rendu de la fenêtre et quitte (D86).
 - Action destructrice en rouge (`Button { danger: true; }`, `IconButton { tone: Theme.danger; }`) ; zones empilées séparées par `Separator` (trait court), pas de séparation verticale (D86).
 - Images : originaux dans `images/logos/` et `images/layers/`, versions réduites (taille max = la plus grande affichée) générées dans `images/icons/` par `scripts/resize-images.sh` ; seules ces dernières sont embarquées ou installées (D72).
 - Modèle d'un `for` déjà affiché : mis à jour en place (`sync_rows`), jamais remplacé (recrée les lignes, coupe glissé et saisie). Page à curseurs : `mouse-drag-pan-enabled: false`, jamais basculé pendant un geste (D81).
@@ -64,7 +64,7 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - Page DPI : un seul DPI par palier (X = Y) ; modifier un palier retire son `dpi_y` (D71).
 - Réglages globaux : panneau ouvert par l'engrenage, hors registre des pages ; écrits aussitôt dans `config.toml`, appliqués à chaud depuis la config relue (D75).
 - Ordre des Loadouts dans toute l'interface : `default` en tête (isolé par un `Separator` dans la liste), favoris, autres, puis nom sans casse (`client::display_order`) ; `loadout_next`/`loadout_prev` gardent l'ordre des identifiants (D87, D89, D90).
-- Image de profil : fichier `<id>.png` à côté du `.toml` (jamais dans le TOML), préparée par la GUI (`picture.rs`) ; export en `.zip` seulement si image (D88).
+- Image de profil : fichier `<id>.png` à côté du `.toml` (jamais dans le TOML), préparée par la GUI (`picture.rs`) (D88).
 - Une seule interface à la fois (nom D-Bus) ; icône de la zone de notification seulement avec `close_to_tray`, sinon fermer quitte (D77).
 
 ## Paquet et installation

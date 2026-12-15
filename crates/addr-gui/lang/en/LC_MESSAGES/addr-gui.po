@@ -91,8 +91,8 @@ msgstr "Import complete: {}."
 msgid "Ignoré ou à vérifier :"
 msgstr "Skipped or to check:"
 
-msgid "Loadout exporté dans {}"
-msgstr "Loadout exported to {}"
+msgid "Loadouts exportés dans {}"
+msgstr "Loadouts exported to {}"
 
 msgid "Règle ajoutée pour la fenêtre « {} »."
 msgstr "Rule added for window “{}”."
@@ -238,6 +238,15 @@ msgstr "New"
 msgid "Importer…"
 msgstr "Import…"
 
+msgid "Rechercher…"
+msgstr "Search…"
+
+msgid "Effacer la recherche"
+msgstr "Clear search"
+
+msgid "Aucun Loadout trouvé"
+msgstr "No Loadout found"
+
 msgid "Importer un Loadout"
 msgstr "Import a Loadout"
 
@@ -262,8 +271,17 @@ msgstr "{} (copy)"
 msgid "Exporter…"
 msgstr "Export…"
 
-msgid "Exporter « {} »"
-msgstr "Export “{}”"
+msgid "Exporter des Loadouts"
+msgstr "Export Loadouts"
+
+msgid "Les Loadouts cochés et leurs images sont enregistrés dans une seule archive .addr, à réimporter avec « Importer… »."
+msgstr "The checked Loadouts and their pictures are saved in a single .addr archive, to be imported back with “Import…”."
+
+msgid "Tout cocher"
+msgstr "Check all"
+
+msgid "Tout décocher"
+msgstr "Uncheck all"
 
 msgid "Supprimer"
 msgstr "Delete"
@@ -1006,12 +1024,6 @@ msgstr "Could not restart the daemon: {}"
 msgid "Démon redémarré."
 msgstr "Daemon restarted."
 
-msgid "Redémarrer le démon"
-msgstr "Restart the daemon"
-
-msgid "En cas de souci (remap ou changement de Loadout inactif) : le démon s'arrête puis repart avec vos Loadouts."
-msgstr "If something goes wrong (remaps or Loadout switching not working): the daemon stops and starts again with your Loadouts."
-
 msgid "Redémarrage…"
 msgstr "Restarting…"
 
@@ -1032,3 +1044,24 @@ msgstr "Picture for “{}”"
 
 msgid "Retirer l'image"
 msgstr "Remove picture"
+
+msgid "Démon"
+msgstr "Daemon"
+
+msgid "En cas de souci (remap ou changement de Loadout inactif), redémarrez-le : il repart avec vos Loadouts. Arrêté, il ne gère plus la souris jusqu'à son prochain démarrage."
+msgstr "If something goes wrong (remaps or Loadout switching not working), restart it: it starts again with your Loadouts. While stopped, it no longer handles the mouse until it is started again."
+
+msgid "Arrêté : remaps, changement de Loadout et règles de fenêtre sont inactifs."
+msgstr "Stopped: remaps, Loadout switching and window rules are inactive."
+
+msgid "Démarrer"
+msgstr "Start"
+
+msgid "Arrêt…"
+msgstr "Stopping…"
+
+msgid "Arrêter"
+msgstr "Stop"
+
+msgid "Impossible d'arrêter le démon : {}"
+msgstr "Could not stop the daemon: {}"
