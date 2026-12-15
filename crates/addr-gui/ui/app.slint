@@ -116,7 +116,7 @@ component Sidebar inherits Rectangle {
 
         HorizontalLayout {
             Text {
-                text: Status.version == "" ? "" : @tr("Démon {}", Status.version);
+                text: Status.version == "" ? "" : @tr("Version {}", Status.version);
                 color: Theme.text-muted;
                 font-size: Theme.font-size-small;
                 vertical-alignment: center;
