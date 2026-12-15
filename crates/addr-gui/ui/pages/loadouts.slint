@@ -336,7 +336,7 @@ export component LoadoutsPage inherits Rectangle {
                     Button {
                         text: @tr("Exporter…");
                         enabled: root.readable && Status.bus-available;
-                        clicked => { Loadouts.export(Loadouts.selected-id, @tr("Exporter « {} »", Loadouts.selected-name)); }
+                        clicked => { Loadouts.open-export(); }
                     }
 
                     Button {
@@ -503,6 +503,58 @@ export component LoadoutsPage inherits Rectangle {
                 text: @tr("Importer quand même");
                 primary: true;
                 clicked => { Loadouts.confirm-import(true); }
+            }
+        }
+    }
+
+    if Loadouts.export-rows.length > 0: Modal {
+        width: root.width;
+        height: root.height;
+        title: @tr("Exporter des Loadouts");
+        dismissed => { Loadouts.close-export(); }
+
+        Hint {
+            text: @tr("Les Loadouts cochés et leurs images sont enregistrés dans une seule archive .addr, à réimporter avec « Importer… ».");
+        }
+
+        export-flick := Flickable {
+            height: min(export-list.preferred-height, Theme.font-size * 16);
+            content-height: export-list.preferred-height;
+
+            export-list := VerticalLayout {
+                width: export-flick.width;
+                alignment: start;
+                spacing: Theme.spacing * 0.75;
+
+                for row[i] in Loadouts.export-rows: CheckBox {
+                    text: row.name;
+                    checked: row.checked;
+                    toggled(on) => { Loadouts.toggle-export(i, on); }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.spacing;
+
+            Button {
+                property <bool> all: Loadouts.export-count == Loadouts.export-rows.length;
+                text: self.all ? @tr("Tout décocher") : @tr("Tout cocher");
+                clicked => { Loadouts.toggle-export(-1, !self.all); }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            Button {
+                text: @tr("Annuler");
+                clicked => { Loadouts.close-export(); }
+            }
+
+            Button {
+                text: @tr("Exporter…");
+                primary: true;
+                enabled: Loadouts.export-count > 0;
+                clicked => { Loadouts.export(@tr("Exporter des Loadouts")); }
             }
         }
     }

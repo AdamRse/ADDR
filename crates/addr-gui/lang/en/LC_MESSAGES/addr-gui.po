@@ -91,8 +91,8 @@ msgstr "Import complete: {}."
 msgid "Ignoré ou à vérifier :"
 msgstr "Skipped or to check:"
 
-msgid "Loadout exporté dans {}"
-msgstr "Loadout exported to {}"
+msgid "Loadouts exportés dans {}"
+msgstr "Loadouts exported to {}"
 
 msgid "Règle ajoutée pour la fenêtre « {} »."
 msgstr "Rule added for window “{}”."
@@ -262,8 +262,17 @@ msgstr "{} (copy)"
 msgid "Exporter…"
 msgstr "Export…"
 
-msgid "Exporter « {} »"
-msgstr "Export “{}”"
+msgid "Exporter des Loadouts"
+msgstr "Export Loadouts"
+
+msgid "Les Loadouts cochés et leurs images sont enregistrés dans une seule archive .addr, à réimporter avec « Importer… »."
+msgstr "The checked Loadouts and their pictures are saved in a single .addr archive, to be imported back with “Import…”."
+
+msgid "Tout cocher"
+msgstr "Check all"
+
+msgid "Tout décocher"
+msgstr "Uncheck all"
 
 msgid "Supprimer"
 msgstr "Delete"

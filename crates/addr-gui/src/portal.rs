@@ -19,7 +19,7 @@ const REQUEST: &str = "org.freedesktop.portal.Request";
 /// Nature du fichier choisi (filtres du dialogue).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileKind {
-    /// Loadout (à l'ouverture, aussi les exports ckb-next et iCue).
+    /// Archive de Loadouts `.addr` (à l'ouverture, aussi les exports ckb-next et iCue).
     Loadout,
     /// Sauvegarde complète.
     Backup,
@@ -78,21 +78,13 @@ fn filters(kind: FileKind, open: bool) -> Vec<(String, Vec<(u32, String)>)> {
             globs.iter().map(|g| glob(g)).collect(),
         )];
     }
-    let mut filters = vec![(
-        "Loadout ADDR (*.toml, *.zip)".to_owned(),
-        vec![glob("*.toml"), glob("*.zip")],
-    )];
+    let mut filters = vec![("Loadouts ADDR (*.addr)".to_owned(), vec![glob("*.addr")])];
     if open {
         filters.insert(
             0,
             (
-                "Loadout ADDR, ckb-next, iCue (*.toml, *.zip, *.ckb, *.cueprofile)".to_owned(),
-                vec![
-                    glob("*.toml"),
-                    glob("*.zip"),
-                    glob("*.ckb"),
-                    glob("*.cueprofile"),
-                ],
+                "Loadouts ADDR, ckb-next, iCue (*.addr, *.ckb, *.cueprofile)".to_owned(),
+                vec![glob("*.addr"), glob("*.ckb"), glob("*.cueprofile")],
             ),
         );
     }

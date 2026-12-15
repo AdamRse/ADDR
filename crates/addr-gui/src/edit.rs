@@ -336,20 +336,27 @@ pub fn import(
     store.import_any_file(path, &opts)
 }
 
-/// Écrit l'export d'un Loadout : `.toml` autonome, ou archive `.zip` avec son image (extension
-/// corrigée si besoin). Renvoie le chemin écrit.
+/// Écrit l'archive `.addr` des Loadouts `ids`, avec leurs images (extension ajoutée si
+/// besoin). Renvoie le chemin écrit.
 pub fn export(
     store: &Store,
-    id: &str,
+    ids: &[String],
     path: &std::path::Path,
 ) -> Result<std::path::PathBuf, EditError> {
-    let bundle = store.export_bundle(&id.parse()?)?;
-    let path = if path.extension().is_some_and(|e| e == bundle.extension()) {
+    let ids = ids
+        .iter()
+        .map(|id| id.parse())
+        .collect::<Result<Vec<_>, _>>()?;
+    let data = store.export_archive(&ids)?;
+    let ext = addr_core::archive::EXTENSION;
+    let path = if path.extension().is_some_and(|e| e == ext) {
         path.to_owned()
     } else {
-        path.with_extension(bundle.extension())
+        let mut name = path.as_os_str().to_owned();
+        name.push(format!(".{ext}"));
+        std::path::PathBuf::from(name)
     };
-    std::fs::write(&path, bundle.bytes()).map_err(|error| StoreError::Io {
+    std::fs::write(&path, data).map_err(|error| StoreError::Io {
         path: path.clone(),
         error,
     })?;
@@ -652,14 +659,15 @@ pub(crate) mod tests {
     #[test]
     fn export_then_import_renames_on_conflict() {
         let (t, s) = store();
-        let file = t.0.join("export.toml");
-        export(&s, "default", &file).unwrap();
+        let file = export(&s, &["default".into()], &t.0.join("export")).unwrap();
+        assert_eq!(file, t.0.join("export.addr"));
         let report = import(&s, &file, false).unwrap();
         let [imported] = report.imported.as_slice() else {
             panic!("{report:?}")
         };
         assert!(imported.renamed);
         assert_ne!(imported.id.as_str(), "default");
-        assert!(import(&s, &t.0.join("absent.toml"), false).is_err());
+        assert!(import(&s, &t.0.join("absent.addr"), false).is_err());
+        assert!(export(&s, &[], &file).is_err());
     }
 }

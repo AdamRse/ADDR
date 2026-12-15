@@ -74,10 +74,10 @@ pub enum Command {
         /// Titre du dialogue (traduit).
         title: String,
     },
-    /// Exporte un Loadout vers un fichier choisi dans le dialogue natif.
+    /// Exporte des Loadouts dans une archive `.addr` choisie dans le dialogue natif.
     Export {
-        /// Loadout exporté.
-        id: String,
+        /// Loadouts exportés.
+        ids: Vec<String>,
         /// Titre du dialogue (traduit).
         title: String,
     },
@@ -352,7 +352,7 @@ impl Bus {
 enum Purpose {
     Import,
     Image(String),
-    Export(String),
+    Export(Vec<String>),
     Backup,
     Restore,
 }
@@ -536,13 +536,14 @@ impl<F: Fn(Update)> Client<F> {
                             dialog = self.open_dialog(bus.as_ref(), Purpose::Image(id), d);
                             continue;
                         }
-                        Command::Export { id, title } => {
-                            let with_image = id
-                                .parse::<LoadoutId>()
-                                .is_ok_and(|i| self.store.image_path(&i).is_file());
-                            let name = format!("{id}.{}", if with_image { "zip" } else { "toml" });
+                        Command::Export { ids, title } => {
+                            let stem = match ids.as_slice() {
+                                [one] => one.as_str(),
+                                _ => "loadouts",
+                            };
+                            let name = format!("{stem}.{}", addr_core::archive::EXTENSION);
                             let d = Dialog::Save { title, name, kind: FileKind::Loadout };
-                            dialog = self.open_dialog(bus.as_ref(), Purpose::Export(id), d);
+                            dialog = self.open_dialog(bus.as_ref(), Purpose::Export(ids), d);
                             continue;
                         }
                         Command::Backup { title } => {
@@ -800,7 +801,7 @@ impl<F: Fn(Update)> Client<F> {
                 };
                 self.edit(e, bus, running).await;
             }
-            Purpose::Export(id) => match edit::export(&self.store, &id, &path) {
+            Purpose::Export(ids) => match edit::export(&self.store, &ids, &path) {
                 Ok(path) => {
                     (self.notify)(Update::Notice(Notice::Exported(path.display().to_string())))
                 }
