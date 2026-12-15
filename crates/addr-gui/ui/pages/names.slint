@@ -23,7 +23,7 @@ export global Names {
         return kind == "default" ? @tr("Comportement d'origine")
             : kind == "disabled" ? @tr("Désactivé")
             : kind == "key" ? @tr("Touche {}", detail)
-            : kind == "mouse" ? @tr("Souris : {}", self.mouse(detail))
+            : kind == "mouse_button" ? @tr("Souris : {}", self.mouse(detail))
             : kind == "sequence" ? @tr("Séquence de {} pas", detail)
             : kind == "dpi_up" ? @tr("DPI +")
             : kind == "dpi_down" ? @tr("DPI −")
@@ -55,7 +55,7 @@ export global Names {
         return id == "default" ? @tr("Comportement d'origine")
             : id == "disabled" ? @tr("Désactivé")
             : id == "key" ? @tr("Touche clavier")
-            : id == "mouse" ? @tr("Bouton souris")
+            : id == "mouse_button" ? @tr("Bouton souris")
             : id == "sequence" ? @tr("Séquence (macro)")
             : id == "dpi_up" ? @tr("DPI : palier suivant")
             : id == "dpi_down" ? @tr("DPI : palier précédent")
@@ -86,7 +86,7 @@ export global Names {
         { id: "default", text: self.kind("default") },
         { id: "disabled", text: self.kind("disabled") },
         { id: "key", text: self.kind("key") },
-        { id: "mouse", text: self.kind("mouse") },
+        { id: "mouse_button", text: self.kind("mouse_button") },
         { id: "sequence", text: self.kind("sequence") },
         { id: "dpi_up", text: self.kind("dpi_up") },
         { id: "dpi_down", text: self.kind("dpi_down") },

@@ -327,7 +327,7 @@ export component BindingEditor inherits Rectangle {
                 }
 
                 // Bouton souris.
-                if Editor.kind == "mouse": Select {
+                if Editor.kind == "mouse_button": Select {
                     items: Names.mouse-buttons;
                     current-id: Editor.mouse-button;
                     display-text: Names.mouse(Editor.mouse-button);

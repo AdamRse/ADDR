@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use addr_core::{Button, KeyCode, Modifier, StepInput, StepKind};
+use addr_core::{ActionKind, Button, KeyCode, Modifier, StepInput, StepKind};
 use slint::{ComponentHandle, Model, SharedString};
 
 use super::recorder::bind_recorder;
@@ -10,7 +10,7 @@ use super::{Pages, Shared, count};
 use crate::capture::{KeyCapture, KeyInput};
 use crate::client::Command;
 use crate::edit::Edit;
-use crate::editor::{Draft, DraftError, Kind, Mode, StepDraft};
+use crate::editor::{Draft, DraftError, Mode, StepDraft};
 use crate::ui;
 
 use crate::editor;
@@ -310,7 +310,7 @@ fn read_draft(window: &ui::AppWindow, p: &Pages) -> Draft {
     .collect();
     Draft {
         label: ed.get_label().to_string(),
-        kind: Kind::from_id(&ed.get_kind()),
+        kind: ActionKind::from_id(&ed.get_kind()).unwrap_or_default(),
         key: u16::try_from(ed.get_key_code())
             .ok()
             .and_then(KeyCode::from_code),
