@@ -507,13 +507,15 @@ global ColorText {
 }
 
 // Sélecteur de couleur : carré saturation (horizontal) et luminosité (vertical), barre de
-// teinte et code `#rrggbb`. La couleur est envoyée au relâchement du glissé ou à la saisie
-// d'un code complet. Les couleurs du dégradé sont celles du spectre, pas du thème.
+// teinte et code `#rrggbb`. Pendant le glissé, `previewed` suit la couleur en temps réel ;
+// elle est envoyée (`picked`) au relâchement ou à la saisie d'un code complet. Les couleurs du dégradé sont celles du spectre, pas du thème.
 export component ColorPicker inherits VerticalLayout {
     // Couleur affichée ; suivie quand elle change de l'extérieur.
     in property <color> value;
     // Couleur choisie ; renvoie faux si le code saisi est invalide.
     callback picked(hex: string) -> bool;
+    // Couleur survolée pendant un glissé (aperçu, sans enregistrement).
+    callback previewed(hex: string);
 
     property <float> hue;
     property <float> saturation;
@@ -577,6 +579,7 @@ export component ColorPicker inherits VerticalLayout {
                     root.saturation = Math.clamp(self.mouse-x / self.width, 0, 1);
                     root.brightness = Math.clamp(1 - self.mouse-y / self.height, 0, 1);
                     field.text = ColorText.hex(root.current);
+                    root.previewed(field.text);
                 } else if e.kind == PointerEventKind.up {
                     root.send();
                 }
@@ -606,6 +609,7 @@ export component ColorPicker inherits VerticalLayout {
                 if e.kind == PointerEventKind.down || (e.kind == PointerEventKind.move && self.pressed) {
                     root.hue = Math.clamp((self.mouse-x - root.knob / 2) / (self.width - root.knob), 0, 1) * 360;
                     field.text = ColorText.hex(root.current);
+                    root.previewed(field.text);
                 } else if e.kind == PointerEventKind.up {
                     root.send();
                 }

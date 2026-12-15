@@ -211,6 +211,11 @@ pub fn connect(window: &ui::AppWindow, pages: &Shared) {
             false
         }
     });
+    let w = window.as_weak();
+    g.on_preview_accent(move |id| match (w.upgrade(), id.parse::<Color>()) {
+        (Some(window), Ok(c)) => theme::preview_accent(&window, c),
+        _ => log::warn!("aperçu d'accent invalide : {id}"),
+    });
     let p = std::rc::Rc::clone(pages);
     g.on_set_font_size(move |id| match parse_optional::<u32>(&id) {
         Some(px) => send(&p, Setting::FontSize(px)),

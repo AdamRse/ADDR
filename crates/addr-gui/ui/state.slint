@@ -173,6 +173,8 @@ export global Settings {
     callback set-theme-base(id: string);
     // Faux si la couleur est invalide (rien n'est écrit).
     callback set-accent(id: string) -> bool;
+    // Aperçu d'une couleur d'accent "#rrggbb" pendant un glissé : affichée, pas enregistrée.
+    callback preview-accent(id: string);
     callback set-font-size(id: string);
     callback set-keyboard-layout(id: string);
     callback set-fallback-loadout(id: string);
