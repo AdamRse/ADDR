@@ -213,6 +213,9 @@ export component SettingsPage inherits Rectangle {
 
         flick := Flickable {
             vertical-stretch: 1;
+            // Défilement par la molette seulement : le glissé à la souris ferait défiler la
+            // page en même temps que le sélecteur de couleur du thème.
+            mouse-drag-pan-enabled: false;
             content-height: form.preferred-height;
 
             form := VerticalLayout {
