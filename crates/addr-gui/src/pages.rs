@@ -17,7 +17,7 @@ use crate::client::{Command, LayoutInfo, Snapshot};
 use crate::edit::Edit;
 use crate::editor::{self, Draft, DraftError, Kind, Mode, StepDraft};
 use crate::recorder::Recorder;
-use crate::{dpi, keyboard, lighting, ui};
+use crate::{dpi, keyboard, lighting, search, ui};
 
 /// État de l'interface partagé par les callbacks (thread de Slint uniquement).
 pub struct Pages {
@@ -293,6 +293,14 @@ fn connect_loadouts(window: &ui::AppWindow, pages: &Shared) {
         if let Some(w) = weak.upgrade() {
             select(&w, &p.borrow(), &id);
         }
+    });
+    lo.on_matches(|name, query| search::matches(&name, &query));
+    lo.on_count_matches(|rows, query| {
+        let n = rows
+            .iter()
+            .filter(|r| search::matches(&r.name, &query))
+            .count();
+        i32::try_from(n).unwrap_or(i32::MAX)
     });
     let edit = |pages: &Shared| {
         let p = Rc::clone(pages);

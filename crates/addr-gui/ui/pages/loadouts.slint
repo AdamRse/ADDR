@@ -9,6 +9,7 @@ import { Loadouts, LoadoutRow, RuleRow, Status } from "../state.slint";
 export global Icons {
     out property <string> trash: "M4 7 H20 M9 7 V4 H15 V7 M6 7 L7 20 H17 L18 7";
     out property <string> plus: "M12 5 V19 M5 12 H19";
+    out property <string> close: "M6 6 L18 18 M18 6 L6 18";
     out property <string> target: "M12 3 V7 M12 17 V21 M3 12 H7 M17 12 H21 M12 8 A4 4 0 1 0 12.01 8";
     out property <string> star: "M12 3.5 L14.6 8.9 L20.5 9.6 L16.1 13.6 L17.3 19.5 L12 16.6 L6.7 19.5 L7.9 13.6 L3.5 9.6 L9.4 8.9 Z";
 }
@@ -184,6 +185,9 @@ export component LoadoutsPage inherits Rectangle {
     property <bool> is-active: Loadouts.selected-id == Status.active-loadout-id;
     property <bool> readable: Loadouts.selected-error == "";
     property <bool> can-capture: Status.daemon-running && Status.window-backend != "";
+    // Recherche dans la liste, filtrée à chaque frappe.
+    property <string> query;
+    property <int> match-count: Loadouts.count-matches(Loadouts.rows, root.query);
 
     function open(mode: DialogMode, text: string) {
         root.dialog-text = text;
@@ -219,6 +223,27 @@ export component LoadoutsPage inherits Rectangle {
                 font-weight: 600;
             }
 
+            HorizontalLayout {
+                spacing: Theme.spacing * 0.5;
+
+                TextField {
+                    horizontal-stretch: 1;
+                    text <=> root.query;
+                    placeholder: @tr("Rechercher…");
+                }
+
+                if root.query != "": IconButton {
+                    y: (parent.height - self.height) / 2;
+                    icon: Icons.close;
+                    label: @tr("Effacer la recherche");
+                    clicked => { root.query = ""; }
+                }
+            }
+
+            if root.match-count == 0 && Loadouts.rows.length > 0: Hint {
+                text: @tr("Aucun Loadout trouvé");
+            }
+
             list-flick := Flickable {
                 vertical-stretch: 1;
                 content-height: list.preferred-height;
@@ -226,14 +251,15 @@ export component LoadoutsPage inherits Rectangle {
                 list := VerticalLayout {
                     width: list-flick.width;
                     alignment: start;
-                    spacing: Theme.spacing * 0.5;
 
                     // Le Loadout « default » est toujours en tête (`display_order`) :
-                    // un séparateur l'isole des autres.
+                    // un séparateur l'isole des autres Loadouts affichés.
                     for row in Loadouts.rows: VerticalLayout {
+                        property <bool> shown: Loadouts.matches(row.name, root.query);
                         spacing: Theme.spacing * 0.5;
+                        padding-bottom: self.shown ? Theme.spacing * 0.5 : 0;
 
-                        LoadoutCard {
+                        if shown: LoadoutCard {
                             item: row;
                             selected: row.id == Loadouts.selected-id;
                             active: row.id == Status.active-loadout-id;
@@ -241,7 +267,7 @@ export component LoadoutsPage inherits Rectangle {
                             favorite(on) => { Loadouts.set-favorite(row.id, on); }
                         }
 
-                        if row.id == "default" && Loadouts.rows.length > 1: Separator {}
+                        if shown && row.id == "default" && root.match-count > 1: Separator {}
                     }
                 }
             }

@@ -238,6 +238,15 @@ msgstr "New"
 msgid "Importer…"
 msgstr "Import…"
 
+msgid "Rechercher…"
+msgstr "Search…"
+
+msgid "Effacer la recherche"
+msgstr "Clear search"
+
+msgid "Aucun Loadout trouvé"
+msgstr "No Loadout found"
+
 msgid "Importer un Loadout"
 msgstr "Import a Loadout"
 
