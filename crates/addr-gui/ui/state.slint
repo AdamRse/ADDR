@@ -452,7 +452,8 @@ export struct StageRow {
 }
 
 export global Dpi {
-    // Vrai si le Loadout règle ses DPI (section `[dpi]`) ; faux : réglages de la souris.
+    // Vrai si le Loadout règle ses DPI (section `[dpi]`) ; faux : paliers proposés, affichés
+    // mais pas encore écrits (la souris garde ses réglages).
     in property <bool> custom;
     in property <[StageRow]> stages;
     // Palier par défaut (à partir de 0) ; -1 : palier courant de la souris.
@@ -464,10 +465,6 @@ export global Dpi {
     // Correction d'angle `on`, `off` ; vide : celle de la souris.
     in property <string> snap;
 
-    // Personnalise les DPI du Loadout (paliers proposés).
-    callback customize(id: string);
-    // Rend au Loadout les réglages DPI de la souris.
-    callback reset(id: string);
     // Modifie un réglage (`field` : stage, color, add, remove, start, sniper, lift, snap) ;
     // faux si la saisie est invalide (rien n'est écrit).
     callback change(id: string, field: string, index: int, value: string) -> bool;

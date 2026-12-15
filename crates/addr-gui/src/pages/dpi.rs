@@ -11,12 +11,13 @@ use crate::ui;
 
 use crate::dpi;
 
-/// Remplit la page DPI pour le Loadout ouvert.
+/// Remplit la page DPI pour le Loadout ouvert ; sans section `[dpi]`, affiche les paliers
+/// proposés, écrits à la première modification.
 pub(super) fn refresh_dpi(window: &ui::AppWindow, settings: Option<&addr_core::DpiSettings>) {
     let g = window.global::<ui::Dpi>();
     g.set_custom(settings.is_some());
-    let empty = addr_core::DpiSettings::default();
-    let d = settings.unwrap_or(&empty);
+    let proposed = dpi::defaults();
+    let d = settings.unwrap_or(&proposed);
     let stages: Vec<ui::StageRow> = d
         .stages
         .iter()
@@ -47,10 +48,6 @@ pub(super) fn connect_dpi(window: &ui::AppWindow, pages: &Shared) {
         let p = Rc::clone(pages);
         move |e: Edit| p.borrow().send(Command::Edit(e))
     };
-    let send = edit(pages);
-    g.on_customize(move |id| send(Edit::CustomizeDpi { id: id.into() }));
-    let send = edit(pages);
-    g.on_reset(move |id| send(Edit::ClearDpi { id: id.into() }));
     let send = edit(pages);
     g.on_change(move |id, field, index, value| {
         let Some(change) = dpi::parse(&field, index, &value) else {
