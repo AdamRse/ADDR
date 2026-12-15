@@ -1,10 +1,17 @@
-//! Accès matériel aux souris (trait Device, implémentation Scimitar RGB Elite via HID).
+//! Accès matériel aux souris : registre des modèles ([`MODELS`]), protocoles (`nxp`,
+//! `bragi`) et trait [`Mouse`] des capacités communes. Le choix selon le modèle se fait
+//! ici seulement ([`open`]).
 
 pub mod bragi;
 pub mod descriptor;
 pub mod hid;
+pub mod mouse;
 pub mod nxp;
 pub mod sysfs;
+
+use addr_core::Button;
+
+pub use mouse::{Bragi, DpiReading, Drain, Mouse, Nxp, open};
 
 /// Protocole de commande d'un modèle (cf. `protocol.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +33,9 @@ pub struct Model {
     pub product_id: u16,
     /// Protocole de commande.
     pub protocol: Protocol,
+    /// Boutons que ce modèle ne permet pas de remapper (en plus de ceux qui ne le sont sur
+    /// aucun : clics gauche/droit, molette haut/bas).
+    pub fixed_buttons: &'static [Button],
 }
 
 /// Corsair Scimitar RGB Elite (protocole NXP).
@@ -34,6 +44,7 @@ pub const SCIMITAR_RGB_ELITE: Model = Model {
     vendor_id: 0x1b1c,
     product_id: 0x1b8b,
     protocol: Protocol::Nxp,
+    fixed_buttons: &[],
 };
 
 /// Corsair Scimitar RGB Elite, révision récente (protocole Bragi). Même coque et mêmes
@@ -43,9 +54,12 @@ pub const SCIMITAR_RGB_ELITE_BRAGI: Model = Model {
     vendor_id: 0x1b1c,
     product_id: 0x1be3,
     protocol: Protocol::Bragi,
+    // Le clic molette reste sur le pointeur (cf. `apply_bragi` du démon).
+    fixed_buttons: &[Button::WheelClick],
 };
 
-/// Registre des modèles pris en charge. Ajouter une souris = ajouter une entrée. Si
+/// Registre des modèles pris en charge. Ajouter une souris = ajouter une entrée (et, pour un
+/// nouveau protocole, une implémentation de [`Mouse`] choisie dans [`open`]). Si
 /// plusieurs souris sont branchées, la première de cette liste est utilisée.
 pub const MODELS: &[Model] = &[SCIMITAR_RGB_ELITE, SCIMITAR_RGB_ELITE_BRAGI];
 

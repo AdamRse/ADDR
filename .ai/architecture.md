@@ -14,7 +14,7 @@ Dépendances et leur raison : `Cargo.toml` (`[workspace.dependencies]`). HID par
 Cargo.toml              # workspace + profil release
 crates/
   addr-core/          # modèle (Loadout, Binding, Action), validation, stockage, import/export. Aucune I/O matérielle.
-  addr-device/        # registre MODELS ; protocoles `nxp` (1b8b) et `bragi` (1be3). Nouvelle souris = entrée de MODELS.
+  addr-device/        # registre MODELS ; protocoles `nxp` (1b8b) et `bragi` (1be3) ; trait `Mouse` (`mouse/`). Nouvelle souris = entrée de MODELS (+ implémentation de `Mouse` si nouveau protocole).
   addr-input/         # remap/ : grab evdev, uinput ; layout/ : keymap (xkbcommon), labels, detect (D-Bus KDE…)
   addr-ipc/           # contrat D-Bus de `addrd` (noms, proxy client) partagé par cli/gui
   addr-daemon/        # bin `addrd` : hotplug, D-Bus, moteur de remap, détection de fenêtre

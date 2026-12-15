@@ -145,3 +145,109 @@ pub fn insta(lines: &[String], name: &str) {
     let want = std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("{path} absent"));
     assert_eq!(got, want, "{name}");
 }
+
+// ---------------------------------------------------------------------------------------
+// Mêmes opérations par le trait `Mouse` : octets identiques aux appels directs ci-dessus
+// (séquences de l'ancien code de la CLI et du démon).
+
+use addr_core::{Color, Lighting, RgbSettings, Zone};
+use addr_device::{Bragi, DpiReading, Mouse, Nxp};
+
+#[test]
+fn trait_nxp_polling() {
+    let mut m = Nxp(FakeNxp::default());
+    assert!(m.set_poll_interval(2).unwrap());
+    assert_eq!(m.poll_interval_ms().unwrap(), 16);
+    assert_eq!(hex(&m.0.sent), ["07 0a 00 00 02", "0e 01"]);
+}
+
+#[test]
+fn trait_nxp_dpi() {
+    let mut m = Nxp(FakeNxp::default());
+    assert!(matches!(m.dpi().unwrap(), DpiReading::Stages(_)));
+    insta(&hex(&m.0.sent), "nxp_dpi_read");
+}
+
+#[test]
+fn trait_nxp_colors() {
+    let mut m = Nxp(FakeNxp::default());
+    let shown = m.colors(Storage::Current).unwrap();
+    assert_eq!(shown[0].0, Zone::Front);
+    m.colors(Storage::Stored).unwrap();
+    let rgb = RgbSettings::fixed([
+        (Zone::Front, Color::new(1, 2, 3)),
+        (Zone::Logo, Color::new(4, 5, 6)),
+        (Zone::Wheel, Color::new(7, 8, 9)),
+        (Zone::Side, Color::new(10, 11, 12)),
+        (Zone::Dpi, Color::new(255, 0, 0)),
+    ]);
+    m.save_lighting(&rgb).unwrap();
+    insta(&hex(&m.0.sent), "nxp_colors");
+}
+
+#[test]
+fn trait_nxp_stored_lighting() {
+    let mut m = Nxp(FakeNxp::default());
+    let rgb = m.stored_lighting().unwrap();
+    // Réponse du faux transport : octets 4-6 = 4 + N, 5 + N, 6 + N (N = sous-champ 0x1N).
+    let c = |n: u8| Lighting::fixed(Color::new(4 + n, 5 + n, 6 + n));
+    let want = [
+        (Zone::Front, c(0x10)),
+        (Zone::Logo, c(0x11)),
+        (Zone::Wheel, c(0x12)),
+        (Zone::Side, c(0x13)),
+    ];
+    assert_eq!(rgb.zones, want.into_iter().collect());
+    assert_eq!(
+        hex(&m.0.sent),
+        ["0e 13 10 01", "0e 13 11 01", "0e 13 12 01", "0e 13 13 01"]
+    );
+}
+
+#[test]
+fn trait_nxp_probe() {
+    let mut m = Nxp(FakeNxp::default());
+    assert!(!m.probe().is_empty());
+    insta(&hex(&m.0.sent), "nxp_probe_reads");
+}
+
+#[test]
+fn trait_bragi_polling() {
+    let mut m = Bragi(FakeBragi::default());
+    assert!(!m.set_poll_interval(2).unwrap());
+    assert_eq!(m.poll_interval_ms().unwrap(), 4);
+    insta(&hex(&m.0.sent), "bragi_polling");
+}
+
+#[test]
+fn trait_bragi_dpi() {
+    // Ancienne séquence de `addr dpi` : DPI, angle snap, mode.
+    let mut t = FakeBragi::default();
+    bragi::read_dpi(&mut t).unwrap();
+    bragi::read_angle_snap(&mut t).unwrap();
+    bragi::read_mode(&mut t).unwrap();
+    let mut m = Bragi(FakeBragi::default());
+    m.dpi().unwrap();
+    assert_eq!(hex(&m.0.sent), hex(&t.sent));
+}
+
+#[test]
+fn trait_bragi_probe_and_unsupported() {
+    let mut m = Bragi(FakeBragi::default());
+    m.probe();
+    insta(&hex(&m.0.sent), "bragi_dpi_and_probe_reads");
+    m.0.sent.clear();
+    assert!(matches!(
+        m.colors(Storage::Current),
+        Err(Error::Unsupported)
+    ));
+    assert!(matches!(m.stored_lighting(), Err(Error::Unsupported)));
+    assert!(matches!(
+        m.save_lighting(&RgbSettings::default()),
+        Err(Error::Unsupported)
+    ));
+    assert!(
+        m.0.sent.is_empty(),
+        "aucun paquet pour une capacité absente"
+    );
+}

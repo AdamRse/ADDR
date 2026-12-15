@@ -6,10 +6,10 @@
 //! matériel des boutons (`07 04 01`) rend l'éclairage du profil : c'est [`RemapApplier`](crate::apply::RemapApplier) qui l'envoie quand
 //! [`Rgb::needs_profile`] le demande, puis appelle [`Rgb::hardware_reset`].
 //!
-//! Couleurs enregistrées dans la mémoire de la souris : [`read_stored`], [`save_stored`]
-//! (4 zones, pas d'indicateur DPI).
+//! Couleurs enregistrées dans la mémoire de la souris : `addr_device::mouse::nxp`
+//! (`stored_lighting`, `save_lighting`).
 
-use addr_core::{Color, Lighting, RgbSettings, Zone};
+use addr_core::{Color, RgbSettings, Zone};
 use addr_device::nxp::{self, Rgb as DeviceRgb, Transport, led};
 
 /// Couleurs affichées par ADDR, dans l'ordre de [`Zone::ALL`].
@@ -65,34 +65,6 @@ impl Rgb {
         self.shown = Some(frame);
         Ok(true)
     }
-}
-
-/// Zones des couleurs enregistrées, dans l'ordre du protocole (`0e 13 1N`, N = 0–3).
-const STORED: [Zone; nxp::HW_COLOR_ZONES as usize] =
-    [Zone::Front, Zone::Logo, Zone::Wheel, Zone::Side];
-
-/// Lit les couleurs enregistrées dans la souris (indicateur DPI absent : il suit le palier).
-pub fn read_stored<T: Transport + ?Sized>(t: &mut T) -> Result<RgbSettings, nxp::Error> {
-    let colors = nxp::read_colors(t, nxp::Storage::Stored)?;
-    Ok(RgbSettings::fixed(
-        STORED
-            .into_iter()
-            .zip(colors)
-            .map(|(z, DeviceRgb(r, g, b))| (z, Color::new(r, g, b))),
-    ))
-}
-
-/// Enregistre les couleurs de `rgb` dans la mémoire de la souris (zone absente : éteinte ;
-/// l'indicateur DPI n'est pas enregistrable).
-pub fn save_stored<T: Transport + ?Sized>(t: &mut T, rgb: &RgbSettings) -> Result<(), nxp::Error> {
-    let colors = STORED.map(|z| {
-        let c = rgb
-            .zones
-            .get(&z)
-            .map_or(Lighting::Off.color(), |l| l.color());
-        DeviceRgb(c.r, c.g, c.b)
-    });
-    nxp::save_colors(t, &colors)
 }
 
 fn frame_of(wanted: Option<&RgbSettings>) -> Frame {
@@ -182,78 +154,6 @@ mod tests {
                 .windows(4)
                 .any(|w| w == [led::LOGO, 128, 0, 0])
         );
-    }
-
-    #[test]
-    fn stored_colors_use_the_protocol_order() {
-        let mut m = Mock::default();
-        let s = settings(&[(Zone::Side, RED), (Zone::Dpi, RED)]);
-        save_stored(&mut m, &s).unwrap();
-        assert_eq!(m.sent.len(), 4);
-        // Avant, logo, molette éteints ; côté rouge (4e paquet) ; indicateur DPI ignoré.
-        assert_eq!(&m.sent[0][..7], &[0x07, 0x13, 0x10, 0x01, 0, 0, 0]);
-        assert_eq!(&m.sent[3][..7], &[0x07, 0x13, 0x13, 0x01, 255, 0, 0]);
-    }
-
-    /// Faux transport qui répond aux lectures : couleur de la zone N = (N, N+1, N+2).
-    #[derive(Default)]
-    struct Echo {
-        sent: Vec<Packet>,
-        reply: Option<Packet>,
-    }
-
-    impl Transport for Echo {
-        fn send(&mut self, p: &Packet) -> Result<(), nxp::Error> {
-            self.sent.push(*p);
-            let mut r = *p;
-            let n = p[2] & 0x0f;
-            r[4..7].copy_from_slice(&[n, n + 1, n + 2]);
-            self.reply = (p[0] == nxp::CMD_GET).then_some(r);
-            Ok(())
-        }
-        fn recv(&mut self, _: Duration) -> Result<Option<Packet>, nxp::Error> {
-            Ok(self.reply.take())
-        }
-    }
-
-    /// Golden : zones lues et écrites dans l'ordre du protocole, octets exacts.
-    #[test]
-    fn golden_stored_lighting() {
-        let mut t = Echo::default();
-        let read = read_stored(&mut t).unwrap();
-        let want = settings(&[
-            (Zone::Front, Lighting::fixed(Color::new(0, 1, 2))),
-            (Zone::Logo, Lighting::fixed(Color::new(1, 2, 3))),
-            (Zone::Wheel, Lighting::fixed(Color::new(2, 3, 4))),
-            (Zone::Side, Lighting::fixed(Color::new(3, 4, 5))),
-        ]);
-        assert_eq!(read, want);
-        let heads: Vec<[u8; 4]> = t.sent.iter().map(|p| [p[0], p[1], p[2], p[3]]).collect();
-        assert_eq!(
-            heads,
-            [
-                [0x0e, 0x13, 0x10, 1],
-                [0x0e, 0x13, 0x11, 1],
-                [0x0e, 0x13, 0x12, 1],
-                [0x0e, 0x13, 0x13, 1]
-            ]
-        );
-        let mut t = Echo::default();
-        let mut rgb = want.clone();
-        rgb.zones.insert(Zone::Dpi, RED);
-        rgb.zones.remove(&Zone::Wheel);
-        save_stored(&mut t, &rgb).unwrap();
-        let sent: Vec<&[u8]> = t.sent.iter().map(|p| &p[..8]).collect();
-        assert_eq!(
-            sent,
-            [
-                &[0x07, 0x13, 0x10, 1, 0, 1, 2, 0][..],
-                &[0x07, 0x13, 0x11, 1, 1, 2, 3, 0],
-                &[0x07, 0x13, 0x12, 1, 0, 0, 0, 0],
-                &[0x07, 0x13, 0x13, 1, 3, 4, 5, 0],
-            ]
-        );
-        assert!(t.sent.iter().all(|p| p[8..].iter().all(|&b| b == 0)));
     }
 
     #[test]

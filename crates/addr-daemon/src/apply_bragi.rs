@@ -106,7 +106,7 @@ impl BragiApplier {
     /// Canal de commande de la souris attachée (ouvert au premier usage puis conservé).
     fn transport(&self) -> anyhow::Result<Lease<BragiHidraw>> {
         let device = self.device.as_ref().context("souris non attachée")?;
-        self.link.lease(|| open_transport(device))
+        self.link.lease(|| Ok(BragiHidraw::open_device(device)?))
     }
 
     fn engine(&mut self) -> anyhow::Result<SharedEngine> {
@@ -255,20 +255,13 @@ fn led_of(zone: Zone) -> Option<usize> {
     })
 }
 
-fn open_transport(device: &DetectedDevice) -> anyhow::Result<BragiHidraw> {
-    let cmd = device
-        .command_node()
-        .context("interface de commande introuvable")?;
-    Ok(BragiHidraw::open(&cmd.dev_path)?)
-}
-
 impl Applier for BragiApplier {
     fn attach(&mut self, device: &DetectedDevice) -> anyhow::Result<()> {
         // Canal d'une souris précédente éventuelle fermé.
         self.link.close();
         match self
             .link
-            .lease(|| open_transport(device))
+            .lease(|| Ok(BragiHidraw::open_device(device)?))
             .and_then(|mut t| {
                 let info = bragi::read_info(&mut t)?;
                 // Un démon précédent a pu s'arrêter en mode logiciel : on part du mode matériel.

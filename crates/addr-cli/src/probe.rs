@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use addr_device::descriptor::ReportKind;
-use addr_device::nxp::{self, Storage};
+use addr_device::nxp;
 use addr_device::sysfs::{self, DetectedDevice};
 use addr_device::{MODELS, Model};
 use anyhow::{Context, bail};
@@ -64,17 +64,8 @@ fn print_sysfs(model: &Model, dev: &DetectedDevice) {
     );
     println!("  Produit    : {} {}", u.manufacturer, u.product);
     println!("  Série      : {}", u.serial);
-    let cmd = dev.command_node().map(|n| n.name.as_str());
     for n in &dev.hidraw {
-        let buttons = dev.buttons_node().map(|n| n.name.as_str());
-        let role = match dev.model.protocol {
-            _ if Some(n.name.as_str()) == cmd => "envoi des commandes",
-            addr_device::Protocol::Bragi if Some(n.name.as_str()) == buttons => {
-                "boutons (mode logiciel)"
-            }
-            addr_device::Protocol::Bragi => "entrées",
-            addr_device::Protocol::Nxp => "entrées + réponses",
-        };
+        let role = dev.node_role(n);
         let iface = n.interface.map_or("?".to_owned(), |i| i.to_string());
         println!(
             "  {} : interface {iface} · {role} · pilote {}",
@@ -100,134 +91,19 @@ fn print_sysfs(model: &Model, dev: &DetectedDevice) {
 }
 
 fn print_hid(dev: &DetectedDevice) {
-    if dev.model.protocol == addr_device::Protocol::Bragi {
-        print_bragi(dev);
-        return;
-    }
-    let (Some(cmd), Some(resp)) = (dev.command_node(), dev.response_node(nxp::CMD_GET)) else {
-        println!("  (interfaces de commande/réponse introuvables)");
-        return;
-    };
-    let mut t = match addr_device::hid::HidrawTransport::open(&cmd.dev_path, &resp.dev_path) {
-        Ok(t) => t,
+    let mut mouse = match addr_device::open(dev) {
+        Ok(m) => m,
+        Err(nxp::Error::MissingInterface) => {
+            println!("  (interfaces de commande introuvables)");
+            return;
+        }
         Err(e) => {
             println!("  HID : {e}");
             return;
         }
     };
-    match nxp::read_firmware(&mut t) {
-        Ok(fw) => {
-            println!(
-                "  Firmware   : {} · bootloader {} · type 0x{:02x}",
-                fw.firmware_string(),
-                nxp::bcd_version(fw.bootloader),
-                fw.device_type
-            );
-            match fw.poll_rate_hz() {
-                Some(hz) => println!("  Polling    : {hz} Hz"),
-                None => println!("  Polling    : inconnu (0x{:02x})", fw.poll_interval_ms),
-            }
-        }
-        Err(e) => {
-            println!("  Firmware   : {e}");
-            return;
-        }
-    }
-    let name = |t: &mut _, e| nxp::read_profile_name(t, e).unwrap_or_else(|e| e.to_string());
-    let profile = name(&mut t, nxp::ProfileEntry::Profile);
-    let mode = name(&mut t, nxp::ProfileEntry::Mode);
-    println!("  Profil stocké : « {profile} » · mode « {mode} »");
-    for (label, storage) in [("actifs", Storage::Current), ("mémoire", Storage::Stored)] {
-        match nxp::read_dpi(&mut t, storage) {
-            Ok(d) => {
-                println!(
-                    "  DPI ({label}) : palier courant {} · paliers actifs 0b{:06b} · lift {} · angle snap {}",
-                    d.current,
-                    d.enabled_mask,
-                    d.lift,
-                    if d.snap { "oui" } else { "non" }
-                );
-                for (i, s) in d.stages.iter().enumerate() {
-                    let on = d.enabled_mask & (1 << i) != 0;
-                    let name = if i == 0 {
-                        "sniper".to_owned()
-                    } else {
-                        format!("palier {i}")
-                    };
-                    println!(
-                        "      {name:<8} {:>5} x {:<5} {} {}",
-                        s.x,
-                        s.y,
-                        s.color,
-                        if on { "" } else { "(désactivé)" }
-                    );
-                }
-            }
-            Err(e) => println!("  DPI ({label}) : {e}"),
-        }
-    }
-    for (label, storage) in [
-        ("affichées", Storage::Current),
-        ("mémoire", Storage::Stored),
-    ] {
-        match nxp::read_colors(&mut t, storage) {
-            Ok(colors) => {
-                let names = ["avant", "logo", "molette", "côté"];
-                let list: Vec<String> = names
-                    .iter()
-                    .zip(&colors)
-                    .map(|(n, c)| format!("{n} {c}"))
-                    .collect();
-                println!("  Couleurs ({label}) : {}", list.join(" · "));
-            }
-            Err(e) => println!("  Couleurs ({label}) : {e}"),
-        }
-    }
-}
-
-/// Lectures seules d'une souris Bragi.
-fn print_bragi(dev: &DetectedDevice) {
-    use addr_device::bragi;
-    let Some(cmd) = dev.command_node() else {
-        println!("  (interface de commande introuvable)");
-        return;
-    };
-    let mut t = match addr_device::hid::BragiHidraw::open(&cmd.dev_path) {
-        Ok(t) => t,
-        Err(e) => {
-            println!("  HID : {e}");
-            return;
-        }
-    };
-    match bragi::read_info(&mut t) {
-        Ok(info) => {
-            println!(
-                "  Firmware   : {} · bootloader {} (protocole Bragi)",
-                info.firmware, info.bootloader
-            );
-            match info.poll_rate_hz() {
-                Some(hz) => println!("  Polling    : {hz} Hz"),
-                None => println!("  Polling    : inconnu"),
-            }
-        }
-        Err(e) => {
-            println!("  Firmware   : {e}");
-            return;
-        }
-    }
-    let mode = match bragi::read_mode(&mut t) {
-        Ok(bragi::Mode::Hardware) => "matériel (profil de la souris)".to_owned(),
-        Ok(bragi::Mode::Software) => "logiciel (piloté par ADDR)".to_owned(),
-        Err(e) => e.to_string(),
-    };
-    println!("  Mode       : {mode}");
-    match bragi::read_dpi(&mut t) {
-        Ok((x, y)) => println!("  DPI        : {x} x {y} (courant ; paliers non lisibles)"),
-        Err(e) => println!("  DPI        : {e}"),
-    }
-    match bragi::read_angle_snap(&mut t) {
-        Ok(s) => println!("  Angle snap : {}", if s { "oui" } else { "non" }),
-        Err(e) => println!("  Angle snap : {e}"),
+    for line in mouse.probe() {
+        println!("{line}");
     }
 }
 

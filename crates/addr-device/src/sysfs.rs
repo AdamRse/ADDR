@@ -139,6 +139,17 @@ impl DetectedDevice {
         }
     }
 
+    /// Rôle d'un nœud hidraw de la souris, pour le diagnostic (`addr probe`).
+    pub fn node_role(&self, node: &HidrawNode) -> &'static str {
+        let is = |other: Option<&HidrawNode>| other.is_some_and(|o| o.name == node.name);
+        match self.model.protocol {
+            _ if is(self.command_node()) => "envoi des commandes",
+            crate::Protocol::Bragi if is(self.buttons_node()) => "boutons (mode logiciel)",
+            crate::Protocol::Bragi => "entrées",
+            crate::Protocol::Nxp => "entrées + réponses",
+        }
+    }
+
     /// Interface de commande : rapports propriétaires de 64 octets, sans identifiant, avec une sortie.
     pub fn command_node(&self) -> Option<&HidrawNode> {
         self.hidraw.iter().find(|n| {

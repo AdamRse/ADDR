@@ -150,7 +150,8 @@ impl Daemon {
         self.device
             .as_ref()
             .map(|d| {
-                crate::apply::fixed_buttons(&d.model)
+                d.model
+                    .fixed_buttons
                     .iter()
                     .map(|b| b.id().to_owned())
                     .collect()

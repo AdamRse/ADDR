@@ -10,7 +10,9 @@ use std::time::Duration;
 use hidapi::{HidApi, HidDevice};
 
 use crate::bragi;
-use crate::nxp::{Error, PACKET_LEN, Packet, Transport};
+use crate::mouse::Drain;
+use crate::nxp::{self, Error, PACKET_LEN, Packet, Transport};
+use crate::sysfs::DetectedDevice;
 
 /// Nombre maximal de paquets jetés à l'ouverture (borne la purge si la souris bouge).
 const DRAIN_MAX: usize = 256;
@@ -32,6 +34,15 @@ impl HidrawTransport {
         let t = Self { out, inp };
         t.drain()?;
         Ok(t)
+    }
+
+    /// Ouvre le canal de commande d'une souris NXP détectée.
+    pub fn open_device(device: &DetectedDevice) -> Result<Self, Error> {
+        let (Some(cmd), Some(resp)) = (device.command_node(), device.response_node(nxp::CMD_GET))
+        else {
+            return Err(Error::MissingInterface);
+        };
+        Self::open(&cmd.dev_path, &resp.dev_path)
     }
 
     /// Vide les paquets en attente sans bloquer (à faire avant de réutiliser un canal
@@ -77,6 +88,18 @@ impl Transport for HidrawTransport {
     }
 }
 
+impl Drain for HidrawTransport {
+    fn drain(&mut self) -> Result<(), Error> {
+        HidrawTransport::drain(self)
+    }
+}
+
+impl Drain for BragiHidraw {
+    fn drain(&mut self) -> Result<(), Error> {
+        BragiHidraw::drain(self)
+    }
+}
+
 fn io(e: hidapi::HidError) -> Error {
     Error::Io(e.to_string())
 }
@@ -96,6 +119,12 @@ impl BragiHidraw {
         };
         t.drain()?;
         Ok(t)
+    }
+
+    /// Ouvre le canal de commande d'une souris Bragi détectée.
+    pub fn open_device(device: &DetectedDevice) -> Result<Self, Error> {
+        let cmd = device.command_node().ok_or(Error::MissingInterface)?;
+        Self::open(&cmd.dev_path)
     }
 
     /// Vide les paquets en attente sans bloquer (à faire avant de réutiliser le canal).
