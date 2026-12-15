@@ -1,12 +1,14 @@
-//! Lecture minimale d'une archive zip (exports `.ckb` de ckb-next) : fichiers stockés ou
+//! Lecture minimale d'une archive zip (archives `.addr`, exports `.ckb` de ckb-next) : fichiers stockés ou
 //! compressés en deflate, sans chiffrement. Tailles bornées pour ne pas exploser en mémoire.
 
 use std::io::Read;
 
 /// Taille maximale d'un fichier décompressé.
 const MAX_ENTRY: usize = 16 * 1024 * 1024;
-/// Nombre maximal de fichiers lus.
-const MAX_ENTRIES: usize = 64;
+/// Nombre maximal de fichiers lus (un Loadout et son image = 2 fichiers).
+const MAX_ENTRIES: usize = 1024;
+/// Taille maximale de l'ensemble des fichiers décompressés.
+const MAX_TOTAL: usize = 64 * 1024 * 1024;
 
 const LOCAL_SIG: u32 = 0x0403_4b50;
 const CENTRAL_SIG: u32 = 0x0201_4b50;
@@ -27,6 +29,7 @@ pub fn entries(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
         return Err("archive : trop de fichiers".into());
     }
     let mut out = Vec::with_capacity(count);
+    let mut total = 0usize;
     for _ in 0..count {
         if u32_at(data, pos) != Some(CENTRAL_SIG) {
             return Err("archive : répertoire central invalide".into());
@@ -53,6 +56,10 @@ pub fn entries(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
         };
         if content.len() > MAX_ENTRY {
             return Err("archive : fichier trop gros".into());
+        }
+        total += content.len();
+        if total > MAX_TOTAL {
+            return Err("archive : contenu trop gros".into());
         }
         out.push((String::from_utf8_lossy(name).into_owned(), content));
         pos += 46 + skip;
