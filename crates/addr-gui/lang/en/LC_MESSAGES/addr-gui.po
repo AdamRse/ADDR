@@ -502,15 +502,6 @@ msgstr "Side"
 msgid "Logo"
 msgstr "Logo"
 
-msgid "Couleur fixe"
-msgstr "Static color"
-
-msgid "Éteinte"
-msgstr "Off"
-
-msgid "Couleur du palier DPI"
-msgstr "DPI stage color"
-
 msgid "Couleurs de la souris"
 msgstr "Mouse colors"
 
