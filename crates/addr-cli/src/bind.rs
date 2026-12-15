@@ -390,7 +390,7 @@ fn push_chord(chord: &Chord, delay_ms: u32, out: &mut Vec<Step>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use addr_core::KeyboardLayout;
+    use addr_core::{ActionKind, KeyboardLayout};
 
     fn km(layout: &str) -> Keymap {
         let l: KeyboardLayout = layout.parse().unwrap();
@@ -409,6 +409,34 @@ mod tests {
 
     fn key(n: &str) -> KeyCode {
         n.parse().unwrap()
+    }
+
+    /// Syntaxe CLI d'une action de chaque type (`match` exhaustif : une nouvelle action
+    /// oblige à lui donner une syntaxe ici et dans `parse_action`).
+    fn example(kind: ActionKind) -> &'static str {
+        match kind {
+            ActionKind::Default => "default",
+            ActionKind::Disabled => "disabled",
+            ActionKind::Key => "key ctrl+g",
+            ActionKind::MouseButton => "mouse back",
+            ActionKind::Sequence => "seq tap:KEY_E:50",
+            ActionKind::DpiUp => "dpi up",
+            ActionKind::DpiDown => "dpi down",
+            ActionKind::DpiCycle => "dpi cycle",
+            ActionKind::DpiShift => "dpi shift 400",
+            ActionKind::LoadoutNext => "loadout next",
+            ActionKind::LoadoutPrev => "loadout prev",
+            ActionKind::LoadoutSet => "loadout cs2",
+            ActionKind::Exec => "exec obs",
+        }
+    }
+
+    #[test]
+    fn every_action_kind_has_a_syntax() {
+        for kind in ActionKind::ALL {
+            let action = parse(example(kind), None).unwrap();
+            assert_eq!(action.kind(), kind, "{}", example(kind));
+        }
     }
 
     #[test]

@@ -211,6 +211,107 @@ impl From<Step> for StepRepr {
     }
 }
 
+/// Type d'une [`Action`], sans ses données. Source unique des identifiants : CLI, GUI
+/// (`names.slint`, vérifié par un test) et fichiers (`id()` = tag `type` du TOML).
+///
+/// Volontairement sans `#[non_exhaustive]` : un `match` sur ce type (éditeur de la GUI) doit
+/// être complété à chaque nouvelle action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ActionKind {
+    /// [`Action::Default`].
+    #[default]
+    Default,
+    /// [`Action::Disabled`].
+    Disabled,
+    /// [`Action::Key`].
+    Key,
+    /// [`Action::MouseButton`].
+    MouseButton,
+    /// [`Action::Sequence`].
+    Sequence,
+    /// [`Action::DpiUp`].
+    DpiUp,
+    /// [`Action::DpiDown`].
+    DpiDown,
+    /// [`Action::DpiCycle`].
+    DpiCycle,
+    /// [`Action::DpiShift`].
+    DpiShift,
+    /// [`Action::LoadoutNext`].
+    LoadoutNext,
+    /// [`Action::LoadoutPrev`].
+    LoadoutPrev,
+    /// [`Action::LoadoutSet`].
+    LoadoutSet,
+    /// [`Action::Exec`].
+    Exec,
+}
+
+impl ActionKind {
+    /// Tous les types, dans l'ordre de la liste de l'éditeur.
+    pub const ALL: [ActionKind; 13] = [
+        ActionKind::Default,
+        ActionKind::Disabled,
+        ActionKind::Key,
+        ActionKind::MouseButton,
+        ActionKind::Sequence,
+        ActionKind::DpiUp,
+        ActionKind::DpiDown,
+        ActionKind::DpiCycle,
+        ActionKind::DpiShift,
+        ActionKind::LoadoutNext,
+        ActionKind::LoadoutPrev,
+        ActionKind::LoadoutSet,
+        ActionKind::Exec,
+    ];
+
+    /// Identifiant (`dpi_shift`), identique au tag `type` du fichier.
+    pub fn id(self) -> &'static str {
+        match self {
+            ActionKind::Default => "default",
+            ActionKind::Disabled => "disabled",
+            ActionKind::Key => "key",
+            ActionKind::MouseButton => "mouse_button",
+            ActionKind::Sequence => "sequence",
+            ActionKind::DpiUp => "dpi_up",
+            ActionKind::DpiDown => "dpi_down",
+            ActionKind::DpiCycle => "dpi_cycle",
+            ActionKind::DpiShift => "dpi_shift",
+            ActionKind::LoadoutNext => "loadout_next",
+            ActionKind::LoadoutPrev => "loadout_prev",
+            ActionKind::LoadoutSet => "loadout_set",
+            ActionKind::Exec => "exec",
+        }
+    }
+
+    /// Type d'un identifiant (`None` s'il est inconnu).
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.id() == id)
+    }
+}
+
+impl Action {
+    /// Type de l'action. `match` exhaustif (`#[non_exhaustive]` ne vaut qu'hors de la
+    /// crate) : une nouvelle variante oblige à compléter [`ActionKind`].
+    pub fn kind(&self) -> ActionKind {
+        match self {
+            Action::Default => ActionKind::Default,
+            Action::Disabled => ActionKind::Disabled,
+            Action::Key { .. } => ActionKind::Key,
+            Action::MouseButton { .. } => ActionKind::MouseButton,
+            Action::Sequence { .. } => ActionKind::Sequence,
+            Action::DpiUp => ActionKind::DpiUp,
+            Action::DpiDown => ActionKind::DpiDown,
+            Action::DpiCycle => ActionKind::DpiCycle,
+            Action::DpiShift { .. } => ActionKind::DpiShift,
+            Action::LoadoutNext => ActionKind::LoadoutNext,
+            Action::LoadoutPrev => ActionKind::LoadoutPrev,
+            Action::LoadoutSet { .. } => ActionKind::LoadoutSet,
+            Action::Exec { .. } => ActionKind::Exec,
+        }
+    }
+}
+
 impl Modifier {
     /// Touche physique du modificateur (côté gauche ; AltGr = Alt droit).
     pub fn key(self) -> KeyCode {
@@ -296,5 +397,56 @@ impl fmt::Display for Action {
                 write!(f, "commande : {}", crate::command::join(program, args))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Une action de chaque type (`match` exhaustif : à compléter avec `ActionKind`).
+    fn sample(kind: ActionKind) -> Action {
+        match kind {
+            ActionKind::Default => Action::Default,
+            ActionKind::Disabled => Action::Disabled,
+            ActionKind::Key => Action::Key {
+                key: KeyCode::known(30),
+                modifiers: Vec::new(),
+            },
+            ActionKind::MouseButton => Action::MouseButton {
+                button: MouseButton::Back,
+            },
+            ActionKind::Sequence => Action::Sequence {
+                mode: SequenceMode::Once,
+                steps: Vec::new(),
+            },
+            ActionKind::DpiUp => Action::DpiUp,
+            ActionKind::DpiDown => Action::DpiDown,
+            ActionKind::DpiCycle => Action::DpiCycle,
+            ActionKind::DpiShift => Action::DpiShift { dpi: None },
+            ActionKind::LoadoutNext => Action::LoadoutNext,
+            ActionKind::LoadoutPrev => Action::LoadoutPrev,
+            ActionKind::LoadoutSet => Action::LoadoutSet {
+                id: LoadoutId::default_id(),
+            },
+            ActionKind::Exec => Action::Exec {
+                program: "obs".into(),
+                args: Vec::new(),
+            },
+        }
+    }
+
+    #[test]
+    fn kind_ids_are_the_file_tags() {
+        let mut seen = std::collections::HashSet::new();
+        for kind in ActionKind::ALL {
+            assert!(seen.insert(kind), "{kind:?} en double dans ALL");
+            let action = sample(kind);
+            assert_eq!(action.kind(), kind);
+            let tag = toml::Value::try_from(&action).unwrap()["type"].clone();
+            assert_eq!(tag.as_str(), Some(kind.id()), "{kind:?}");
+            assert_eq!(ActionKind::from_id(kind.id()), Some(kind));
+        }
+        assert_eq!(ActionKind::from_id("?"), None);
     }
 }

@@ -35,6 +35,7 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - Juste après un branchement, la souris met ~0,5 s à répondre (D35).
 - Tests matériels sérialisés par un verrou (D48).
 - Canal de commande ouvert une fois par attachement (`link.rs`), purgé avant chaque usage, fermé au détachement ; jamais rouvert par opération (D80).
+- Choix selon le modèle seulement dans `addr-device` : `Model` (dont `fixed_buttons`), `addr_device::open` → `Box<dyn Mouse>` ; capacité absente = `Error::Unsupported`. Seule exception : `ModelApplier` du démon, qui aiguille vers `apply`/`apply_bragi` (D92).
 - 1be3 (Bragi) : mode matériel tant que seuls des latéraux sont remappés ; sinon mode logiciel, paliers tenus par le démon (Loadout, sinon 400/800/1600/3200/6400). Clic molette non remappable, lift ignoré (D70).
 
 ## Démon et remap

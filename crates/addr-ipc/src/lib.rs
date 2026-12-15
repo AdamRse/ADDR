@@ -11,6 +11,10 @@
 //! Les clients utilisent [`AddrProxy`] via [`connect`], qui renvoie `None` si le démon
 //! ne tourne pas : ils travaillent alors directement sur les fichiers (`addr_core::Store`).
 
+mod client;
+
+pub use client::{SetActiveError, notify_reload, set_active};
+
 use addr_core::{Color, RgbSettings, Zone};
 use zbus::fdo::DBusProxy;
 use zbus::names::BusName;

@@ -6,77 +6,10 @@
 
 use addr_core::command::CommandLineError;
 use addr_core::{
-    Action, Binding, KeyCode, LoadoutId, Modifier, MouseButton, SequenceMode, Step, StepInput,
-    StepKind,
+    Action, ActionKind, Binding, KeyCode, LoadoutId, Modifier, MouseButton, SequenceMode, Step,
+    StepInput, StepKind,
 };
 use addr_input::layout::{Chord, Keymap, KeymapError};
-
-/// Type d'action choisi dans le formulaire.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Kind {
-    /// Comportement d'origine (pas de binding).
-    #[default]
-    Default,
-    /// Bouton désactivé.
-    Disabled,
-    /// Touche clavier.
-    Key,
-    /// Bouton souris.
-    Mouse,
-    /// Séquence.
-    Sequence,
-    /// Palier DPI suivant.
-    DpiUp,
-    /// Palier DPI précédent.
-    DpiDown,
-    /// Paliers DPI en boucle.
-    DpiCycle,
-    /// DPI temporaire (sniper).
-    DpiShift,
-    /// Loadout suivant.
-    LoadoutNext,
-    /// Loadout précédent.
-    LoadoutPrev,
-    /// Loadout précis.
-    LoadoutSet,
-    /// Lancer une commande.
-    Exec,
-}
-
-impl Kind {
-    /// Tous les types, avec leur identifiant (celui de l'interface et du fichier).
-    const IDS: [(Kind, &'static str); 13] = [
-        (Kind::Default, "default"),
-        (Kind::Disabled, "disabled"),
-        (Kind::Key, "key"),
-        (Kind::Mouse, "mouse"),
-        (Kind::Sequence, "sequence"),
-        (Kind::DpiUp, "dpi_up"),
-        (Kind::DpiDown, "dpi_down"),
-        (Kind::DpiCycle, "dpi_cycle"),
-        (Kind::DpiShift, "dpi_shift"),
-        (Kind::LoadoutNext, "loadout_next"),
-        (Kind::LoadoutPrev, "loadout_prev"),
-        (Kind::LoadoutSet, "loadout_set"),
-        (Kind::Exec, "exec"),
-    ];
-
-    /// Identifiant (`dpi_shift`).
-    pub fn id(self) -> &'static str {
-        Self::IDS
-            .iter()
-            .find(|(k, _)| *k == self)
-            .map_or("default", |(_, id)| id)
-    }
-
-    /// Type d'un identifiant ; inconnu = comportement d'origine.
-    pub fn from_id(id: &str) -> Self {
-        Self::IDS
-            .iter()
-            .find(|(_, i)| *i == id)
-            .map_or(Kind::Default, |(k, _)| *k)
-    }
-}
 
 impl Mode {
     /// Identifiant (`while_held`).
@@ -141,7 +74,7 @@ pub struct Draft {
     /// Label du bouton.
     pub label: String,
     /// Type d'action.
-    pub kind: Kind,
+    pub kind: ActionKind,
     /// Touche (action `Key`).
     pub key: Option<KeyCode>,
     /// Modificateurs (action `Key`).
@@ -168,7 +101,7 @@ impl Default for Draft {
     fn default() -> Self {
         Self {
             label: String::new(),
-            kind: Kind::Default,
+            kind: ActionKind::Default,
             key: None,
             modifiers: Vec::new(),
             mouse: MouseButton::Middle,
@@ -210,17 +143,14 @@ impl Draft {
             return d;
         };
         d.label = b.label.clone();
-        d.kind = match &b.action {
-            Action::Default => Kind::Default,
-            Action::Disabled => Kind::Disabled,
+        d.kind = b.action.kind();
+        match &b.action {
             Action::Key { key, modifiers } => {
                 d.key = Some(*key);
                 d.modifiers = modifiers.clone();
-                Kind::Key
             }
             Action::MouseButton { button } => {
                 d.mouse = *button;
-                Kind::Mouse
             }
             Action::Sequence { mode, steps } => {
                 d.mode = match mode {
@@ -242,45 +172,34 @@ impl Draft {
                         delay: s.delay_ms.to_string(),
                     })
                     .collect();
-                Kind::Sequence
             }
-            Action::DpiUp => Kind::DpiUp,
-            Action::DpiDown => Kind::DpiDown,
-            Action::DpiCycle => Kind::DpiCycle,
-            Action::DpiShift { dpi } => {
-                if let Some(v) = dpi {
-                    d.dpi_custom = true;
-                    d.dpi = v.to_string();
-                }
-                Kind::DpiShift
+            Action::DpiShift { dpi: Some(v) } => {
+                d.dpi_custom = true;
+                d.dpi = v.to_string();
             }
-            Action::LoadoutNext => Kind::LoadoutNext,
-            Action::LoadoutPrev => Kind::LoadoutPrev,
             Action::LoadoutSet { id } => {
                 d.loadout = id.to_string();
-                Kind::LoadoutSet
             }
             Action::Exec { program, args } => {
                 d.command = addr_core::command::join(program, args);
-                Kind::Exec
             }
-            // Action future : traitée comme « comportement d'origine » à l'édition.
-            _ => Kind::Default,
-        };
+            // Actions sans données.
+            _ => {}
+        }
         d
     }
 
     /// Binding à enregistrer ; `None` = comportement d'origine (binding retiré).
     pub fn to_binding(&self) -> Result<Option<Binding>, DraftError> {
         let action = match self.kind {
-            Kind::Default => return Ok(None),
-            Kind::Disabled => Action::Disabled,
-            Kind::Key => Action::Key {
+            ActionKind::Default => return Ok(None),
+            ActionKind::Disabled => Action::Disabled,
+            ActionKind::Key => Action::Key {
                 key: self.key.ok_or(DraftError::MissingKey)?,
                 modifiers: self.modifiers.clone(),
             },
-            Kind::Mouse => Action::MouseButton { button: self.mouse },
-            Kind::Sequence => Action::Sequence {
+            ActionKind::MouseButton => Action::MouseButton { button: self.mouse },
+            ActionKind::Sequence => Action::Sequence {
                 mode: match self.mode {
                     Mode::Once => SequenceMode::Once,
                     Mode::WhileHeld => SequenceMode::WhileHeld,
@@ -300,25 +219,25 @@ impl Draft {
                     })
                     .collect::<Result<_, DraftError>>()?,
             },
-            Kind::DpiUp => Action::DpiUp,
-            Kind::DpiDown => Action::DpiDown,
-            Kind::DpiCycle => Action::DpiCycle,
-            Kind::DpiShift => Action::DpiShift {
+            ActionKind::DpiUp => Action::DpiUp,
+            ActionKind::DpiDown => Action::DpiDown,
+            ActionKind::DpiCycle => Action::DpiCycle,
+            ActionKind::DpiShift => Action::DpiShift {
                 dpi: if self.dpi_custom {
                     Some(number(&self.dpi)?)
                 } else {
                     None
                 },
             },
-            Kind::LoadoutNext => Action::LoadoutNext,
-            Kind::LoadoutPrev => Action::LoadoutPrev,
-            Kind::LoadoutSet => Action::LoadoutSet {
+            ActionKind::LoadoutNext => Action::LoadoutNext,
+            ActionKind::LoadoutPrev => Action::LoadoutPrev,
+            ActionKind::LoadoutSet => Action::LoadoutSet {
                 id: self
                     .loadout
                     .parse::<LoadoutId>()
                     .map_err(|_| DraftError::MissingLoadout)?,
             },
-            Kind::Exec => match addr_core::command::split(&self.command) {
+            ActionKind::Exec => match addr_core::command::split(&self.command) {
                 Ok((program, args)) => Action::Exec { program, args },
                 Err(CommandLineError::Empty) => return Err(DraftError::MissingCommand),
                 Err(_) => return Err(DraftError::BadCommand),
@@ -497,23 +416,23 @@ mod tests {
     #[test]
     fn incomplete_forms_are_reported() {
         let mut d = Draft {
-            kind: Kind::Key,
+            kind: ActionKind::Key,
             ..Draft::default()
         };
         assert_eq!(d.to_binding(), Err(DraftError::MissingKey));
-        d.kind = Kind::Sequence;
+        d.kind = ActionKind::Sequence;
         d.steps = vec![StepDraft::default()];
         assert_eq!(d.to_binding(), Err(DraftError::MissingStepInput(1)));
         d.steps[0].input = Some(StepInput::Key(key("KEY_A")));
         d.steps[0].delay = "abc".into();
         assert_eq!(d.to_binding(), Err(DraftError::BadNumber("abc".into())));
-        d.kind = Kind::LoadoutSet;
+        d.kind = ActionKind::LoadoutSet;
         assert_eq!(d.to_binding(), Err(DraftError::MissingLoadout));
-        d.kind = Kind::Exec;
+        d.kind = ActionKind::Exec;
         assert_eq!(d.to_binding(), Err(DraftError::MissingCommand));
         d.command = "obs \"replay".into();
         assert_eq!(d.to_binding(), Err(DraftError::BadCommand));
-        d.kind = Kind::DpiShift;
+        d.kind = ActionKind::DpiShift;
         d.dpi_custom = true;
         d.dpi = " 800 ".into();
         assert_eq!(
@@ -525,7 +444,7 @@ mod tests {
     #[test]
     fn label_is_trimmed() {
         let d = Draft {
-            kind: Kind::Disabled,
+            kind: ActionKind::Disabled,
             label: "  Grenade ".into(),
             ..Draft::default()
         };
@@ -556,15 +475,44 @@ mod tests {
     }
 
     #[test]
-    fn kind_and_mode_ids_round_trip() {
-        for (kind, id) in Kind::IDS {
-            assert_eq!(kind.id(), id);
-            assert_eq!(Kind::from_id(id), kind);
-        }
+    fn mode_ids_round_trip() {
         for mode in [Mode::Once, Mode::WhileHeld, Mode::Toggle, Mode::Times] {
             assert_eq!(Mode::from_id(mode.id()), mode);
         }
-        assert_eq!(Kind::from_id("?"), Kind::Default);
+    }
+
+    /// Texte de `src` entre `start` et la première occurrence suivante de `end`.
+    fn section<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
+        let from = src
+            .find(start)
+            .unwrap_or_else(|| panic!("« {start} » absent"));
+        let rest = &src[from..];
+        &rest[..rest.find(end).unwrap_or(rest.len())]
+    }
+
+    /// Chaque type d'action a ses phrases dans `names.slint` (résumé, nom, liste dans
+    /// l'ordre de `ActionKind::ALL`) : une nouvelle action ne peut pas y être oubliée.
+    #[test]
+    fn every_action_kind_is_named_in_slint() {
+        let names = include_str!("../ui/pages/names.slint");
+        let summary = section(names, "function summary(", "\n    }");
+        let kind = section(names, "function kind(", "\n    }");
+        let kinds = section(names, "kinds:", "];");
+        for k in ActionKind::ALL {
+            let id = k.id();
+            assert!(
+                summary.contains(&format!("kind == \"{id}\"")),
+                "summary : {id}"
+            );
+            assert!(kind.contains(&format!("id == \"{id}\"")), "kind : {id}");
+        }
+        let listed: Vec<&str> = kinds
+            .split("{ id: \"")
+            .skip(1)
+            .filter_map(|p| p.split('"').next())
+            .collect();
+        let all: Vec<&str> = ActionKind::ALL.iter().map(|k| k.id()).collect();
+        assert_eq!(listed, all, "kinds");
     }
 
     #[test]

@@ -5,8 +5,8 @@
 //! celles enregistrées dans la souris ; `import` les recopie, `save` y écrit celles du
 //! Loadout (seule écriture en mémoire de la souris).
 
-use addr_core::{Brightness, Color, Lighting, LoadoutId, RgbSettings, Store, Zone};
-use addr_device::nxp::{self, Rgb, Storage};
+use addr_core::{Brightness, Lighting, LoadoutId, RgbSettings, Store, Zone};
+use addr_device::nxp::Storage;
 use anyhow::{Context, bail};
 
 /// Arguments de `addr rgb`.
@@ -80,10 +80,6 @@ enum Command {
     Save,
 }
 
-/// Zones des couleurs enregistrées, dans l'ordre du protocole (`0e 13 1N`, N = 0–3).
-const STORED: [Zone; nxp::HW_COLOR_ZONES as usize] =
-    [Zone::Front, Zone::Logo, Zone::Wheel, Zone::Side];
-
 /// Exécute `addr rgb …`.
 pub fn run(args: Args) -> anyhow::Result<()> {
     let store = Store::open_default().context("ouverture de ~/.config/addr")?;
@@ -155,16 +151,13 @@ fn mouse_colors() -> anyhow::Result<Option<RgbSettings>> {
     }) {
         return Ok(addr_ipc::lighting_from_wire(&wire));
     }
-    let Some((_, crate::mouse::Mouse::Nxp(mut t))) = crate::mouse::open()? else {
+    let Some((_, mut mouse)) = crate::mouse::open()? else {
         return Ok(None);
     };
-    let colors = nxp::read_colors(&mut t, Storage::Stored).context("lecture des couleurs")?;
-    Ok(Some(RgbSettings::fixed(
-        STORED
-            .into_iter()
-            .zip(colors)
-            .map(|(z, Rgb(r, g, b))| (z, Color::new(r, g, b))),
-    )))
+    match mouse.stored_lighting() {
+        Err(addr_device::nxp::Error::Unsupported) => Ok(None),
+        read => Ok(Some(read.context("lecture des couleurs")?)),
+    }
 }
 
 /// `addr rgb save` : par le démon s'il tourne (il réapplique ensuite), sinon directement.
@@ -179,19 +172,15 @@ fn save(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
         Some(Err(e)) => bail!("{}", crate::bus::message(&e)),
         None => {
             let rgb = RgbSettings::resolve(loadout.rgb.as_ref(), mouse_colors()?.as_ref());
-            let Some((_, crate::mouse::Mouse::Nxp(mut t))) = crate::mouse::open()? else {
-                bail!(
-                    "souris absente, ou modèle (1be3) qui ne permet pas d'enregistrer ses couleurs"
-                );
+            let unsupported =
+                "souris absente, ou modèle (1be3) qui ne permet pas d'enregistrer ses couleurs";
+            let Some((_, mut mouse)) = crate::mouse::open()? else {
+                bail!(unsupported);
             };
-            let colors = STORED.map(|z| {
-                let c = rgb
-                    .zones
-                    .get(&z)
-                    .map_or(Lighting::Off.color(), |l| l.color());
-                Rgb(c.r, c.g, c.b)
-            });
-            nxp::save_colors(&mut t, &colors).context("écriture des couleurs")?;
+            match mouse.save_lighting(&rgb) {
+                Err(addr_device::nxp::Error::Unsupported) => bail!(unsupported),
+                saved => saved.context("écriture des couleurs")?,
+            }
         }
     }
     println!(
@@ -223,28 +212,23 @@ fn show(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
     for line in describe(loadout.rgb.as_ref()) {
         println!("  {line}");
     }
-    let mut t = match crate::mouse::open()? {
-        None => {
-            println!("Souris absente.");
-            return Ok(());
-        }
-        Some((_, crate::mouse::Mouse::Bragi(_))) => {
-            println!("Souris : couleurs non lisibles sur ce modèle.");
-            return Ok(());
-        }
-        Some((_, crate::mouse::Mouse::Nxp(t))) => t,
+    let Some((_, mut mouse)) = crate::mouse::open()? else {
+        println!("Souris absente.");
+        return Ok(());
     };
     // Indicateur DPI illisible.
     for (storage, label) in [
         (Storage::Current, "affichées"),
         (Storage::Stored, "enregistrées"),
     ] {
-        let colors = nxp::read_colors(&mut t, storage).context("lecture des couleurs")?;
-        let list: Vec<String> = STORED
-            .iter()
-            .zip(&colors)
-            .map(|(z, c)| format!("{z} {c}"))
-            .collect();
+        let colors = match mouse.colors(storage) {
+            Err(addr_device::nxp::Error::Unsupported) => {
+                println!("Souris : couleurs non lisibles sur ce modèle.");
+                return Ok(());
+            }
+            read => read.context("lecture des couleurs")?,
+        };
+        let list: Vec<String> = colors.iter().map(|(z, c)| format!("{z} {c}")).collect();
         println!("Souris (couleurs {label}) : {}", list.join(" · "));
     }
     Ok(())

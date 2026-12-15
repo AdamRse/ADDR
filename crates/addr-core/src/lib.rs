@@ -32,7 +32,9 @@ pub mod theme;
 pub mod validate;
 pub mod window;
 
-pub use action::{Action, Modifier, MouseButton, SequenceMode, Step, StepInput, StepKind};
+pub use action::{
+    Action, ActionKind, Modifier, MouseButton, SequenceMode, Step, StepInput, StepKind,
+};
 pub use button::Button;
 pub use color::Color;
 pub use config::PollingRate;

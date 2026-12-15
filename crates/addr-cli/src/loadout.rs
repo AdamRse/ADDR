@@ -167,13 +167,9 @@ pub fn run(cmd: Command) -> anyhow::Result<()> {
 /// aussitôt), sinon directement dans `config.toml`.
 fn use_loadout(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
     crate::bus::runtime()?.block_on(async {
-        match crate::bus::daemon().await {
-            Some((_, proxy)) => proxy
-                .set_active_loadout(id.as_str())
-                .await
-                .map_err(|e| anyhow::anyhow!(crate::bus::message(&e))),
-            None => Ok(store.set_active(id)?),
-        }
+        let daemon = crate::bus::daemon().await;
+        let proxy = daemon.as_ref().map(|(_, p)| p);
+        Ok(addr_ipc::set_active(store, proxy, id.as_str()).await?)
     })
 }
 

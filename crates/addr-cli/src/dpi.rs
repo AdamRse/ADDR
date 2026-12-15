@@ -4,11 +4,8 @@
 //! La souris ne reçoit que des valeurs actives (D46) : sans démon, rien n'est appliqué.
 
 use addr_core::{DpiSettings, DpiStage, LoadoutId, Store};
-use addr_device::bragi;
-use addr_device::nxp::{self, Storage};
+use addr_device::DpiReading;
 use anyhow::Context;
-
-use crate::mouse::Mouse;
 
 /// Arguments de `addr dpi`.
 #[derive(clap::Args)]
@@ -125,17 +122,22 @@ fn show(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
     for line in describe(loadout.dpi.as_ref()) {
         println!("  {line}");
     }
-    let t = match crate::mouse::open()? {
-        None => {
-            println!("Souris absente.");
-            return Ok(());
-        }
-        Some((_, Mouse::Bragi(mut t))) => {
-            let (x, y) = bragi::read_dpi(&mut t).context("lecture du DPI de la souris")?;
-            let snap = bragi::read_angle_snap(&mut t).context("lecture de l'angle snap")?;
-            let mode = match bragi::read_mode(&mut t)? {
-                bragi::Mode::Hardware => "profil de la souris",
-                bragi::Mode::Software => "piloté par ADDR",
+    let Some((_, mut mouse)) = crate::mouse::open()? else {
+        println!("Souris absente.");
+        return Ok(());
+    };
+    let d = match mouse.dpi().context("lecture des DPI de la souris")? {
+        DpiReading::Stages(d) => d,
+        DpiReading::Current {
+            x,
+            y,
+            angle_snap,
+            software,
+        } => {
+            let mode = if software {
+                "piloté par ADDR"
+            } else {
+                "profil de la souris"
             };
             let dpi = if x == y {
                 x.to_string()
@@ -144,14 +146,11 @@ fn show(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
             };
             println!(
                 "Souris ({mode}) : DPI courant {dpi} · angle snap {} (paliers non lisibles sur ce modèle)",
-                if snap { "oui" } else { "non" }
+                if angle_snap { "oui" } else { "non" }
             );
             return Ok(());
         }
-        Some((_, Mouse::Nxp(t))) => t,
     };
-    let mut t = t;
-    let d = nxp::read_dpi(&mut t, Storage::Current).context("lecture des DPI de la souris")?;
     println!(
         "Souris (valeurs actives) : palier {} · lift {} · angle snap {}",
         d.current,

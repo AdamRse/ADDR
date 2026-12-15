@@ -155,7 +155,8 @@ impl RemapApplier {
     /// Canal de commande de la souris attachée (ouvert au premier usage puis conservé).
     fn transport(&self) -> anyhow::Result<Lease<HidrawTransport>> {
         let device = self.device.as_ref().context("souris non attachée")?;
-        self.link.lease(|| open_transport(device))
+        self.link
+            .lease(|| Ok(HidrawTransport::open_device(device)?))
     }
 
     fn engine(&mut self) -> anyhow::Result<SharedEngine> {
@@ -296,7 +297,7 @@ impl Applier for RemapApplier {
                 // toujours du mode matériel (commande volatile, sans usure).
                 if let Err(e) = self
                     .link
-                    .lease(|| open_transport(device))
+                    .lease(|| Ok(HidrawTransport::open_device(device)?))
                     .and_then(|mut t| Ok(hardware_mode_keeping_stage(&mut t)?))
                 {
                     log::warn!("remise en mode matériel : {e:#}");
@@ -415,11 +416,13 @@ impl Applier for RemapApplier {
     }
 
     fn stored_lighting(&mut self) -> anyhow::Result<Option<RgbSettings>> {
-        Ok(Some(crate::rgb::read_stored(&mut self.transport()?)?))
+        Ok(Some(addr_device::mouse::nxp::stored_lighting(
+            &mut self.transport()?,
+        )?))
     }
 
     fn save_lighting(&mut self, rgb: &RgbSettings) -> anyhow::Result<bool> {
-        crate::rgb::save_stored(&mut self.transport()?, rgb)?;
+        addr_device::mouse::nxp::save_lighting(&mut self.transport()?, rgb)?;
         log::info!("couleurs enregistrées dans la souris");
         Ok(true)
     }
@@ -533,26 +536,8 @@ pub(crate) fn log_read_end(what: &str, e: &std::io::Error) {
 /// Lit la version du firmware (commande de lecture seule). Bloquant : < 10 ms d'ordinaire,
 /// ~0,5 s juste après un branchement (la souris démarre), 1 s au plus (timeout).
 fn read_firmware(link: &Link<HidrawTransport>, device: &DetectedDevice) -> anyhow::Result<String> {
-    let mut t = link.lease(|| open_transport(device))?;
+    let mut t = link.lease(|| Ok(HidrawTransport::open_device(device)?))?;
     Ok(nxp::read_firmware(&mut t)?.firmware_string())
-}
-
-fn open_transport(device: &DetectedDevice) -> anyhow::Result<HidrawTransport> {
-    let (Some(cmd), Some(resp)) = (device.command_node(), device.response_node(nxp::CMD_GET))
-    else {
-        anyhow::bail!("interfaces de commande introuvables");
-    };
-    Ok(HidrawTransport::open(&cmd.dev_path, &resp.dev_path)?)
-}
-
-/// Boutons qu'un modèle ne permet pas de remapper (en plus de ceux qui ne le sont sur
-/// aucun : clics gauche/droit, molette haut/bas).
-pub fn fixed_buttons(model: &addr_device::Model) -> &'static [Button] {
-    match model.protocol {
-        addr_device::Protocol::Nxp => &[],
-        // Le clic molette reste sur le pointeur (cf. `apply_bragi`).
-        addr_device::Protocol::Bragi => &[Button::WheelClick],
-    }
 }
 
 /// Applicateur réel : délègue à celui du protocole de la souris attachée. Les deux restent

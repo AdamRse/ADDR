@@ -34,16 +34,17 @@ pub async fn daemon() -> Option<(zbus::Connection, AddrProxy<'static>)> {
 pub fn notify_reload() -> bool {
     let Ok(rt) = runtime() else { return false };
     rt.block_on(async {
-        let Some((_, proxy)) = daemon().await else {
-            return false;
-        };
-        if let Err(e) = proxy.reload().await {
-            eprintln!(
-                "Attention : le démon n'a pas pu recharger : {}",
-                message(&e)
-            );
+        let daemon = daemon().await;
+        match addr_ipc::notify_reload(daemon.as_ref().map(|(_, p)| p)).await {
+            Ok(running) => running,
+            Err(e) => {
+                eprintln!(
+                    "Attention : le démon n'a pas pu recharger : {}",
+                    message(&e)
+                );
+                true
+            }
         }
-        true
     })
 }
 

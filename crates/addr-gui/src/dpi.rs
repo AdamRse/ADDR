@@ -1,5 +1,5 @@
 //! Page DPI : modification de la section `[dpi]` d'un Loadout et lecture de la saisie.
-//! Logique pure (testée) ; le lien avec Slint est dans `pages.rs`, l'écriture dans `edit.rs`.
+//! Logique pure (testée) ; le lien avec Slint est dans `pages/dpi.rs`, l'écriture dans `edit.rs`.
 //!
 //! L'interface ne gère qu'un DPI par palier (mêmes valeurs en X et Y) : modifier un palier
 //! retire son éventuel DPI vertical distinct.

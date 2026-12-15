@@ -6,10 +6,10 @@
 //! matériel des boutons (`07 04 01`) rend l'éclairage du profil : c'est [`RemapApplier`](crate::apply::RemapApplier) qui l'envoie quand
 //! [`Rgb::needs_profile`] le demande, puis appelle [`Rgb::hardware_reset`].
 //!
-//! Couleurs enregistrées dans la mémoire de la souris : [`read_stored`], [`save_stored`]
-//! (4 zones, pas d'indicateur DPI).
+//! Couleurs enregistrées dans la mémoire de la souris : `addr_device::mouse::nxp`
+//! (`stored_lighting`, `save_lighting`).
 
-use addr_core::{Color, Lighting, RgbSettings, Zone};
+use addr_core::{Color, RgbSettings, Zone};
 use addr_device::nxp::{self, Rgb as DeviceRgb, Transport, led};
 
 /// Couleurs affichées par ADDR, dans l'ordre de [`Zone::ALL`].
@@ -65,34 +65,6 @@ impl Rgb {
         self.shown = Some(frame);
         Ok(true)
     }
-}
-
-/// Zones des couleurs enregistrées, dans l'ordre du protocole (`0e 13 1N`, N = 0–3).
-const STORED: [Zone; nxp::HW_COLOR_ZONES as usize] =
-    [Zone::Front, Zone::Logo, Zone::Wheel, Zone::Side];
-
-/// Lit les couleurs enregistrées dans la souris (indicateur DPI absent : il suit le palier).
-pub fn read_stored<T: Transport + ?Sized>(t: &mut T) -> Result<RgbSettings, nxp::Error> {
-    let colors = nxp::read_colors(t, nxp::Storage::Stored)?;
-    Ok(RgbSettings::fixed(
-        STORED
-            .into_iter()
-            .zip(colors)
-            .map(|(z, DeviceRgb(r, g, b))| (z, Color::new(r, g, b))),
-    ))
-}
-
-/// Enregistre les couleurs de `rgb` dans la mémoire de la souris (zone absente : éteinte ;
-/// l'indicateur DPI n'est pas enregistrable).
-pub fn save_stored<T: Transport + ?Sized>(t: &mut T, rgb: &RgbSettings) -> Result<(), nxp::Error> {
-    let colors = STORED.map(|z| {
-        let c = rgb
-            .zones
-            .get(&z)
-            .map_or(Lighting::Off.color(), |l| l.color());
-        DeviceRgb(c.r, c.g, c.b)
-    });
-    nxp::save_colors(t, &colors)
 }
 
 fn frame_of(wanted: Option<&RgbSettings>) -> Frame {
@@ -182,17 +154,6 @@ mod tests {
                 .windows(4)
                 .any(|w| w == [led::LOGO, 128, 0, 0])
         );
-    }
-
-    #[test]
-    fn stored_colors_use_the_protocol_order() {
-        let mut m = Mock::default();
-        let s = settings(&[(Zone::Side, RED), (Zone::Dpi, RED)]);
-        save_stored(&mut m, &s).unwrap();
-        assert_eq!(m.sent.len(), 4);
-        // Avant, logo, molette éteints ; côté rouge (4e paquet) ; indicateur DPI ignoré.
-        assert_eq!(&m.sent[0][..7], &[0x07, 0x13, 0x10, 0x01, 0, 0, 0]);
-        assert_eq!(&m.sent[3][..7], &[0x07, 0x13, 0x13, 0x01, 255, 0, 0]);
     }
 
     #[test]

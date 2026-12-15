@@ -123,6 +123,12 @@ pub enum Error {
     /// Valeur refusée avant tout envoi.
     #[error("valeur invalide : {0}")]
     Invalid(String),
+    /// Capacité absente sur ce modèle (aucun paquet envoyé).
+    #[error("non pris en charge par ce modèle")]
+    Unsupported,
+    /// Interfaces de commande introuvables dans sysfs.
+    #[error("interfaces de commande de la souris introuvables")]
+    MissingInterface,
     /// Requête refusée par la souris (code d'erreur du protocole Bragi).
     #[error("requête {request:02x?} refusée par la souris (code {code:#04x})")]
     Refused {

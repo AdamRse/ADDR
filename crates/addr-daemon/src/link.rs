@@ -8,27 +8,8 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use addr_device::hid::{BragiHidraw, HidrawTransport};
 use addr_device::nxp::{Error, Packet};
-use addr_device::{bragi, nxp};
-
-/// Canal réutilisable : sait se vider des paquets reçus entre deux usages.
-pub trait Channel: Send {
-    /// Jette les paquets en attente ; une erreur signale un canal à rouvrir.
-    fn drain(&mut self) -> Result<(), Error>;
-}
-
-impl Channel for HidrawTransport {
-    fn drain(&mut self) -> Result<(), Error> {
-        HidrawTransport::drain(self)
-    }
-}
-
-impl Channel for BragiHidraw {
-    fn drain(&mut self) -> Result<(), Error> {
-        BragiHidraw::drain(self)
-    }
-}
+use addr_device::{Drain, bragi, nxp};
 
 /// Emplacement du canal ouvert, partagé par les baux en cours.
 type Slot<T> = Arc<Mutex<Option<T>>>;
@@ -46,7 +27,7 @@ impl<T> Default for Link<T> {
     }
 }
 
-impl<T: Channel> Link<T> {
+impl<T: Drain + Send> Link<T> {
     /// Donne accès au canal : celui déjà ouvert (vidé), sinon un nouveau ouvert par `open`.
     pub fn lease(&self, open: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<Lease<T>> {
         let mut slot = lock(&self.slot);
@@ -122,7 +103,7 @@ mod tests {
         sent: usize,
     }
 
-    impl Channel for Fake {
+    impl Drain for Fake {
         fn drain(&mut self) -> Result<(), Error> {
             self.drained += 1;
             if self.broken {

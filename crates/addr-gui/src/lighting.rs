@@ -1,6 +1,6 @@
 //! Page RGB : état des zones d'un Loadout pour l'affichage, et lecture de la saisie.
 //! Toujours des couleurs fixes ; un Loadout sans couleurs affiche celles de la souris.
-//! Logique pure (testée) ; le lien avec Slint est dans `pages.rs`.
+//! Logique pure (testée) ; le lien avec Slint est dans `pages/lighting.rs`.
 
 use addr_core::{Brightness, Color, Lighting, RgbSettings, Zone};
 
