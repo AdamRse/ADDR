@@ -73,6 +73,14 @@ pub enum StoreError {
     /// Sauvegarde refusée.
     #[error(transparent)]
     Backup(#[from] BackupError),
+    /// Fichier à importer non reconnu.
+    #[error(
+        "fichier non reconnu : archive ADDR (.addr), export ckb-next (.ckb) ou iCue (.cueprofile) attendu"
+    )]
+    Unrecognized,
+    /// Export demandé sans aucun Loadout.
+    #[error("aucun Loadout à exporter")]
+    NothingToExport,
     /// Export ckb-next ou iCue illisible.
     #[cfg(feature = "foreign")]
     #[error(transparent)]
@@ -311,62 +319,43 @@ impl Store {
         })
     }
 
-    /// Importe un fichier (taille bornée), cf. [`Store::import_str`].
-    pub fn import_file(&self, path: &Path, opts: &ImportOptions) -> Result<Imported> {
-        let text = read_limited(path)?;
-        self.import_str(&text, opts).map_err(|e| match e {
-            StoreError::Format { error, .. } => StoreError::Format {
-                origin: path.display().to_string(),
-                error,
-            },
-            other => other,
-        })
-    }
-
-    /// Importe un fichier ADDR (`.toml`) ou un export ckb-next (`.ckb`) / iCue (`.cueprofile`),
-    /// reconnu d'après son contenu. Un export ckb-next peut créer plusieurs Loadouts ;
-    /// `opts.name` ne s'applique alors qu'à un import d'un seul Loadout.
+    /// Importe une archive ADDR (`.addr`, cf. [`crate::archive`]) ou un export ckb-next
+    /// (`.ckb`) / iCue (`.cueprofile`), reconnu d'après son contenu. Peut créer plusieurs
+    /// Loadouts ; `opts.name` ne s'applique alors qu'à un import d'un seul Loadout.
     #[cfg(feature = "foreign")]
     pub fn import_any_file(&self, path: &Path, opts: &ImportOptions) -> Result<ImportReport> {
         let io_err = |error| StoreError::Io {
             path: path.to_owned(),
             error,
         };
+        let origin = path.display().to_string();
         let mut data = Vec::new();
         fs::File::open(path)
             .map_err(io_err)?
             .take(MAX_FOREIGN_SIZE + 1)
             .read_to_end(&mut data)
             .map_err(io_err)?;
-        if let Some((text, picture)) = crate::archive::read(&data) {
-            let mut warnings = Vec::new();
-            let imported = self
-                .import_archive(&text, picture.as_deref(), opts, &mut warnings)
-                .map_err(|e| match e {
-                    StoreError::Format { error, .. } => {
-                        crate::archive::format_error(&path.display().to_string(), error)
-                    }
-                    other => other,
-                })?;
-            return Ok(ImportReport {
-                imported: vec![imported],
-                warnings,
-                ..ImportReport::default()
-            });
-        }
-        let Some(source) = crate::foreign::detect(&data) else {
-            let imported = self.import_file(path, opts)?;
-            return Ok(ImportReport {
-                imported: vec![imported],
-                ..ImportReport::default()
-            });
-        };
         if data.len() as u64 > MAX_FOREIGN_SIZE {
             return Err(StoreError::Format {
-                origin: path.display().to_string(),
+                origin,
                 error: FormatError::TooLarge,
             });
         }
+        let is_addr = path
+            .extension()
+            .is_some_and(|e| e == crate::archive::EXTENSION);
+        match crate::archive::read(&data) {
+            Ok(Some(entries)) => return self.import_archive(&origin, entries, opts),
+            Err(reason) if is_addr => {
+                return Err(StoreError::Format {
+                    origin,
+                    error: FormatError::Toml(reason),
+                });
+            }
+            Ok(None) if is_addr => return Err(StoreError::Unrecognized),
+            _ => {}
+        }
+        let source = crate::foreign::detect(&data).ok_or(StoreError::Unrecognized)?;
         let conversion = crate::foreign::convert(source, &data)?;
         let single = conversion.loadouts.len() == 1;
         let mut report = ImportReport {
@@ -397,7 +386,11 @@ impl Store {
     }
 
     /// Enregistre un Loadout importé (validé), en gérant les conflits de nom.
-    fn import_loadout(&self, mut loadout: Loadout, opts: &ImportOptions) -> Result<Imported> {
+    pub(crate) fn import_loadout(
+        &self,
+        mut loadout: Loadout,
+        opts: &ImportOptions,
+    ) -> Result<Imported> {
         loadout.validate().map_err(ValidationErrors)?;
         let commands: Vec<String> = loadout
             .commands()
@@ -840,11 +833,13 @@ pub(crate) mod tests {
         let dota = s.load(&report.imported[0].id).unwrap();
         assert!(dota.bindings.contains_key(&Button::Side1));
 
-        // Fichier ADDR : même chemin que `import_file`.
+        // Ancien export TOML seul : plus reconnu.
         let toml = tmp.0.join("x.toml");
         fs::write(&toml, s.export(&id("default")).unwrap()).unwrap();
-        let report = s.import_any_file(&toml, &ImportOptions::default()).unwrap();
-        assert_eq!((report.source, report.imported.len()), (None, 1));
+        let err = s
+            .import_any_file(&toml, &ImportOptions::default())
+            .unwrap_err();
+        assert!(matches!(err, StoreError::Unrecognized), "{err}");
 
         fs::write(&file, b"PK\x03\x04 broken").unwrap();
         let err = s
@@ -992,7 +987,7 @@ pub(crate) mod tests {
 
     #[test]
     fn import_rejects_invalid_files_without_writing() {
-        let (tmp, s) = store();
+        let (_tmp, s) = store();
         let before = s.ids().unwrap();
         for text in [
             "",
@@ -1011,10 +1006,8 @@ pub(crate) mod tests {
                 .is_err()
         );
 
-        let big = tmp.0.join("big.toml");
-        fs::write(&big, "#".repeat(MAX_FILE_SIZE as usize + 10)).unwrap();
-        let err = s.import_file(&big, &ImportOptions::default()).unwrap_err();
-        assert!(err.to_string().contains("big.toml"), "{err}");
+        let big = "#".repeat(MAX_FILE_SIZE as usize + 10);
+        assert!(s.import_str(&big, &ImportOptions::default()).is_err());
         assert_eq!(s.ids().unwrap(), before);
     }
 

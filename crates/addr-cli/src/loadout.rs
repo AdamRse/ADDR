@@ -42,22 +42,22 @@ pub enum Command {
         /// Identifiant.
         id: LoadoutId,
     },
-    /// Exporte un Loadout vers un fichier .toml (ou la sortie standard).
+    /// Exporte des Loadouts et leurs images dans une archive .addr.
     Export {
-        /// Identifiant.
-        id: LoadoutId,
-        /// Fichier de destination ; absent = sortie standard.
-        file: Option<PathBuf>,
+        /// Archive à écrire (extension .addr ajoutée si absente).
+        file: PathBuf,
+        /// Loadouts à exporter ; aucun = tous les Loadouts lisibles.
+        ids: Vec<LoadoutId>,
         /// Écrase le fichier s'il existe.
         #[arg(long)]
         force: bool,
     },
-    /// Importe un fichier .toml, une archive .zip (avec image), un export ckb-next (.ckb) ou iCue (.cueprofile)
+    /// Importe une archive .addr, un export ckb-next (.ckb) ou iCue (.cueprofile)
     /// (validé ; renommé en « Nom (2) » si le nom existe).
     Import {
         /// Fichier à importer.
         file: PathBuf,
-        /// Nom à donner au Loadout importé.
+        /// Nom à donner au Loadout importé (archive d'un seul Loadout).
         #[arg(long)]
         name: Option<String>,
         /// Écrase le Loadout de même nom au lieu de renommer.
@@ -111,7 +111,7 @@ pub fn run(cmd: Command) -> anyhow::Result<()> {
             println!("Loadout actif : {id}");
             Ok(())
         }
-        Command::Export { id, file, force } => export(&store, &id, file, force),
+        Command::Export { file, ids, force } => export(&store, ids, file, force),
         Command::Import {
             file,
             name,
@@ -266,19 +266,36 @@ fn show(store: &Store, id: &LoadoutId) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn export(store: &Store, id: &LoadoutId, file: Option<PathBuf>, force: bool) -> anyhow::Result<()> {
-    let text = store.export(id)?;
-    let Some(path) = file else {
-        print!("{text}");
-        return Ok(());
+fn export(store: &Store, ids: Vec<LoadoutId>, file: PathBuf, force: bool) -> anyhow::Result<()> {
+    let ids = if ids.is_empty() {
+        store
+            .ids()?
+            .into_iter()
+            .filter(|id| store.load(id).is_ok())
+            .collect()
+    } else {
+        ids
+    };
+    let data = store.export_archive(&ids)?;
+    let ext = addr_core::archive::EXTENSION;
+    let path = if file.extension().is_some_and(|e| e == ext) {
+        file
+    } else {
+        let mut name = file.into_os_string();
+        name.push(format!(".{ext}"));
+        PathBuf::from(name)
     };
     if path.exists() && !force {
         bail!("{} existe déjà (--force pour l'écraser)", path.display());
     }
     let mut f = fs::File::create(&path).with_context(|| format!("{}", path.display()))?;
-    f.write_all(text.as_bytes())
+    f.write_all(&data)
         .with_context(|| format!("{}", path.display()))?;
-    println!("Loadout {id} exporté dans {}", path.display());
+    println!(
+        "{} Loadout(s) exporté(s) dans {}",
+        ids.len(),
+        path.display()
+    );
     Ok(())
 }
 
@@ -313,7 +330,11 @@ mod tests {
             })
         ));
         assert!(matches!(
-            parse(&["import", "x.toml", "--replace"]),
+            parse(&["export", "jeux.addr", "cs2", "dota-2"]),
+            Ok(Command::Export { ids, .. }) if ids.len() == 2
+        ));
+        assert!(matches!(
+            parse(&["import", "x.addr", "--replace"]),
             Ok(Command::Import { replace: true, .. })
         ));
         assert!(matches!(parse(&["rm", "cs2"]), Ok(Command::Rm { .. })));
