@@ -7,23 +7,7 @@
 - Si on démontre qu'un besoin peut se passer du démon, on le retire de ce chemin.
 
 ## Stack
-| Rôle | Crate |
-|---|---|
-| HID | `hidapi` (feature `linux-native`, sans libusb, ouvert par chemin sans énumération — D16) |
-| Entrées/injection | `evdev` (lecture, grab, uinput) |
-| Layout clavier | `xkbcommon` |
-| Sérialisation | `serde` + `toml` |
-| CLI | `clap` (derive) |
-| IPC | `zbus` 6, backend tokio (D-Bus de session et système) ; contrat dans `addr-ipc` |
-| Async (démon) | `tokio`, runtime `current_thread`, features minimales |
-| Hotplug | `udev` (moniteur netlink dans un `AsyncFd` tokio ; déjà tiré par `hidapi`) |
-| Appels système | `libc` (constantes seulement, D45) |
-| GUI | `slint` (winit + rendu logiciel, D54), `slint-build` (compilation des `.slint`, traductions intégrées), `inotify` (surveillance des fichiers, D58) |
-| Erreurs | `thiserror` (libs), `anyhow` (bins) |
-| Logs | `log` + `env_logger` |
-| Chemins | `directories` (XDG) |
-
-Ajouter une dépendance : vérifier son poids et la justifier dans `history/decisions.md`. Les renvois `D<n>` de ce fichier y pointent (`grep '^- D<n> '`).
+Dépendances et leur raison : `Cargo.toml` (`[workspace.dependencies]`). HID par `hidapi` (`linux-native`, sans libusb, ouvert par chemin sans énumération — D16) ; démon et clients en `tokio` `current_thread` + `zbus`. Ajouter une dépendance : vérifier son poids et la justifier dans `history/decisions.md`. Les renvois `D<n>` de ce fichier y pointent (`grep '^- D<n> '`).
 
 ## Structure
 ```
@@ -38,7 +22,7 @@ crates/
   addr-gui/           # bin `addr-gui` (Slint) : ui/ (.slint), lang/ (.po), src/ (thème, i18n, client)
 packaging/              # udev/, systemd/ (unit utilisateur, `@BINDIR@`), kwin/ (script intégré à addrd), gnome/ (extension Shell), desktop/ (.desktop + metainfo AppStream), deb/ (control `@…@`, postinst/prerm/postrm, copyright)
 images/                 # logos/ : originaux (sources, non embarqués) ; icons/ : versions réduites utilisées par la GUI et le paquet (`scripts/resize-images.sh`, D72)
-scripts/                # check.sh (fmt + clippy + tests) ; protocols/ (tests matériels guidés, créé au besoin) ; build-deb.sh / test-deb.sh (paquet, D64–D67) ; développement : install.sh (sudo : udev), install-user.sh / uninstall-user.sh (binaires + service)
+scripts/                # check.sh (fmt + clippy + tests) ; protocols/ (tests matériels guidés, fonctions communes dans `lib.sh`) ; build-deb.sh / test-deb.sh (paquet, D64–D67) ; développement : install.sh (sudo : udev), install-user.sh / uninstall-user.sh (binaires + service)
 ```
 Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` ← `daemon`, `cli`, `gui`. `core` ne dépend de rien de spécifique au système. La GUI et la CLI parlent au démon par D-Bus quand il tourne, sinon elles utilisent directement `core` et `device`.
 
@@ -60,24 +44,17 @@ Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` �
 
 ## GUI `addr-gui`
 - Thread principal : boucle d'événements Slint (redessin seulement sur événement ; `run_event_loop_until_quit`, la fenêtre peut être cachée). Thread `addr-gui-client` : runtime tokio, une seule boucle `select!` (bus s'il existe, inotify, layout KDE, préférence clair/sombre, icône et instance, dialogue de fichiers, commandes) ; toute écriture de fichier passe par lui (D57, D59).
-- `ui/state.slint` : globals partagés avec Rust (`Status`, `Loadouts`, `Buttons`, `Editor`, `Keyboard`) et leurs structures. `ui/app.slint` : fenêtre, barre latérale, barre d'état, bandeaux (erreur, information) ; réexporte les globals. `ui/theme.slint` : `global Theme`. `ui/widgets.slint` : composants de base (Button, Icon, Separator, Select, StatusDot, TextField, CheckBox, IconButton, Modal…). `ui/pages/registry.slint` : registre des pages (`Pages.all` + `PageHost`) ; `pages/loadouts.slint`, `pages/buttons.slint` (+ `mouse.slint` schéma, `editor.slint` éditeur, `keyboard.slint` clavier visuel, `names.slint` textes partagés), `pages/lighting.slint` (page RGB, global `Rgb`), `pages/dpi.slint` (page DPI, global `Dpi`). `pages/placeholder.slint` : page vide pour les futures pages. `pages/settings.slint` : Réglages (global `Settings`), hors registre, ouverts par l'engrenage (`AppWindow.settings-open`).
-- `src/theme.rs` (`addr_core::Theme` → `global Theme`), `src/i18n.rs` (langue), `src/client.rs` (client D-Bus, repli `Store`, `Snapshot`/`Update`/`Command`), `src/status.rs` (mises à jour → `Status`, puis `pages`), `src/pages.rs` (globals des pages ↔ commandes, état du thread Slint), `src/edit.rs` (modifications de Loadouts, testées), `src/editor.rs` (brouillon d'un binding ↔ `Action`), `src/lighting.rs` (zones affichées, palette, saisie de la page RGB), `src/dpi.rs` (saisie et modifications de la section `[dpi]`, page DPI), `src/picture.rs` (images de profil : décodage PNG/JPEG, carré de 128 px, PNG), `src/capture.rs` (texte de touche → keycode), `src/keyboard.rs` (géométrie ISO + libellés), `src/portal.rs` (dialogue de fichiers XDG), `src/watch.rs` (inotify), `src/update.rs` (mise à jour depuis les releases GitHub, D74), `src/settings.rs` (Réglages : `Setting` → `Command::SetSetting`, `Update::Config` → global `Settings`, thème et langue à chaud, icône selon `close_to_tray`), `src/appearance.rs` (préférence clair/sombre du portail XDG Settings), `src/autostart.rs` (démarrage automatique : masque/démasque `addr-autostart.target` par le gestionnaire systemd utilisateur, D77), `src/tray.rs` (StatusNotifierItem + `com.canonical.dbusmenu`, icône `images/icons/sidebar-128.png` décodée par `png`), `src/instance.rs` (nom `io.github.adamrse.AddrGui`, méthode `Show()`, vérification au démarrage ; `ADDR_GUI_REPLACE=1` prend la place de l'instance en cours, posé par « Relancer »).
+- `ui/` : `app.slint` (fenêtre, barre latérale et d'état, bandeaux ; réexporte les globals), `state.slint` (globals partagés avec Rust et leurs structures), `theme.slint`, `widgets.slint` (composants de base), `pages/registry.slint` (registre `Pages.all` + `PageHost`), une page par fichier dans `pages/` (`settings.slint` hors registre).
+- `src/` : un module par fonction, nommé comme elle (`ls`). Points d'entrée : `client.rs` (thread client : D-Bus, repli `Store`, `Snapshot`/`Update`/`Command`), `status.rs` (mises à jour → `Status`, puis `pages`), `pages.rs` (globals des pages ↔ commandes), `edit.rs` (modifications de Loadouts, testées), `editor.rs` (brouillon d'un binding ↔ `Action`). `instance.rs` : nom `io.github.adamrse.AddrGui`, `ADDR_GUI_REPLACE=1` prend la place de l'instance en cours (« Relancer »).
 - Données affichées : Rust fournit des identifiants et des détails (`kind = "dpi_shift"`, détail `400`), les phrases sont composées et traduites dans Slint (`names.slint`). Variables de développement : `ADDR_GUI_PAGE` (dont `settings`), `ADDR_GUI_EDIT` (D61), `ADDR_GUI_SNAPSHOT=fichier.png` (capture du rendu puis quitte, `src/snapshot.rs`), `ADDR_GUI_UPDATE_FROM=0.0.1` (vérifie les mises à jour comme si cette version était installée, D74).
 - Nouvelle page : composant dans `ui/pages/`, entrée dans `Pages.all`, ligne dans `PageHost`. Nouveau texte : `@tr("…")` en français + entrée dans `lang/en/LC_MESSAGES/addr-gui.po` (test `english_translation_is_complete`, qui liste les fichiers `.slint` : y ajouter tout nouveau fichier). Nouvelle action : variante dans `editor::Kind` (+ `IDS`), entrée dans `names.slint` (`kind`, `summary`, `kinds`), section dans `editor.slint`. Nouveau réglage global : champ de `Config` (core), variante de `settings::Setting`, propriété + callback du global `Settings`, ligne dans `settings.slint`. Nouvelle valeur de thème : champ + `Theme::KEYS` (core), propriété Slint, ligne dans `theme::apply` (test `every_key_is_applied_and_declared`).
 - Code généré par Slint exempté des lints du workspace (module `ui`).
 
 ## Conventions
-- Modules courts, une responsabilité chacun. API publiques documentées (`///` en français).
 - Enums `#[non_exhaustive]` pour `Action` et les commandes, `#[serde(tag = "type")]` pour les données sérialisées.
 - Fichiers de données versionnés (`schema_version`) avec migration explicite.
 - Pas d'allocation ni de log `info` dans les chemins chauds (boucle d'événements souris).
-- Commits Conventional Commits en anglais (`feat(core): ...`).
-
-## Workspace
-Versions, licence et lints communs dans `[workspace.package]` / `[workspace.lints]` ; chaque crate hérite (`version.workspace = true`, `[lints] workspace = true`). Toute dépendance (interne ou externe) est déclarée dans `[workspace.dependencies]` puis référencée par `nom.workspace = true`, **seulement quand le code l'utilise** (Cargo signale les dépendances inutilisées). Toolchain : rustup stable (`~/.cargo/bin`).
-
-## Profil release
-`lto = "fat"`, `codegen-units = 1`, `opt-level = "s"` (D37), `strip = true`, `panic = "abort"`. Profil `daemon` (hérite de release, `opt-level = "z"`) pour `addrd` : `cargo build --profile daemon -p addr-daemon` → `target/daemon/addrd` (D63).
+- Workspace : versions, lints et dépendances déclarés à la racine (`Cargo.toml`), hérités par chaque crate. Profils `release` et `daemon` : `Cargo.toml` (D37, D63).
 
 ## Installation
 | Fichier | Paquet `.deb` | Développement |

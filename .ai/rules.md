@@ -56,7 +56,6 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - Toute écriture de fichier passe par le thread client, puis `Reload` du démon (D57, D59).
 - L'éditeur de binding valide tout le brouillon avant l'envoi, avec Enregistrer/Annuler (D59).
 - Dialogues de fichiers par le portail XDG, sans dépendance (D58).
-- Capture d'écran d'une page : `ADDR_GUI_PAGE`, `ADDR_GUI_EDIT` (D61), `ADDR_GUI_SNAPSHOT=fichier.png` enregistre le rendu de la fenêtre et quitte (D86).
 - Action destructrice en rouge (`Button { danger: true; }`, `IconButton { tone: Theme.danger; }`) ; zones empilées séparées par `Separator` (trait court), pas de séparation verticale (D86).
 - Images : originaux dans `images/logos/` et `images/layers/`, versions réduites (taille max = la plus grande affichée) générées dans `images/icons/` par `scripts/resize-images.sh` ; seules ces dernières sont embarquées ou installées (D72).
 - Modèle d'un `for` déjà affiché : mis à jour en place (`sync_rows`), jamais remplacé (recrée les lignes, coupe glissé et saisie). Page à curseurs : `mouse-drag-pan-enabled: false`, jamais basculé pendant un geste (D81).
