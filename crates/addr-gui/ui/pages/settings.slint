@@ -334,10 +334,12 @@ export component SettingsPage inherits Rectangle {
                             clicked => { Settings.set-accent(accent.id); }
                         }
 
-                        // Couleur personnalisée : la sienne si elle est choisie, sinon le spectre.
+                        // Couleur personnalisée : coupée en diagonale, la couleur choisie en haut
+                        // à gauche et le spectre en bas à droite, pour rester reconnaissable ;
+                        // sans couleur personnalisée, le spectre seul.
                         AccentSwatch {
                             swatch: Settings.accent != "" && !SettingsNames.preset(Settings.accent)
-                                ? Theme.accent
+                                ? @linear-gradient(135deg, Theme.accent 0%, Theme.accent 50%, #ff0000 50%, #ffff00 62%, #00ff00 75%, #00ffff 81%, #0000ff 88%, #ff00ff 100%)
                                 : @linear-gradient(135deg, #ff0000 0%, #ffff00 25%, #00ff00 50%, #00ffff 62%, #0000ff 75%, #ff00ff 100%);
                             name: @tr("Couleur personnalisée");
                             current: root.picker || (Settings.accent != "" && !SettingsNames.preset(Settings.accent));
