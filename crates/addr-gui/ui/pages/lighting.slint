@@ -5,7 +5,7 @@
 // enregistrée aussitôt : la souris change de couleur en direct si le Loadout est actif.
 
 import { Theme } from "../theme.slint";
-import { Button, Hint, Separator, SectionTitle, Select, SelectItem, Slider, TextField } from "../widgets.slint";
+import { Button, Hint, Separator, SectionTitle, Select, Slider, TextField } from "../widgets.slint";
 import { Loadouts, Rgb, Status, Swatch, ZoneRow } from "../state.slint";
 
 // Textes de la page.
@@ -17,23 +17,6 @@ global LightNames {
             : id == "side" ? @tr("Côté")
             : id == "logo" ? @tr("Logo")
             : id;
-    }
-
-    public pure function effect(id: string) -> string {
-        return id == "static" ? @tr("Couleur fixe")
-            : id == "off" ? @tr("Éteinte")
-            : id == "stage" ? @tr("Couleur du palier DPI")
-            : id;
-    }
-
-    // Effets proposés pour une zone (l'indicateur DPI peut suivre le palier).
-    public pure function effects(zone: string) -> [SelectItem] {
-        return zone == "dpi"
-            ? [{ id: "stage", text: @tr("Couleur du palier DPI") },
-               { id: "static", text: @tr("Couleur fixe") },
-               { id: "off", text: @tr("Éteinte") }]
-            : [{ id: "static", text: @tr("Couleur fixe") },
-               { id: "off", text: @tr("Éteinte") }];
     }
 }
 
@@ -138,8 +121,8 @@ component ZoneLine inherits Rectangle {
     in property <ZoneRow> zone;
     in property <bool> selected;
     callback clicked();
-    // Renvoie faux si la couleur est invalide.
-    callback changed(effect: string, hex: string) -> bool;
+    // Couleur fixe `#rrggbb` ; renvoie faux si elle est invalide.
+    callback changed(hex: string) -> bool;
     callback brightness(percent: int);
 
     property <bool> bad;
@@ -168,7 +151,7 @@ component ZoneLine inherits Rectangle {
                 border-radius: Theme.radius * 0.5;
                 border-width: 1px;
                 border-color: Theme.border;
-                background: root.zone.effect == "static" ? root.zone.shown : Theme.bg;
+                background: LightColors.fill(root.zone);
             }
 
             Text {
@@ -179,28 +162,19 @@ component ZoneLine inherits Rectangle {
                 min-width: Theme.font-size * 8;
             }
 
-            Select {
-                items: LightNames.effects(root.zone.id);
-                current-id: root.zone.effect;
-                display-text: LightNames.effect(root.zone.effect);
-                selected(id) => {
-                    root.clicked();
-                    root.bad = !root.changed(id, root.zone.hex);
-                }
-            }
-
             field := TextField {
+                // Zone éteinte ou suivant le palier DPI (Loadout ancien) : saisir une couleur
+                // la passe en couleur fixe.
                 text: root.zone.effect == "static" ? root.zone.hex : "";
-                enabled: root.zone.effect == "static";
-                placeholder: root.zone.effect == "static" ? "#rrggbb" : "";
+                placeholder: "#rrggbb";
                 min-width: Theme.font-size * 6;
                 horizontal-stretch: 0;
                 border-color: root.bad ? Theme.danger : self.has-focus ? Theme.accent : Theme.border;
                 edited(text) => {
                     // Écrit dès qu'une couleur complète `#rrggbb` est saisie (sans `#` : Entrée).
-                    root.bad = text.character-count >= 7 && !root.changed("static", text);
+                    root.bad = text.character-count >= 7 && !root.changed(text);
                 }
-                accepted(text) => { root.bad = !root.changed("static", text); }
+                accepted(text) => { root.bad = !root.changed(text); }
             }
 
             Rectangle { horizontal-stretch: 1; }
@@ -344,8 +318,8 @@ export component LightingPage inherits Rectangle {
                             zone: zone;
                             selected: Rgb.selected == i;
                             clicked => { Rgb.selected = i; }
-                            changed(effect, hex) => {
-                                return Rgb.set-zone(Loadouts.selected-id, zone.id, effect, hex);
+                            changed(hex) => {
+                                return Rgb.set-zone(Loadouts.selected-id, zone.id, "static", hex);
                             }
                             brightness(v) => { Rgb.set-brightness(Loadouts.selected-id, zone.id, v); }
                         }

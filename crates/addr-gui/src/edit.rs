@@ -108,22 +108,13 @@ pub enum Edit {
         /// Couleurs de départ d'un Loadout sans section `[rgb]`.
         base: RgbSettings,
     },
-    /// Personnalise les DPI du Loadout (paliers proposés par [`dpi::defaults`]).
-    CustomizeDpi {
-        /// Loadout modifié.
-        id: String,
-    },
-    /// Modifie la section `[dpi]` ; une section qui devient vide est supprimée.
+    /// Modifie la section `[dpi]`, créée depuis [`dpi::defaults`] si besoin ; une section qui
+    /// devient vide est supprimée.
     ChangeDpi {
         /// Loadout modifié.
         id: String,
         /// Modification.
         change: dpi::Change,
-    },
-    /// Rend au Loadout les réglages DPI de la souris (section `[dpi]` supprimée).
-    ClearDpi {
-        /// Loadout modifié.
-        id: String,
     },
 }
 
@@ -295,25 +286,11 @@ pub fn apply(store: &Store, edit: Edit) -> Result<Done, EditError> {
             })?;
             Done::Saved
         }
-        Edit::CustomizeDpi { id } => {
-            modify(store, &id, |l| {
-                l.dpi = Some(dpi::defaults());
-                Ok(())
-            })?;
-            Done::Saved
-        }
         Edit::ChangeDpi { id, change } => {
             modify(store, &id, |l| {
-                let mut d = l.dpi.take().unwrap_or_default();
+                let mut d = l.dpi.take().unwrap_or_else(dpi::defaults);
                 dpi::apply(&mut d, change);
                 l.dpi = (!d.is_empty()).then_some(d);
-                Ok(())
-            })?;
-            Done::Saved
-        }
-        Edit::ClearDpi { id } => {
-            modify(store, &id, |l| {
-                l.dpi = None;
                 Ok(())
             })?;
             Done::Saved
@@ -638,22 +615,18 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn dpi_is_customized_changed_and_given_back_to_the_mouse() {
+    fn first_dpi_change_starts_from_the_proposed_stages() {
         let (_t, s) = store();
         let id = || "default".to_owned();
-        apply(&s, Edit::CustomizeDpi { id: id() }).unwrap();
-        assert_eq!(load(&s, "default").dpi, Some(dpi::defaults()));
+        assert!(load(&s, "default").dpi.is_none());
         let change = |change| Edit::ChangeDpi { id: id(), change };
-        apply(&s, change(dpi::Change::Start(3))).unwrap();
         apply(&s, change(dpi::Change::Sniper(Some(400)))).unwrap();
+        let mut expected = dpi::defaults();
+        expected.sniper = Some(400);
+        assert_eq!(load(&s, "default").dpi, Some(expected));
+        apply(&s, change(dpi::Change::Start(3))).unwrap();
         let d = load(&s, "default").dpi.unwrap();
         assert_eq!((d.start_stage, d.sniper), (Some(4), Some(400)));
-        apply(&s, Edit::ClearDpi { id: id() }).unwrap();
-        assert!(load(&s, "default").dpi.is_none());
-        // Section devenue vide : supprimée.
-        apply(&s, change(dpi::Change::Lift(Some(2)))).unwrap();
-        apply(&s, change(dpi::Change::Lift(None))).unwrap();
-        assert!(load(&s, "default").dpi.is_none());
     }
 
     #[test]

@@ -502,15 +502,6 @@ msgstr "Side"
 msgid "Logo"
 msgstr "Logo"
 
-msgid "Couleur fixe"
-msgstr "Static color"
-
-msgid "Éteinte"
-msgstr "Off"
-
-msgid "Couleur du palier DPI"
-msgstr "DPI stage color"
-
 msgid "Couleurs de la souris"
 msgstr "Mouse colors"
 
@@ -586,17 +577,11 @@ msgstr "Mouse color"
 msgid "Supprimer le palier"
 msgstr "Remove stage"
 
-msgid "Réglages de la souris"
-msgstr "Mouse settings"
-
-msgid "Réglages du Loadout"
-msgstr "Loadout settings"
-
 msgid "Réglages appliqués par le démon addrd dès que ce Loadout devient actif, sans rien écrire dans la mémoire de la souris. Quand le démon s'arrête, la souris reprend ses propres réglages."
 msgstr "Settings are applied by the addrd daemon as soon as this Loadout becomes active, without writing anything to the mouse memory. When the daemon stops, the mouse goes back to its own settings."
 
-msgid "La souris garde ses propres paliers DPI, changés par ses boutons DPI+ et DPI−. Si ces boutons sont remappés, choisissez « Réglages du Loadout » pour régler le DPI ici."
-msgstr "The mouse keeps its own DPI stages, changed with its DPI+ and DPI− buttons. If these buttons are remapped, choose “Loadout settings” to set the DPI here."
+msgid "Ce Loadout ne règle pas encore le DPI : la souris garde ses propres réglages. Les paliers ci-dessous sont proposés ; modifier un réglage les enregistre dans le Loadout."
+msgstr "This Loadout does not set the DPI yet: the mouse keeps its own settings. The stages below are suggestions; changing a setting saves them in the Loadout."
 
 msgid "Le démon est arrêté : les réglages seront appliqués à son démarrage."
 msgstr "The daemon is stopped: the settings will be applied when it starts."
@@ -738,6 +723,9 @@ msgstr "Very large"
 
 msgid "Immense"
 msgstr "Huge"
+
+msgid "Couleur personnalisée"
+msgstr "Custom color"
 
 msgid "Bleu"
 msgstr "Blue"

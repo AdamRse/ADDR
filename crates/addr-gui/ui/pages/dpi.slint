@@ -1,5 +1,6 @@
-// Page DPI : paliers et capteur du Loadout ouvert. Soit les réglages de la souris, soit ceux
-// du Loadout, appliqués par le démon en valeurs actives (D46). Chaque modification est
+// Page DPI : paliers et capteur du Loadout ouvert, appliqués par le démon en valeurs actives
+// (D46). Un Loadout sans section `[dpi]` affiche des paliers proposés, écrits au premier
+// changement. Chaque modification est
 // enregistrée aussitôt : la souris change de DPI en direct si le Loadout est actif.
 
 import { Theme } from "../theme.slint";
@@ -225,35 +226,10 @@ export component DpiPage inherits Rectangle {
                 spacing: Theme.spacing;
                 alignment: start;
 
-                HorizontalLayout {
-                    spacing: Theme.spacing;
-                    alignment: start;
-
-                    Button {
-                        text: @tr("Réglages de la souris");
-                        primary: !Dpi.custom;
-                        clicked => {
-                            if Dpi.custom {
-                                Dpi.reset(Loadouts.selected-id);
-                            }
-                        }
-                    }
-
-                    Button {
-                        text: @tr("Réglages du Loadout");
-                        primary: Dpi.custom;
-                        clicked => {
-                            if !Dpi.custom {
-                                Dpi.customize(Loadouts.selected-id);
-                            }
-                        }
-                    }
-                }
-
                 Hint {
                     text: Dpi.custom
                         ? @tr("Réglages appliqués par le démon addrd dès que ce Loadout devient actif, sans rien écrire dans la mémoire de la souris. Quand le démon s'arrête, la souris reprend ses propres réglages.")
-                        : @tr("La souris garde ses propres paliers DPI, changés par ses boutons DPI+ et DPI−. Si ces boutons sont remappés, choisissez « Réglages du Loadout » pour régler le DPI ici.");
+                        : @tr("Ce Loadout ne règle pas encore le DPI : la souris garde ses propres réglages. Les paliers ci-dessous sont proposés ; modifier un réglage les enregistre dans le Loadout.");
                 }
 
                 if !Status.daemon-running: Hint {
@@ -261,7 +237,7 @@ export component DpiPage inherits Rectangle {
                     color: Theme.warning;
                 }
 
-                if Dpi.custom: VerticalLayout {
+                VerticalLayout {
                     spacing: Theme.spacing;
 
                     Separator {}
