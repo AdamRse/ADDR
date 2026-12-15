@@ -347,6 +347,7 @@ export component SettingsPage inherits Rectangle {
 
                     if root.picker: ColorPicker {
                         value: Theme.accent;
+                        previewed(hex) => { Settings.preview-accent(hex); }
                         picked(hex) => { return Settings.set-accent(hex); }
                     }
 

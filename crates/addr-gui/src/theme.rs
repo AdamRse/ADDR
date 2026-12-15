@@ -10,6 +10,13 @@ fn color(c: Color) -> slint::Color {
     slint::Color::from_rgb_u8(c.r, c.g, c.b)
 }
 
+/// Affiche une couleur d'accent (et son texte lisible) sans toucher au reste du thème.
+pub fn preview_accent(window: &ui::AppWindow, accent: Color) {
+    let g = window.global::<ui::Theme>();
+    g.set_accent(color(accent));
+    g.set_accent_text(color(accent.readable_text()));
+}
+
 /// Applique le thème à la fenêtre (toutes les valeurs de `Theme::KEYS`).
 pub fn apply(window: &ui::AppWindow, theme: &Theme) {
     let g = window.global::<ui::Theme>();
