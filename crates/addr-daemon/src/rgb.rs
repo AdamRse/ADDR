@@ -195,6 +195,67 @@ mod tests {
         assert_eq!(&m.sent[3][..7], &[0x07, 0x13, 0x13, 0x01, 255, 0, 0]);
     }
 
+    /// Faux transport qui répond aux lectures : couleur de la zone N = (N, N+1, N+2).
+    #[derive(Default)]
+    struct Echo {
+        sent: Vec<Packet>,
+        reply: Option<Packet>,
+    }
+
+    impl Transport for Echo {
+        fn send(&mut self, p: &Packet) -> Result<(), nxp::Error> {
+            self.sent.push(*p);
+            let mut r = *p;
+            let n = p[2] & 0x0f;
+            r[4..7].copy_from_slice(&[n, n + 1, n + 2]);
+            self.reply = (p[0] == nxp::CMD_GET).then_some(r);
+            Ok(())
+        }
+        fn recv(&mut self, _: Duration) -> Result<Option<Packet>, nxp::Error> {
+            Ok(self.reply.take())
+        }
+    }
+
+    /// Golden : zones lues et écrites dans l'ordre du protocole, octets exacts.
+    #[test]
+    fn golden_stored_lighting() {
+        let mut t = Echo::default();
+        let read = read_stored(&mut t).unwrap();
+        let want = settings(&[
+            (Zone::Front, Lighting::fixed(Color::new(0, 1, 2))),
+            (Zone::Logo, Lighting::fixed(Color::new(1, 2, 3))),
+            (Zone::Wheel, Lighting::fixed(Color::new(2, 3, 4))),
+            (Zone::Side, Lighting::fixed(Color::new(3, 4, 5))),
+        ]);
+        assert_eq!(read, want);
+        let heads: Vec<[u8; 4]> = t.sent.iter().map(|p| [p[0], p[1], p[2], p[3]]).collect();
+        assert_eq!(
+            heads,
+            [
+                [0x0e, 0x13, 0x10, 1],
+                [0x0e, 0x13, 0x11, 1],
+                [0x0e, 0x13, 0x12, 1],
+                [0x0e, 0x13, 0x13, 1]
+            ]
+        );
+        let mut t = Echo::default();
+        let mut rgb = want.clone();
+        rgb.zones.insert(Zone::Dpi, RED);
+        rgb.zones.remove(&Zone::Wheel);
+        save_stored(&mut t, &rgb).unwrap();
+        let sent: Vec<&[u8]> = t.sent.iter().map(|p| &p[..8]).collect();
+        assert_eq!(
+            sent,
+            [
+                &[0x07, 0x13, 0x10, 1, 0, 1, 2, 0][..],
+                &[0x07, 0x13, 0x11, 1, 1, 2, 3, 0],
+                &[0x07, 0x13, 0x12, 1, 0, 0, 0, 0],
+                &[0x07, 0x13, 0x13, 1, 3, 4, 5, 0],
+            ]
+        );
+        assert!(t.sent.iter().all(|p| p[8..].iter().all(|&b| b == 0)));
+    }
+
     #[test]
     fn asks_for_the_profile_lighting_back() {
         let mut rgb = Rgb::default();
