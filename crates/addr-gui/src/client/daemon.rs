@@ -118,9 +118,8 @@ pub(super) fn exe_replaced() -> bool {
 
 /// Demande au démon de relire les fichiers (sans effet s'il est absent).
 pub(super) async fn reload(bus: Option<&Bus>, running: bool) {
-    if let Some(b) = bus.filter(|_| running)
-        && let Err(e) = b.proxy.reload().await
-    {
+    let daemon = bus.filter(|_| running).map(|b| &b.proxy);
+    if let Err(e) = addr_ipc::notify_reload(daemon).await {
         log::warn!("Reload : {}", addr_ipc::error_message(&e));
     }
 }

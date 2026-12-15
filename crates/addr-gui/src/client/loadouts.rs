@@ -14,13 +14,13 @@ use crate::edit::{self, Done, Edit};
 
 impl<F: Fn(Update)> Client<F> {
     pub(super) async fn select_loadout(&self, s: &Session, id: &str) {
-        match s.bus.as_ref().filter(|_| s.snap.daemon_running) {
-            Some(b) => {
-                if let Err(e) = b.proxy.set_active_loadout(id).await {
-                    self.error(ErrorKind::SelectLoadout, addr_ipc::error_message(&e));
-                }
-            }
-            None => self.select_direct(id),
+        let daemon = s
+            .bus
+            .as_ref()
+            .filter(|_| s.snap.daemon_running)
+            .map(|b| &b.proxy);
+        if let Err(e) = addr_ipc::set_active(&self.store, daemon, id).await {
+            self.error(ErrorKind::SelectLoadout, e.to_string());
         }
     }
 
@@ -71,16 +71,6 @@ impl<F: Fn(Update)> Client<F> {
         crate::picture::decode(&png)
             .inspect_err(|e| log::warn!("image de « {id} » : {e}"))
             .ok()
-    }
-
-    fn select_direct(&self, id: &str) {
-        let result = id
-            .parse::<LoadoutId>()
-            .map_err(|e| e.to_string())
-            .and_then(|id| self.store.set_active(&id).map_err(|e| e.to_string()));
-        if let Err(e) = result {
-            self.error(ErrorKind::SelectLoadout, e);
-        }
     }
 
     /// Relit l'état (démon s'il est présent, sinon fichiers) et le publie.
