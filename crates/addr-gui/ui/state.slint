@@ -228,6 +228,10 @@ export global Loadouts {
     in property <[ExportRow]> export-rows;
     in property <int> export-count;
 
+    // Recherche dans la liste : `name` correspond-il à `query` (sans casse ni accents) ?
+    pure callback matches(name: string, query: string) -> bool;
+    // Nombre de Loadouts de `rows` qui correspondent à `query`.
+    pure callback count-matches(rows: [LoadoutRow], query: string) -> int;
     callback select(id: string);
     callback create(name: string);
     callback duplicate(id: string, name: string);
