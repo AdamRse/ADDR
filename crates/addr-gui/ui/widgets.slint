@@ -489,3 +489,149 @@ export component Slider inherits Rectangle {
         moved => { if self.pressed { root.follow(); } }
     }
 }
+
+// Texte d'une couleur.
+global ColorText {
+    pure function digit(n: int) -> string {
+        return n < 10 ? "\{n}" : n == 10 ? "a" : n == 11 ? "b" : n == 12 ? "c" : n == 13 ? "d" : n == 14 ? "e" : "f";
+    }
+
+    pure function byte(n: int) -> string {
+        return ColorText.digit(Math.floor(n / 16)) + ColorText.digit(Math.mod(n, 16));
+    }
+
+    // Code `#rrggbb` (transparence ignorée).
+    public pure function hex(c: color) -> string {
+        return "#" + ColorText.byte(c.red) + ColorText.byte(c.green) + ColorText.byte(c.blue);
+    }
+}
+
+// Sélecteur de couleur : carré saturation (horizontal) et luminosité (vertical), barre de
+// teinte et code `#rrggbb`. La couleur est envoyée au relâchement du glissé ou à la saisie
+// d'un code complet. Les couleurs du dégradé sont celles du spectre, pas du thème.
+export component ColorPicker inherits VerticalLayout {
+    // Couleur affichée ; suivie quand elle change de l'extérieur.
+    in property <color> value;
+    // Couleur choisie ; renvoie faux si le code saisi est invalide.
+    callback picked(hex: string) -> bool;
+
+    property <float> hue;
+    property <float> saturation;
+    property <float> brightness;
+    property <color> current: Colors.hsv(root.hue, root.saturation, root.brightness);
+    property <bool> bad;
+    property <length> knob: Theme.font-size;
+
+    function load() {
+        let c = root.value.to-hsv();
+        // Gris : la teinte n'a pas de sens, on garde celle de la barre.
+        if c.saturation > 0 && c.value > 0 {
+            root.hue = c.hue;
+        }
+        root.saturation = c.saturation;
+        root.brightness = c.value;
+        field.text = ColorText.hex(root.value);
+        root.bad = false;
+    }
+
+    function send() {
+        field.text = ColorText.hex(root.current);
+        root.bad = !root.picked(field.text);
+    }
+
+    init => { root.load(); }
+    changed value => {
+        if ColorText.hex(root.value) != ColorText.hex(root.current) {
+            root.load();
+        }
+    }
+
+    spacing: Theme.spacing;
+    alignment: start;
+
+    square := Rectangle {
+        width: Theme.font-size * 16;
+        height: Theme.font-size * 9;
+        border-radius: Theme.radius * 0.5;
+        clip: true;
+        background: Colors.hsv(root.hue, 1, 1);
+
+        Rectangle { background: @linear-gradient(90deg, #ffffff 0%, #ffffff00 100%); }
+        Rectangle { background: @linear-gradient(0deg, #000000 0%, #00000000 100%); }
+
+        Rectangle {
+            x: root.saturation * parent.width - self.width / 2;
+            y: (1 - root.brightness) * parent.height - self.height / 2;
+            width: root.knob;
+            height: self.width;
+            border-radius: self.width / 2;
+            border-width: 2px;
+            border-color: root.brightness > 0.5 && root.saturation < 0.5 ? #000000 : #ffffff;
+            background: root.current;
+        }
+
+        square-area := TouchArea {
+            mouse-cursor: crosshair;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down || (e.kind == PointerEventKind.move && self.pressed) {
+                    root.saturation = Math.clamp(self.mouse-x / self.width, 0, 1);
+                    root.brightness = Math.clamp(1 - self.mouse-y / self.height, 0, 1);
+                    field.text = ColorText.hex(root.current);
+                } else if e.kind == PointerEventKind.up {
+                    root.send();
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        width: square.width;
+        height: root.knob;
+        border-radius: self.height / 2;
+        background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.67%, #00ff00 33.33%, #00ffff 50%, #0000ff 66.67%, #ff00ff 83.33%, #ff0000 100%);
+
+        Rectangle {
+            x: root.hue / 360 * (parent.width - self.width);
+            width: root.knob;
+            height: self.width;
+            border-radius: self.width / 2;
+            border-width: 2px;
+            border-color: #ffffff;
+            background: Colors.hsv(root.hue, 1, 1);
+        }
+
+        TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down || (e.kind == PointerEventKind.move && self.pressed) {
+                    root.hue = Math.clamp((self.mouse-x - root.knob / 2) / (self.width - root.knob), 0, 1) * 360;
+                    field.text = ColorText.hex(root.current);
+                } else if e.kind == PointerEventKind.up {
+                    root.send();
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: Theme.spacing;
+        alignment: start;
+
+        Rectangle {
+            width: Theme.font-size * 2;
+            border-radius: Theme.radius * 0.5;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: root.current;
+        }
+
+        field := TextField {
+            width: Theme.font-size * 7;
+            placeholder: "#rrggbb";
+            border-color: root.bad ? Theme.danger : self.has-focus ? Theme.accent : Theme.border;
+            // Écrit dès qu'un code complet est saisi (sans `#` : Entrée).
+            edited(text) => { root.bad = text.character-count >= 7 && !root.picked(text); }
+            accepted(text) => { root.bad = !root.picked(text); }
+        }
+    }
+}

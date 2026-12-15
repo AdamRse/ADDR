@@ -202,8 +202,14 @@ pub fn connect(window: &ui::AppWindow, pages: &Shared) {
     });
     let p = std::rc::Rc::clone(pages);
     g.on_set_accent(move |id| match parse_optional::<Color>(&id) {
-        Some(c) => send(&p, Setting::Accent(c)),
-        None => log::warn!("couleur d'accent invalide : {id}"),
+        Some(c) => {
+            send(&p, Setting::Accent(c));
+            true
+        }
+        None => {
+            log::warn!("couleur d'accent invalide : {id}");
+            false
+        }
     });
     let p = std::rc::Rc::clone(pages);
     g.on_set_font_size(move |id| match parse_optional::<u32>(&id) {

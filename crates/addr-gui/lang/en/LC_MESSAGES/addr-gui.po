@@ -724,6 +724,9 @@ msgstr "Very large"
 msgid "Immense"
 msgstr "Huge"
 
+msgid "Couleur personnalisée"
+msgstr "Custom color"
+
 msgid "Bleu"
 msgstr "Blue"
 

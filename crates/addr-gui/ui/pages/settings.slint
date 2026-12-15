@@ -3,7 +3,7 @@
 // enregistré aussitôt ; thème et langue s'appliquent sans relancer.
 
 import { Theme } from "../theme.slint";
-import { Button, CheckBox, Hint, IconButton, Modal, SectionTitle, Select, SelectItem, Separator } from "../widgets.slint";
+import { Button, CheckBox, ColorPicker, Hint, IconButton, Modal, SectionTitle, Select, SelectItem, Separator } from "../widgets.slint";
 import { Buttons, Settings, Status, UpdateState } from "../state.slint";
 
 // Icône de l'engrenage (syntaxe SVG `d`, carré 24×24).
@@ -40,6 +40,12 @@ global SettingsNames {
         { id: "18", text: @tr("Très grande") },
         { id: "20", text: @tr("Immense") },
     ];
+    // Vrai si `id` est une des couleurs proposées.
+    public pure function preset(id: string) -> bool {
+        return id == "#3b82f6" || id == "#6366f1" || id == "#a855f7" || id == "#ec4899"
+            || id == "#ef4444" || id == "#f97316" || id == "#f59e0b" || id == "#ffd60a"
+            || id == "#22c55e" || id == "#14b8a6";
+    }
     out property <[AccentItem]> accents: [
         { id: "#3b82f6", color: #3b82f6, name: @tr("Bleu") },
         { id: "#6366f1", color: #6366f1, name: @tr("Indigo") },
@@ -129,7 +135,7 @@ component SettingRow inherits VerticalLayout {
 
 // Pastille de couleur d'accent : cliquable, cerclée quand elle est choisie.
 component AccentSwatch inherits Rectangle {
-    in property <color> swatch;
+    in property <brush> swatch;
     in property <string> name;
     in property <bool> current;
     callback clicked();
@@ -179,6 +185,8 @@ export component SettingsPage inherits Rectangle {
     callback close();
     // Confirmation de la restauration ouverte.
     property <bool> confirm-restore;
+    // Sélecteur de couleur d'accent ouvert.
+    property <bool> picker;
 
     VerticalLayout {
         padding: Theme.spacing * 2;
@@ -322,6 +330,21 @@ export component SettingsPage inherits Rectangle {
                             current: Settings.accent == accent.id;
                             clicked => { Settings.set-accent(accent.id); }
                         }
+
+                        // Couleur personnalisée : la sienne si elle est choisie, sinon le spectre.
+                        AccentSwatch {
+                            swatch: Settings.accent != "" && !SettingsNames.preset(Settings.accent)
+                                ? Theme.accent
+                                : @linear-gradient(135deg, #ff0000 0%, #ffff00 25%, #00ff00 50%, #00ffff 62%, #0000ff 75%, #ff00ff 100%);
+                            name: @tr("Couleur personnalisée");
+                            current: root.picker || (Settings.accent != "" && !SettingsNames.preset(Settings.accent));
+                            clicked => { root.picker = !root.picker; }
+                        }
+                    }
+
+                    if root.picker: ColorPicker {
+                        value: Theme.accent;
+                        picked(hex) => { return Settings.set-accent(hex); }
                     }
 
                     Separator {}
