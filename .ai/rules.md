@@ -44,6 +44,7 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - Mode matériel si seuls des latéraux sont remappés ; mode logiciel seulement pour DPI± et clic molette (D38). Clics gauche/droit toujours forcés en HID, retour au mode matériel à l'arrêt et à l'attache (D39).
 - Séquences annulables, tour de boucle ≥ 10 ms, tout est relâché au changement de Loadout ; aucun calcul ni allocation à l'appui (D43).
 - Hotplug : tout événement udev relance une lecture de sysfs, seules les transitions comptent (D31).
+- Sortie de veille (`PrepareForSleep(false)` de logind) : souris libérée puis rattachée, Loadout réappliqué (D91).
 - Fenêtres : script KWin chargé par `addrd`, rien à installer ; GNOME : extension installée par le paquet, activée par `addrd` ; Hyprland, Sway : sockets du compositeur ; démon lancé avant le compositeur : attente inotify de son socket ; règles indexées en mémoire, aucune lecture de fichier au focus (D50, D51, D85).
 - Après toute modification d'un backend de fenêtre : `scripts/window-backends/run.sh` (Docker, compositeurs sans écran) (D85).
 - Contrat D-Bus dans `addr-ipc` seulement (D29).
