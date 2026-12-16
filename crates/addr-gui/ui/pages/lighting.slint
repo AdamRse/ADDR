@@ -87,7 +87,10 @@ component LightPreview inherits Rectangle {
     Image {
         width: root.width;
         height: root.height;
-        source: @image-url("../../../../images/icons/mouse-rgb-462.png");
+        // Souris blanche en thème clair, noire en thème sombre (mêmes contours, même taille).
+        source: Theme.dark
+            ? @image-url("../../../../images/icons/mouse-rgb-dark-462.png")
+            : @image-url("../../../../images/icons/mouse-rgb-462.png");
     }
 
     // Cadre de la zone choisie et zones cliquables, par-dessus le calque.

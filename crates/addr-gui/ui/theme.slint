@@ -18,6 +18,8 @@ export global Theme {
     in property <length> radius: 6px;
     in property <length> spacing: 8px;
     in property <length> font-size: 14px;
+    // Fond sombre (déduit de `bg` par `src/theme.rs`) : choisit les images claires ou sombres.
+    in property <bool> dark: true;
 
     // Valeurs dérivées (proportionnelles, pour qu'une seule valeur règle tout).
     out property <length> font-size-small: self.font-size * 0.86;
