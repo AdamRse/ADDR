@@ -73,8 +73,8 @@ impl Default for StepDraft {
 pub struct Draft {
     /// Label du bouton.
     pub label: String,
-    /// Type d'action.
-    pub kind: ActionKind,
+    /// Type d'action ; `None` = groupe (DPI, Loadout) choisi sans sa variante.
+    pub kind: Option<ActionKind>,
     /// Touche (action `Key`).
     pub key: Option<KeyCode>,
     /// Modificateurs (action `Key`).
@@ -101,7 +101,7 @@ impl Default for Draft {
     fn default() -> Self {
         Self {
             label: String::new(),
-            kind: ActionKind::Default,
+            kind: Some(ActionKind::Default),
             key: None,
             modifiers: Vec::new(),
             mouse: MouseButton::Middle,
@@ -119,6 +119,8 @@ impl Default for Draft {
 /// Formulaire incomplet ou mal rempli (le texte est rédigé et traduit côté Slint).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DraftError {
+    /// Groupe d'actions (DPI, Loadout) choisi sans sa variante.
+    MissingVariant,
     /// Aucune touche choisie.
     MissingKey,
     /// Pas n° (1-based) sans touche ni bouton.
@@ -143,7 +145,7 @@ impl Draft {
             return d;
         };
         d.label = b.label.clone();
-        d.kind = b.action.kind();
+        d.kind = Some(b.action.kind());
         match &b.action {
             Action::Key { key, modifiers } => {
                 d.key = Some(*key);
@@ -192,7 +194,10 @@ impl Draft {
     /// Binding à enregistrer ; `None` = comportement d'origine sans label (binding retiré).
     pub fn to_binding(&self) -> Result<Option<Binding>, DraftError> {
         let label = self.label.trim().to_owned();
-        let action = match self.kind {
+        let Some(kind) = self.kind else {
+            return Err(DraftError::MissingVariant);
+        };
+        let action = match kind {
             ActionKind::Default if label.is_empty() => return Ok(None),
             ActionKind::Default => Action::Default,
             ActionKind::Disabled => Action::Disabled,
@@ -419,30 +424,32 @@ mod tests {
             action: Action::Default,
         };
         let d = Draft::from_binding(Some(&binding));
-        assert_eq!(d.kind, ActionKind::Default);
+        assert_eq!(d.kind, Some(ActionKind::Default));
         assert_eq!(d.to_binding(), Ok(Some(binding)));
     }
 
     #[test]
     fn incomplete_forms_are_reported() {
         let mut d = Draft {
-            kind: ActionKind::Key,
+            kind: None,
             ..Draft::default()
         };
+        assert_eq!(d.to_binding(), Err(DraftError::MissingVariant));
+        d.kind = Some(ActionKind::Key);
         assert_eq!(d.to_binding(), Err(DraftError::MissingKey));
-        d.kind = ActionKind::Sequence;
+        d.kind = Some(ActionKind::Sequence);
         d.steps = vec![StepDraft::default()];
         assert_eq!(d.to_binding(), Err(DraftError::MissingStepInput(1)));
         d.steps[0].input = Some(StepInput::Key(key("KEY_A")));
         d.steps[0].delay = "abc".into();
         assert_eq!(d.to_binding(), Err(DraftError::BadNumber("abc".into())));
-        d.kind = ActionKind::LoadoutSet;
+        d.kind = Some(ActionKind::LoadoutSet);
         assert_eq!(d.to_binding(), Err(DraftError::MissingLoadout));
-        d.kind = ActionKind::Exec;
+        d.kind = Some(ActionKind::Exec);
         assert_eq!(d.to_binding(), Err(DraftError::MissingCommand));
         d.command = "obs \"replay".into();
         assert_eq!(d.to_binding(), Err(DraftError::BadCommand));
-        d.kind = ActionKind::DpiShift;
+        d.kind = Some(ActionKind::DpiShift);
         d.dpi_custom = true;
         d.dpi = " 800 ".into();
         assert_eq!(
@@ -454,7 +461,7 @@ mod tests {
     #[test]
     fn label_is_trimmed() {
         let d = Draft {
-            kind: ActionKind::Disabled,
+            kind: Some(ActionKind::Disabled),
             label: "  Grenade ".into(),
             ..Draft::default()
         };
@@ -500,14 +507,16 @@ mod tests {
         &rest[..rest.find(end).unwrap_or(rest.len())]
     }
 
-    /// Chaque type d'action a ses phrases dans `names.slint` (résumé, nom, liste dans
-    /// l'ordre de `ActionKind::ALL`) : une nouvelle action ne peut pas y être oubliée.
+    /// Chaque type d'action a ses phrases dans `names.slint` (résumé, nom) et sa place dans
+    /// le choix d'action (`actions.slint` : icône ou variante d'un groupe, dans l'ordre de
+    /// `ActionKind::ALL`) : une nouvelle action ne peut pas y être oubliée.
     #[test]
     fn every_action_kind_is_named_in_slint() {
         let names = include_str!("../ui/pages/names.slint");
+        let picker = include_str!("../ui/pages/actions.slint");
         let summary = section(names, "function summary(", "\n    }");
         let kind = section(names, "function kind(", "\n    }");
-        let kinds = section(names, "kinds:", "];");
+        let group = section(picker, "function group-of(", "\n    }");
         for k in ActionKind::ALL {
             let id = k.id();
             assert!(
@@ -516,13 +525,29 @@ mod tests {
             );
             assert!(kind.contains(&format!("id == \"{id}\"")), "kind : {id}");
         }
-        let listed: Vec<&str> = kinds
-            .split("{ id: \"")
-            .skip(1)
-            .filter_map(|p| p.split('"').next())
-            .collect();
+        let ids = |src: &str| -> Vec<String> {
+            src.split("{ id: \"")
+                .skip(1)
+                .filter_map(|p| p.split('"').next())
+                .map(str::to_owned)
+                .collect()
+        };
+        let variants = |list: &str| ids(section(names, list, "];"));
+        let mut listed = Vec::new();
+        for tile in ids(section(picker, "tiles:", "];")) {
+            match tile.as_str() {
+                "dpi" | "loadout" => {
+                    let members = variants(&format!("{tile}-kinds:"));
+                    for m in &members {
+                        assert!(group.contains(&format!("kind == \"{m}\"")), "group : {m}");
+                    }
+                    listed.extend(members);
+                }
+                _ => listed.push(tile),
+            }
+        }
         let all: Vec<&str> = ActionKind::ALL.iter().map(|k| k.id()).collect();
-        assert_eq!(listed, all, "kinds");
+        assert_eq!(listed, all, "choix d'action");
     }
 
     #[test]

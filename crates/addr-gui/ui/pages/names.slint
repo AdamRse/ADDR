@@ -50,21 +50,24 @@ export global Names {
             : id;
     }
 
-    // Nom d'un type d'action (liste déroulante).
+    // Nom court d'un type d'action ou d'un groupe (`dpi`, `loadout`) : libellé d'une icône
+    // du choix d'action, ou variante de son menu.
     public pure function kind(id: string) -> string {
-        return id == "default" ? @tr("Comportement d'origine")
+        return id == "default" ? @tr("D'origine")
             : id == "disabled" ? @tr("Désactivé")
-            : id == "key" ? @tr("Touche clavier")
-            : id == "mouse_button" ? @tr("Bouton souris")
-            : id == "sequence" ? @tr("Séquence (macro)")
-            : id == "dpi_up" ? @tr("DPI : palier suivant")
-            : id == "dpi_down" ? @tr("DPI : palier précédent")
-            : id == "dpi_cycle" ? @tr("DPI : paliers en boucle")
-            : id == "dpi_shift" ? @tr("DPI : sniper (tant que maintenu)")
+            : id == "key" ? @tr("Touche")
+            : id == "mouse_button" ? @tr("Souris")
+            : id == "sequence" ? @tr("Macro")
+            : id == "dpi" ? @tr("DPI")
+            : id == "dpi_up" ? @tr("Palier suivant")
+            : id == "dpi_down" ? @tr("Palier précédent")
+            : id == "dpi_cycle" ? @tr("Paliers en boucle")
+            : id == "dpi_shift" ? @tr("Sniper (tant que maintenu)")
+            : id == "loadout" ? @tr("Loadout")
             : id == "loadout_next" ? @tr("Loadout suivant")
             : id == "loadout_prev" ? @tr("Loadout précédent")
-            : id == "loadout_set" ? @tr("Activer un Loadout")
-            : id == "exec" ? @tr("Lancer une commande")
+            : id == "loadout_set" ? @tr("Activer un Loadout précis")
+            : id == "exec" ? @tr("Commande")
             : id;
     }
 
@@ -82,20 +85,18 @@ export global Names {
         return kind == 0 ? @tr("Appuyer") : kind == 1 ? @tr("Relâcher") : @tr("Taper");
     }
 
-    out property <[SelectItem]> kinds: [
-        { id: "default", text: self.kind("default") },
-        { id: "disabled", text: self.kind("disabled") },
-        { id: "key", text: self.kind("key") },
-        { id: "mouse_button", text: self.kind("mouse_button") },
-        { id: "sequence", text: self.kind("sequence") },
+    // Variantes des groupes du choix d'action, dans l'ordre de `ActionKind::ALL`.
+    out property <[SelectItem]> dpi-kinds: [
         { id: "dpi_up", text: self.kind("dpi_up") },
         { id: "dpi_down", text: self.kind("dpi_down") },
         { id: "dpi_cycle", text: self.kind("dpi_cycle") },
         { id: "dpi_shift", text: self.kind("dpi_shift") },
+    ];
+
+    out property <[SelectItem]> loadout-kinds: [
         { id: "loadout_next", text: self.kind("loadout_next") },
         { id: "loadout_prev", text: self.kind("loadout_prev") },
         { id: "loadout_set", text: self.kind("loadout_set") },
-        { id: "exec", text: self.kind("exec") },
     ];
 
     out property <[SelectItem]> mouse-buttons: [

@@ -5,6 +5,7 @@ import { Theme } from "../theme.slint";
 import { Button, CheckBox, Hint, Icon, IconButton, Select, Separator, SectionTitle, TextField } from "../widgets.slint";
 import { Buttons, Editor, EditorError, Status, StepRow } from "../state.slint";
 import { Names } from "names.slint";
+import { ActionPicker } from "actions.slint";
 import { VisualKeyboard } from "keyboard.slint";
 import { Icons } from "loadouts.slint";
 
@@ -281,11 +282,9 @@ export component BindingEditor inherits Rectangle {
                         text: @tr("Action");
                     }
 
-                    Select {
-                        items: Names.kinds;
-                        current-id: Editor.kind;
-                        display-text: Names.kind(Editor.kind);
-                        selected(id) => {
+                    ActionPicker {
+                        kind: Editor.kind;
+                        changed(id) => {
                             Editor.kind = id;
                             Editor.recording = false;
                             Editor.capturing = false;
@@ -563,7 +562,8 @@ export component BindingEditor inherits Rectangle {
                 Separator {}
 
                 if Editor.error != EditorError.none: Text {
-                    text: Editor.error == EditorError.missing-key ? @tr("Choisissez une touche.")
+                    text: Editor.error == EditorError.missing-variant ? @tr("Choisissez l'action {} dans le menu.", Names.kind(Editor.kind))
+                        : Editor.error == EditorError.missing-key ? @tr("Choisissez une touche.")
                         : Editor.error == EditorError.missing-step-input ? @tr("Le pas {} n'a pas de touche.", Editor.error-detail)
                         : Editor.error == EditorError.bad-number ? @tr("Nombre invalide : « {} ».", Editor.error-detail)
                         : Editor.error == EditorError.missing-loadout ? @tr("Choisissez un Loadout.")
