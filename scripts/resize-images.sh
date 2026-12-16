@@ -33,9 +33,10 @@ resize logos/logo_colored.png app-256.png 256
 # Logo de la barre latérale : silhouette blanche, recolorée par le thème (affichée ~40 px,
 # 128 px couvrent les écrans HiDPI jusqu'à x3).
 resize logos/logo_white.png sidebar-128.png 128
-# Calque de l'aperçu RGB (678 × 1071 → 2/3) : affiché 226 × 357 px (texte 14 px), 452 × 714
-# couvrent les écrans HiDPI x2. Les zones de `lighting.slint` sont en pixels de cette image.
-resize layers/mouse-RGB-layer.png mouse-rgb-452.png 452 714
+# Calque de l'aperçu RGB (672 × 1024 → 11/16, proportions exactes) : affiché ~234 × 357 px
+# (texte 14 px), 462 × 704 couvrent les écrans HiDPI x2. Les zones de `lighting.slint` sont en
+# pixels de cette image.
+resize layers/mouse-RGB-layer.png mouse-rgb-462.png 462 704
 # Icônes du choix d'action de l'éditeur de bouton : silhouettes blanches, teintées par le thème
 # (affichées 24 px, 72 px couvrent les écrans HiDPI jusqu'à x3).
 mkdir -p "$DST/actions"
