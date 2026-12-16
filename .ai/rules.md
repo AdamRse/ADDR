@@ -67,6 +67,7 @@ Résumé des décisions à respecter, par zone : lire « Générales » et la zo
 - Ordre des Loadouts dans toute l'interface : `default` en tête (isolé par un `Separator` dans la liste), favoris, autres, puis nom sans casse (`client::display_order`) ; `loadout_next`/`loadout_prev` gardent l'ordre des identifiants (D87, D89, D90).
 - Image de profil : fichier `<id>.png` à côté du `.toml` (jamais dans le TOML), préparée par la GUI (`picture.rs`) (D88).
 - Une seule interface à la fois (nom D-Bus) ; icône de la zone de notification seulement avec `close_to_tray`, sinon fermer quitte (D77).
+- Ouverture de session : l'interface (`--autostart`) ne reste, cachée dans la zone, qu'avec démon au démarrage + `close_to_tray` ; elle n'affiche jamais sa fenêtre et quitte sans zone (D93).
 
 ## Paquet et installation
 - `.deb` par `scripts/build-deb.sh` ; `addrd` vient du profil `daemon` (D63, D64).

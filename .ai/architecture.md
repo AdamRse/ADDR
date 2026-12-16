@@ -63,6 +63,7 @@ Dépendances : `core` ← `device`, `input` ← `daemon`, `cli`, `gui` ; `ipc` �
 | Règle udev | `/usr/lib/udev/rules.d/70-addr.rules` | `/etc/udev/rules.d/70-addr.rules` (sudo) |
 | Service `addrd` + `addr-autostart.target` | `/usr/lib/systemd/user/` (cible activée globalement, D65, D77) | `~/.local/share/systemd/user/` (masquable dans `~/.config`) |
 | `.desktop`, icône | `/usr/share/applications`, `/usr/share/icons/hicolor` | `~/.local/share/…` |
+| Interface à l'ouverture de session (`…-autostart.desktop`) | `/etc/xdg/autostart/` (conffile) | `~/.config/autostart/` |
 | Fiche AppStream | `/usr/share/metainfo` | — |
 | Extension GNOME (`addr-window@adamrse.github.io`) | `/usr/share/gnome-shell/extensions/` | `~/.local/share/gnome-shell/extensions/` |
 | Désinstallation complète | `/usr/bin/addr-uninstall` | `scripts/uninstall-all.sh` (même script) |
