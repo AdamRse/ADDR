@@ -42,8 +42,8 @@ component Light inherits Rectangle {
     background: LightColors.fill(root.zone);
 }
 
-// Rectangle d'une zone, en pixels de l'image `mouse-rgb-452.png` (452 × 714, réduite de
-// `images/layers/mouse-RGB-layer.png` au 2/3, coordonnées arrondies vers l'extérieur).
+// Rectangle d'une zone, en pixels de l'image `mouse-rgb-462.png` (462 × 704, réduite de
+// `images/layers/mouse-RGB-layer.png` aux 11/16, coordonnées arrondies vers l'extérieur).
 struct LightArea {
     // Indice dans `Rgb.zones` (ordre de `Zone::ALL` : avant, molette, DPI, côté, logo).
     index: int,
@@ -60,8 +60,8 @@ component LightPreview inherits Rectangle {
 
     // Taille d'affichage : moitié de l'image avec un texte de 14 px (net en HiDPI x2).
     height: Theme.font-size * 25.5;
-    width: self.height * 452 / 714;
-    property <length> px: self.height / 714;
+    width: self.height * 462 / 704;
+    property <length> px: self.height / 704;
     // Le fond noir de l'image s'arrête sur un cadre arrondi, comme les cartes de l'interface.
     border-radius: Theme.radius * 2;
     clip: true;
@@ -69,11 +69,11 @@ component LightPreview inherits Rectangle {
     background: #000000;
     // Du fond vers le dessus : la dernière zone recouvre les précédentes.
     property <[LightArea]> areas: [
-        { index: 3, x: 0, y: 244, w: 134, h: 303 },
-        { index: 4, x: 146, y: 448, w: 233, h: 218 },
-        { index: 1, x: 177, y: 76, w: 175, h: 133 },
-        { index: 0, x: 303, y: 0, w: 126, h: 90 },
-        { index: 2, x: 0, y: 212, w: 98, h: 59 },
+        { index: 2, x: 6, y: 101, w: 142, h: 146 },
+        { index: 3, x: 6, y: 268, w: 133, h: 243 },
+        { index: 4, x: 168, y: 467, w: 192, h: 178 },
+        { index: 0, x: 263, y: 0, w: 164, h: 129 },
+        { index: 1, x: 185, y: 66, w: 150, h: 207 },
     ];
 
     for a in root.areas: Light {
@@ -87,7 +87,10 @@ component LightPreview inherits Rectangle {
     Image {
         width: root.width;
         height: root.height;
-        source: @image-url("../../../../images/icons/mouse-rgb-452.png");
+        // Souris blanche en thème clair, noire en thème sombre (mêmes contours, même taille).
+        source: Theme.dark
+            ? @image-url("../../../../images/icons/mouse-rgb-dark-462.png")
+            : @image-url("../../../../images/icons/mouse-rgb-462.png");
     }
 
     // Cadre de la zone choisie et zones cliquables, par-dessus le calque.

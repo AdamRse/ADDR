@@ -35,6 +35,8 @@ pub fn apply(window: &ui::AppWindow, theme: &Theme) {
     g.set_radius(theme.radius);
     g.set_spacing(theme.spacing);
     g.set_font_size(theme.font_size);
+    // Fond plus sombre qu'un gris moyen : thème sombre, quelle que soit la palette de base.
+    g.set_dark(theme.bg.luminance() < 0.18);
 }
 
 #[cfg(test)]
