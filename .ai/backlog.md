@@ -3,7 +3,6 @@ Une entrée = une fonctionnalité ou une correction = un agent (une conversation
 Pas de tache terminée, la tache est supprimée dans le dernier commit.
 
 ## Idées
-- **Retirer les boutons non remappable** dans la liste du menu bouton à droite, ils sont inutiles.
 
 ## A corriger
 - **Ajouter un label** sur les boutons ave cun comportement d'origine. J'essaye d'enregistrer un label pour des boutons avec le comportement d'origine, c'est actuellement impossible. C'est pourtant une indication utile.

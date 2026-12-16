@@ -97,9 +97,6 @@ msgstr "Loadouts exported to {}"
 msgid "Règle ajoutée pour la fenêtre « {} »."
 msgstr "Rule added for window “{}”."
 
-msgid "Non remappable"
-msgstr "Not remappable"
-
 msgid "Loadout modifié"
 msgstr "Edited Loadout"
 

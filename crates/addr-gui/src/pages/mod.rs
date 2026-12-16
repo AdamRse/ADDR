@@ -210,9 +210,10 @@ fn refresh(window: &ui::AppWindow, p: &Pages) {
         .iter()
         .map(|&b| button_row(p, b, bindings.and_then(|l| l.bindings.get(&b))))
         .collect();
-    window
-        .global::<ui::Buttons>()
-        .set_rows(ModelRc::new(VecModel::from(buttons)));
+    let editable: Vec<ui::ButtonRow> = buttons.iter().filter(|r| r.editable).cloned().collect();
+    let global = window.global::<ui::Buttons>();
+    global.set_rows(ModelRc::new(VecModel::from(buttons)));
+    global.set_editable_rows(ModelRc::new(VecModel::from(editable)));
 }
 
 /// Image de profil décodée → image Slint.
