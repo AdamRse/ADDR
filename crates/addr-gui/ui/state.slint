@@ -280,6 +280,8 @@ export struct ButtonRow {
 
 export global Buttons {
     in property <[ButtonRow]> rows;
+    // Sous-ensemble remappable de `rows`, seul listé à droite du schéma.
+    in property <[ButtonRow]> editable-rows;
     // Layout clavier actif (« fr », « de(nodeadkeys) ») et son origine.
     in property <string> layout;
     in property <string> layout-source;

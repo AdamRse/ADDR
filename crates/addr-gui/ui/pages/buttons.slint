@@ -7,7 +7,7 @@ import { Names } from "names.slint";
 import { MouseSchema } from "mouse.slint";
 import { BindingEditor } from "editor.slint";
 
-// Ligne de la liste des bindings.
+// Ligne de la liste des bindings (boutons remappables seulement).
 component BindingLine inherits Rectangle {
     in property <ButtonRow> item;
     in property <bool> selected;
@@ -15,8 +15,7 @@ component BindingLine inherits Rectangle {
 
     height: layout.preferred-height;
     border-radius: Theme.radius;
-    background: root.selected ? Theme.surface-alt : area.has-hover && root.item.editable ? Theme.surface-alt.transparentize(50%) : transparent;
-    opacity: root.item.editable ? 1 : 0.5;
+    background: root.selected ? Theme.surface-alt : area.has-hover ? Theme.surface-alt.transparentize(50%) : transparent;
     accessible-role: list-item;
     accessible-label: Names.button(root.item);
     accessible-description: Names.summary(root.item.kind, root.item.detail);
@@ -44,7 +43,7 @@ component BindingLine inherits Rectangle {
         }
 
         Text {
-            text: root.item.editable ? Names.summary(root.item.kind, root.item.detail) : @tr("Non remappable");
+            text: Names.summary(root.item.kind, root.item.detail);
             color: root.item.kind == "default" ? Theme.text-muted : Theme.text;
             font-size: Theme.font-size;
             horizontal-stretch: 1;
@@ -53,8 +52,7 @@ component BindingLine inherits Rectangle {
     }
 
     area := TouchArea {
-        enabled: root.item.editable;
-        mouse-cursor: root.item.editable ? pointer : default;
+        mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
 }
@@ -137,7 +135,8 @@ export component ButtonsPage inherits Rectangle {
 
                     Rectangle { height: Theme.spacing; }
 
-                    for row in Buttons.rows: BindingLine {
+                    // Les boutons non remappables (clics, molette, DPI fixes) restent sur le schéma.
+                    for row in Buttons.editable-rows: BindingLine {
                         item: row;
                         selected: false;
                         clicked => { root.open(row.id); }
