@@ -401,9 +401,25 @@ export component SettingsPage inherits Rectangle {
 
                     Separator {}
 
+                    SettingRow {
+                        label: @tr("Fermer la fenêtre la réduit dans la zone de notification");
+                        hint: Settings.close-to-tray && !Settings.tray-active
+                            ? @tr("Zone de notification introuvable : fermer la fenêtre quitte l'interface.")
+                            : @tr("L'icône près de l'horloge rouvre la fenêtre ; son menu permet de quitter. Si le démon démarre à l'ouverture de session, l'interface aussi, cachée dans cette zone.");
+
+                        CheckBox {
+                            checked: Settings.close-to-tray;
+                            toggled(on) => { Settings.set-close-to-tray(on); }
+                        }
+                    }
+                }
+
+                Section {
+                    title: @tr("Démon");
+
                     daemon-row := SettingRow {
                         property <bool> busy: Status.daemon-restarting || Status.daemon-starting || Status.daemon-stopping;
-                        label: @tr("Démon");
+                        label: @tr("Contrôle");
                         hint: Status.daemon-running
                             ? @tr("En cas de souci (remap ou changement de Loadout inactif), redémarrez-le : il repart avec vos Loadouts. Arrêté, il ne gère plus la souris jusqu'à son prochain démarrage.")
                             : @tr("Arrêté : remaps, changement de Loadout et règles de fenêtre sont inactifs.");
@@ -426,20 +442,6 @@ export component SettingsPage inherits Rectangle {
                             danger: true;
                             enabled: Status.bus-available && Status.daemon-running && !daemon-row.busy;
                             clicked => { Status.stop-daemon(); }
-                        }
-                    }
-
-                    Separator {}
-
-                    SettingRow {
-                        label: @tr("Fermer la fenêtre la réduit dans la zone de notification");
-                        hint: Settings.close-to-tray && !Settings.tray-active
-                            ? @tr("Zone de notification introuvable : fermer la fenêtre quitte l'interface.")
-                            : @tr("L'icône près de l'horloge rouvre la fenêtre ; son menu permet de quitter.");
-
-                        CheckBox {
-                            checked: Settings.close-to-tray;
-                            toggled(on) => { Settings.set-close-to-tray(on); }
                         }
                     }
                 }

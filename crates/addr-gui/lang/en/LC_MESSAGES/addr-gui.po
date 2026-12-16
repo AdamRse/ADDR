@@ -934,8 +934,8 @@ msgstr "Closing the window minimizes it to the system tray"
 msgid "Zone de notification introuvable : fermer la fenêtre quitte l'interface."
 msgstr "System tray not found: closing the window quits the interface."
 
-msgid "L'icône près de l'horloge rouvre la fenêtre ; son menu permet de quitter."
-msgstr "The icon near the clock reopens the window; its menu lets you quit."
+msgid "L'icône près de l'horloge rouvre la fenêtre ; son menu permet de quitter. Si le démon démarre à l'ouverture de session, l'interface aussi, cachée dans cette zone."
+msgstr "The icon near the clock reopens the window; its menu lets you quit. If the daemon starts when the session opens, so does the interface, hidden in the tray."
 
 msgid "Intensité : {}"
 msgstr "Brightness: {}"
@@ -1033,9 +1033,6 @@ msgstr "Picture for “{}”"
 msgid "Retirer l'image"
 msgstr "Remove picture"
 
-msgid "Démon"
-msgstr "Daemon"
-
 msgid "En cas de souci (remap ou changement de Loadout inactif), redémarrez-le : il repart avec vos Loadouts. Arrêté, il ne gère plus la souris jusqu'à son prochain démarrage."
 msgstr "If something goes wrong (remaps or Loadout switching not working), restart it: it starts again with your Loadouts. While stopped, it no longer handles the mouse until it is started again."
 
@@ -1053,3 +1050,12 @@ msgstr "Stop"
 
 msgid "Impossible d'arrêter le démon : {}"
 msgstr "Could not stop the daemon: {}"
+
+msgid "Version {}"
+msgstr "Version {}"
+
+msgid "Démon"
+msgstr "Daemon"
+
+msgid "Contrôle"
+msgstr "Control"

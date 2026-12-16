@@ -50,6 +50,11 @@ mkdir -p "$STAGE/usr/lib/systemd/user" "$STAGE/usr/share/applications"
 sed "s|@BINDIR@|/usr/bin|g" packaging/systemd/addrd.service > "$STAGE/usr/lib/systemd/user/addrd.service"
 install -m 0644 packaging/systemd/addr-autostart.target "$STAGE/usr/lib/systemd/user/addr-autostart.target"
 sed "s|@BINDIR@|/usr/bin|g" "packaging/desktop/$APP_ID.desktop" > "$STAGE/usr/share/applications/$APP_ID.desktop"
+# Interface cachée à l'ouverture de session (elle décide seule de rester) ; fichier de /etc
+# donc déclaré conffile.
+mkdir -p "$STAGE/etc/xdg/autostart"
+sed "s|@BINDIR@|/usr/bin|g" "packaging/desktop/$APP_ID-autostart.desktop" > "$STAGE/etc/xdg/autostart/$APP_ID-autostart.desktop"
+echo "/etc/xdg/autostart/$APP_ID-autostart.desktop" > "$STAGE/DEBIAN/conffiles"
 install -D -m 0644 images/icons/app-256.png "$STAGE/usr/share/icons/hicolor/256x256/apps/$APP_ID.png"
 install -D -m 0644 "packaging/desktop/$APP_ID.metainfo.xml" "$STAGE/usr/share/metainfo/$APP_ID.metainfo.xml"
 install -D -m 0644 packaging/deb/copyright "$STAGE/usr/share/doc/addr/copyright"

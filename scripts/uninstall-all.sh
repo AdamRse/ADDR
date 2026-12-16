@@ -55,6 +55,7 @@ if [ -n "$USER_HOME" ]; then
         "$USER_HOME/.local/share/systemd/user/addr-autostart.target" \
         "$USER_HOME/.local/bin/addr" "$USER_HOME/.local/bin/addrd" "$USER_HOME/.local/bin/addr-gui" \
         "$USER_HOME/.local/share/applications/$APP_ID.desktop" \
+        "$USER_HOME/.config/autostart/$APP_ID-autostart.desktop" \
         "$USER_HOME/.local/share/icons/hicolor/256x256/apps/$APP_ID.png" \
         "$USER_HOME/.local/share/icons/hicolor/scalable/apps/$APP_ID.svg"
     rm -rf "$USER_HOME/.local/share/gnome-shell/extensions/addr-window@adamrse.github.io"

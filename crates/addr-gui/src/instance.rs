@@ -11,7 +11,7 @@ use crate::appearance;
 use crate::tray::TrayEvent;
 
 /// Nom tenu par l'interface en cours.
-const NAME: &str = "io.github.adamrse.AddrGui";
+pub const NAME: &str = "io.github.adamrse.AddrGui";
 const PATH: &str = "/io/github/adamrse/AddrGui";
 const INTERFACE: &str = "io.github.adamrse.AddrGui1";
 
@@ -30,9 +30,10 @@ pub struct Startup {
 
 /// Avant d'ouvrir la fenêtre (bloquant, borné à `timeout`) : affiche l'interface déjà
 /// lancée s'il y en a une, sinon lit la préférence du bureau si `scheme` (thème « Système »
-/// posé avant le premier affichage, sans clignotement).
-pub fn probe(scheme: bool, timeout: Duration) -> Startup {
-    let replace = std::env::var_os(REPLACE_ENV).is_some();
+/// posé avant le premier affichage, sans clignotement). `show_existing` faux : ne réveille
+/// pas l'interface en cours (démarrage automatique).
+pub fn probe(scheme: bool, show_existing: bool, timeout: Duration) -> Startup {
+    let replace = std::env::var_os(REPLACE_ENV).is_some() || !show_existing;
     let Ok(rt) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

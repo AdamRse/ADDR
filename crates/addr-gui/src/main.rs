@@ -14,10 +14,12 @@
 //!
 //! Le processus ne vit que le temps de la fenêtre : la fermer quitte l'application, sauf
 //! avec l'option `close_to_tray` ([`tray`] : icône de la zone de notification). Une seule
-//! interface à la fois ([`instance`]).
+//! interface à la fois ([`instance`]). Lancée par l'entrée de démarrage automatique, elle
+//! reste cachée dans la zone de notification ou quitte ([`boot`]).
 
 mod appearance;
 mod autostart;
+mod boot;
 mod capture;
 mod client;
 mod dpi;
@@ -64,9 +66,17 @@ fn main() -> anyhow::Result<()> {
         Default::default()
     });
 
+    // Ouverture de session : jamais de fenêtre, seulement l'icône si tout est réuni.
+    let hidden = boot::requested();
+    if hidden && !boot::allowed(config.close_to_tray) {
+        log::info!("démarrage automatique de l'interface non demandé : arrêt");
+        return Ok(());
+    }
+
     // Interface déjà lancée (peut-être réduite dans la zone de notification) : on l'affiche.
     let startup = instance::probe(
         config.theme_base() == addr_core::ThemeBase::System,
+        !hidden,
         std::time::Duration::from_millis(150),
     );
     if startup.shown_existing {
@@ -119,7 +129,11 @@ fn main() -> anyhow::Result<()> {
         slint::CloseRequestResponse::HideWindow
     });
     snapshot::schedule(&window);
-    window.show().context("affichage de la fenêtre")?;
+    if hidden {
+        settings::start_hidden();
+    } else {
+        window.show().context("affichage de la fenêtre")?;
+    }
     slint::run_event_loop_until_quit().context("boucle d'événements")?;
     Ok(())
 }

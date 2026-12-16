@@ -1,0 +1,17 @@
+[Desktop Entry]
+# ADDR — lancement de l'interface à l'ouverture de session (XDG autostart). Elle ne reste
+# ouverte, cachée dans la zone de notification, que si le démon démarre lui aussi tout seul
+# et que « Fermer la fenêtre la réduit dans la zone de notification » est coché ; sinon elle
+# quitte aussitôt. Jamais de fenêtre affichée.
+# @BINDIR@ est remplacé à l'installation : ~/.local/bin (scripts/install-user.sh), /usr/bin (paquet .deb).
+Type=Application
+Name=ADDR
+Comment=ADDR in the system tray
+Comment[fr]=ADDR dans la zone de notification
+Exec=@BINDIR@/addr-gui --autostart
+TryExec=@BINDIR@/addr-gui
+Icon=io.github.adamrse.Addr
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-KDE-autostart-after=panel

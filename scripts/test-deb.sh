@@ -59,6 +59,7 @@ for f in /usr/bin/addr /usr/bin/addrd /usr/bin/addr-gui /usr/bin/addr-uninstall 
     /usr/lib/udev/rules.d/70-addr.rules /usr/lib/systemd/user/addrd.service \
     /usr/lib/systemd/user/addr-autostart.target \
     /usr/share/applications/io.github.adamrse.Addr.desktop \
+    /etc/xdg/autostart/io.github.adamrse.Addr-autostart.desktop \
     /usr/share/icons/hicolor/256x256/apps/io.github.adamrse.Addr.png \
     /usr/share/metainfo/io.github.adamrse.Addr.metainfo.xml /usr/share/doc/addr/copyright \
     /usr/share/gnome-shell/extensions/addr-window@adamrse.github.io/metadata.json \
@@ -78,6 +79,7 @@ ok "bibliothèques résolues"
 
 grep -q '^ExecStart=/usr/bin/addrd$' /usr/lib/systemd/user/addrd.service || fail "ExecStart du service"
 grep -q '^Exec=/usr/bin/addr-gui$' /usr/share/applications/io.github.adamrse.Addr.desktop || fail "Exec du .desktop"
+grep -q '^Exec=/usr/bin/addr-gui --autostart$' /etc/xdg/autostart/io.github.adamrse.Addr-autostart.desktop || fail "Exec de l'entrée autostart"
 [ "$(systemctl --global is-enabled addr-autostart.target)" = enabled ] || fail "démarrage automatique non activé pour les utilisateurs"
 [ ! -e /etc/systemd/user/default.target.wants/addrd.service ] || fail "ancien lien direct vers le démon"
 ok "service utilisateur activé pour tous, chemins /usr/bin"
@@ -146,6 +148,7 @@ SUDO_USER=tester addr-uninstall </dev/null >/tmp/uninstall.log 2>&1 || { cat /tm
 ! dpkg-query -W addr >/dev/null 2>&1 || fail "addr encore connu de dpkg"
 [ ! -e /etc/systemd/user/default.target.wants/addrd.service ] || fail "lien d'activation laissé"
 [ ! -e /etc/systemd/user/default.target.wants/addr-autostart.target ] || fail "lien du démarrage automatique laissé"
+[ ! -e /etc/xdg/autostart/io.github.adamrse.Addr-autostart.desktop ] || fail "entrée autostart de l'interface laissée"
 [ "$(systemctl is-enabled ckb-next-daemon)" = enabled ] || fail "ckb-next non rétabli"
 grep -q 'Loadouts conservés' /tmp/uninstall.log || fail "Loadouts non conservés sans terminal"
 ok "paquet purgé, ckb-next rétabli, Loadouts conservés"

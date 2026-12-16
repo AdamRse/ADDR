@@ -43,6 +43,9 @@ install -D -m 0755 target/release/addr "$BIN_DIR/addr"
 install -D -m 0755 target/release/addr-gui "$BIN_DIR/addr-gui"
 mkdir -p "$DATA_DIR/applications"
 sed "s|@BINDIR@|$BIN_DIR|g" "packaging/desktop/$APP_ID.desktop" > "$DATA_DIR/applications/$APP_ID.desktop"
+AUTOSTART_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/autostart"
+mkdir -p "$AUTOSTART_DIR"
+sed "s|@BINDIR@|$BIN_DIR|g" "packaging/desktop/$APP_ID-autostart.desktop" > "$AUTOSTART_DIR/$APP_ID-autostart.desktop"
 install -D -m 0644 images/icons/app-256.png "$DATA_DIR/icons/hicolor/256x256/apps/$APP_ID.png"
 # Extension GNOME Shell de détection de fenêtre (activée par addrd ; vue par GNOME à la
 # prochaine ouverture de session).

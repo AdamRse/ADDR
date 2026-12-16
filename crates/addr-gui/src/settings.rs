@@ -93,6 +93,8 @@ thread_local! {
     static TRAY_SENT: RefCell<Option<Option<TrayLabels>>> = const { RefCell::new(None) };
     /// Icône publiée : fermer la fenêtre la cache au lieu de quitter.
     static TRAY_ACTIVE: Cell<bool> = const { Cell::new(false) };
+    /// Lancée cachée (ouverture de session) et jamais affichée depuis.
+    static HIDDEN: Cell<bool> = const { Cell::new(false) };
     /// Noms des Loadouts (identifiant, nom), pour afficher le Loadout de repli.
     static NAMES: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
 }
@@ -102,14 +104,29 @@ pub fn closes_to_tray() -> bool {
     TRAY_ACTIVE.with(Cell::get)
 }
 
+/// Lancement caché (ouverture de session) : sans icône, l'interface quittera au lieu de
+/// s'afficher.
+pub fn start_hidden() {
+    HIDDEN.with(|h| h.set(true));
+}
+
 /// Icône publiée ou retirée par le client.
 pub fn on_tray_active(window: &ui::AppWindow, on: bool) {
     TRAY_ACTIVE.with(|a| a.set(on));
     window.global::<ui::Settings>().set_tray_active(on);
-    // Icône disparue pendant que la fenêtre est cachée : on la remontre.
-    if !on {
-        show(window);
+    if on {
+        return;
     }
+    // Icône impossible au démarrage de la session : quitter plutôt qu'ouvrir une fenêtre.
+    if HIDDEN.with(Cell::get) {
+        log::info!("zone de notification indisponible : arrêt de l'interface cachée");
+        if let Err(e) = slint::quit_event_loop() {
+            log::warn!("arrêt : {e}");
+        }
+        return;
+    }
+    // Icône disparue pendant que la fenêtre est cachée : on la remontre.
+    show(window);
 }
 
 /// Action demandée depuis l'icône ou par une seconde instance.
@@ -130,6 +147,7 @@ pub fn on_window_event(window: &ui::AppWindow, event: TrayEvent) {
 }
 
 fn show(window: &ui::AppWindow) {
+    HIDDEN.with(|h| h.set(false));
     if let Err(e) = window.show() {
         log::warn!("fenêtre : {e}");
     }
