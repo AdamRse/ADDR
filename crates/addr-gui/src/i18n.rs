@@ -88,6 +88,7 @@ mod tests {
             include_str!("../ui/pages/keyboard.slint"),
             include_str!("../ui/pages/mouse.slint"),
             include_str!("../ui/pages/names.slint"),
+            include_str!("../ui/pages/actions.slint"),
             include_str!("../ui/pages/settings.slint"),
         ];
         for src in sources {

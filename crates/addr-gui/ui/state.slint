@@ -303,6 +303,8 @@ export struct StepRow {
 // Problème du formulaire à l'enregistrement.
 export enum EditorError {
     none,
+    // Groupe (DPI, Loadout) choisi sans sa variante.
+    missing-variant,
     missing-key,
     // Détail : numéro du pas.
     missing-step-input,

@@ -168,7 +168,7 @@ fn open_editor(window: &ui::AppWindow, p: &mut Pages, button: &str) {
     ed.set_row_index(count(index));
     ed.set_button(button.id().into());
     ed.set_label(draft.label.as_str().into());
-    ed.set_kind(draft.kind.id().into());
+    ed.set_kind(draft.kind.unwrap_or_default().id().into());
     ed.set_key_code(draft.key.map_or(0, |k| i32::from(k.code())));
     ed.set_key_label(
         draft
@@ -310,7 +310,7 @@ fn read_draft(window: &ui::AppWindow, p: &Pages) -> Draft {
     .collect();
     Draft {
         label: ed.get_label().to_string(),
-        kind: ActionKind::from_id(&ed.get_kind()).unwrap_or_default(),
+        kind: ActionKind::from_id(&ed.get_kind()),
         key: u16::try_from(ed.get_key_code())
             .ok()
             .and_then(KeyCode::from_code),
@@ -360,6 +360,7 @@ fn save(window: &ui::AppWindow, p: &Pages) {
         }
         Err(e) => {
             let (kind, detail) = match e {
+                DraftError::MissingVariant => (ui::EditorError::MissingVariant, String::new()),
                 DraftError::MissingKey => (ui::EditorError::MissingKey, String::new()),
                 DraftError::MissingStepInput(n) => {
                     (ui::EditorError::MissingStepInput, n.to_string())

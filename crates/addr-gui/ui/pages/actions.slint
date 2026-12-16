@@ -1,0 +1,117 @@
+// Choix du type d'action dans l'éditeur de binding : une icône par type, les actions DPI et
+// Loadout regroupées sous une icône avec leurs variantes dans un menu déroulant.
+
+import { Theme } from "../theme.slint";
+import { Select } from "../widgets.slint";
+import { Names } from "names.slint";
+
+// Icône du choix : un type d'action ou un groupe (`dpi`, `loadout`).
+struct ActionTile {
+    id: string,
+    icon: image,
+}
+
+// Icône cliquable et son petit libellé ; teinte et bordure ronde du thème si choisie.
+component Tile inherits Rectangle {
+    in property <ActionTile> tile;
+    in property <bool> current;
+    callback clicked();
+
+    min-width: Theme.font-size * 4;
+    horizontal-stretch: 1;
+    accessible-role: button;
+    accessible-label: Names.kind(root.tile.id);
+    accessible-checkable: true;
+    accessible-checked: root.current;
+    accessible-action-default => { area.clicked(); }
+
+    VerticalLayout {
+        spacing: Theme.spacing * 0.5;
+        alignment: start;
+
+        HorizontalLayout {
+            alignment: center;
+
+            Rectangle {
+                width: 40px;
+                height: self.width;
+                border-radius: self.width / 2;
+                border-width: 2px;
+                border-color: root.current ? Theme.accent : transparent;
+                background: area.has-hover && !root.current ? Theme.surface-alt : transparent;
+
+                Image {
+                    source: root.tile.icon;
+                    colorize: root.current ? Theme.accent : area.has-hover ? Theme.text : Theme.text-muted;
+                    width: 24px;
+                    height: self.width;
+                }
+            }
+        }
+
+        Text {
+            text: Names.kind(root.tile.id);
+            color: root.current ? Theme.accent : Theme.text-muted;
+            font-size: Theme.font-size-small;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Choix de l'action : `kind` vaut un type (`dpi_up`) ou un groupe sans variante choisie
+// (`dpi`, refusé à l'enregistrement). `changed` : nouveau type, à la charge de l'appelant.
+export component ActionPicker inherits VerticalLayout {
+    in property <string> kind;
+    callback changed(kind: string);
+
+    // Icônes, dans l'ordre de `ActionKind::ALL` (groupes à la place de leurs variantes).
+    property <[ActionTile]> tiles: [
+        { id: "default", icon: @image-url("../../../../images/icons/actions/action-default-72.png") },
+        { id: "disabled", icon: @image-url("../../../../images/icons/actions/action-disabled-72.png") },
+        { id: "key", icon: @image-url("../../../../images/icons/actions/action-key-72.png") },
+        { id: "mouse_button", icon: @image-url("../../../../images/icons/actions/action-mouse-button-72.png") },
+        { id: "sequence", icon: @image-url("../../../../images/icons/actions/action-sequence-72.png") },
+        { id: "dpi", icon: @image-url("../../../../images/icons/actions/action-dpi-72.png") },
+        { id: "loadout", icon: @image-url("../../../../images/icons/actions/action-loadout-72.png") },
+        { id: "exec", icon: @image-url("../../../../images/icons/actions/action-command-72.png") },
+    ];
+    // Icône du type courant.
+    property <string> group: root.group-of(root.kind);
+
+    // Groupe d'un type (lui-même hors groupe).
+    pure function group-of(kind: string) -> string {
+        return kind == "dpi_up" || kind == "dpi_down" || kind == "dpi_cycle" || kind == "dpi_shift" ? "dpi"
+            : kind == "loadout_next" || kind == "loadout_prev" || kind == "loadout_set" ? "loadout"
+            : kind;
+    }
+
+    spacing: Theme.spacing;
+
+    HorizontalLayout {
+        spacing: Theme.spacing * 0.5;
+
+        for tile in root.tiles: Tile {
+            tile: tile;
+            current: tile.id == root.group;
+            // Recliquer l'icône courante garde la variante choisie.
+            clicked => {
+                if tile.id != root.group {
+                    root.changed(tile.id);
+                }
+            }
+        }
+    }
+
+    if root.group == "dpi" || root.group == "loadout": Select {
+        items: root.group == "dpi" ? Names.dpi-kinds : Names.loadout-kinds;
+        current-id: root.kind;
+        display-text: root.kind == root.group ? @tr("Choisir l'action…") : Names.kind(root.kind);
+        selected(id) => { root.changed(id); }
+    }
+}

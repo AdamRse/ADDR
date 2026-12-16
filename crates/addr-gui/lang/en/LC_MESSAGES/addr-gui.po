@@ -439,30 +439,6 @@ msgstr "wheel left"
 msgid "molette droite"
 msgstr "wheel right"
 
-msgid "Touche clavier"
-msgstr "Keyboard key"
-
-msgid "Bouton souris"
-msgstr "Mouse button"
-
-msgid "Séquence (macro)"
-msgstr "Sequence (macro)"
-
-msgid "DPI : palier suivant"
-msgstr "DPI: next stage"
-
-msgid "DPI : palier précédent"
-msgstr "DPI: previous stage"
-
-msgid "DPI : paliers en boucle"
-msgstr "DPI: cycle stages"
-
-msgid "DPI : sniper (tant que maintenu)"
-msgstr "DPI: sniper (while held)"
-
-msgid "Activer un Loadout"
-msgstr "Activate a Loadout"
-
 msgid "Une fois par appui"
 msgstr "Once per press"
 
@@ -955,9 +931,6 @@ msgstr "Brightness"
 msgid "Commande : {}"
 msgstr "Command: {}"
 
-msgid "Lancer une commande"
-msgstr "Run a command"
-
 msgid "ex. obs --startreplaybuffer"
 msgstr "e.g. obs --startreplaybuffer"
 
@@ -1056,3 +1029,36 @@ msgstr "Daemon"
 
 msgid "Contrôle"
 msgstr "Control"
+
+msgid "D'origine"
+msgstr "Default"
+
+msgid "Macro"
+msgstr "Macro"
+
+msgid "Palier suivant"
+msgstr "Next stage"
+
+msgid "Palier précédent"
+msgstr "Previous stage"
+
+msgid "Paliers en boucle"
+msgstr "Cycle stages"
+
+msgid "Sniper (tant que maintenu)"
+msgstr "Sniper (while held)"
+
+msgid "Loadout"
+msgstr "Loadout"
+
+msgid "Activer un Loadout précis"
+msgstr "Activate a specific Loadout"
+
+msgid "Commande"
+msgstr "Command"
+
+msgid "Choisir l'action…"
+msgstr "Choose the action…"
+
+msgid "Choisissez l'action {} dans le menu."
+msgstr "Choose the {} action in the menu."
