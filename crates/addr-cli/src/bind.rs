@@ -82,18 +82,19 @@ pub fn bind(args: BindArgs) -> anyhow::Result<()> {
 
     let mut loadout = store.load(&id)?;
     let summary = action.to_string();
-    if action == Action::Default {
+    // Sans --label, on garde celui qui existait.
+    let label = match args.label {
+        Some(l) => l.trim().to_owned(),
+        None => loadout
+            .bindings
+            .get(&args.button)
+            .map(|b| b.label.clone())
+            .unwrap_or_default(),
+    };
+    // Comportement d'origine sans label : rien à garder dans le fichier.
+    if action == Action::Default && label.is_empty() {
         loadout.bindings.remove(&args.button);
     } else {
-        let label = match args.label {
-            Some(l) => l,
-            // Sans --label, on garde celui qui existait.
-            None => loadout
-                .bindings
-                .get(&args.button)
-                .map(|b| b.label.clone())
-                .unwrap_or_default(),
-        };
         loadout
             .bindings
             .insert(args.button, Binding { label, action });

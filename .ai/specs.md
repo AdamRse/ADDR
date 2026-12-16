@@ -12,7 +12,7 @@
 - Interfaces et codes émis : voir `protocol.md`. Les boutons latéraux émettent `KEY_1`…`KEY_EQUAL` sur un nœud evdev « Keyboard » distinct du pointeur : on peut le grab sans bloquer le pointeur. DPI± et le clic molette passent par le mode logiciel quand ils sont remappés (D38). Un bouton sans binding garde son comportement d'origine, rejoué par ADDR s'il est intercepté.
 
 ## Binding
-- Boutons (clés TOML et CLI) : `side_1`…`side_12`, `wheel_click`, `wheel_up`, `wheel_down`, `dpi_up`, `dpi_down` (`left`/`right` existent mais sont refusés à la validation). Bouton sans binding = comportement d'origine.
+- Boutons (clés TOML et CLI) : `side_1`…`side_12`, `wheel_click`, `wheel_up`, `wheel_down`, `dpi_up`, `dpi_down` (`left`/`right` existent mais sont refusés à la validation). Bouton sans binding = comportement d'origine ; un binding `Default` sert à garder un label sur un bouton laissé d'origine.
 - `label` : texte libre (ex. « Grenade »), 64 caractères max., affiché dans l'UI.
 - CLI : `addr bind <bouton> <action> [--label] [--loadout] [--mode] [--delay]`, `addr unbind <bouton>` (syntaxe : `addr bind --help`).
 - Actions (liste extensible) :

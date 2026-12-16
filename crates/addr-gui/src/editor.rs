@@ -189,10 +189,12 @@ impl Draft {
         d
     }
 
-    /// Binding à enregistrer ; `None` = comportement d'origine (binding retiré).
+    /// Binding à enregistrer ; `None` = comportement d'origine sans label (binding retiré).
     pub fn to_binding(&self) -> Result<Option<Binding>, DraftError> {
+        let label = self.label.trim().to_owned();
         let action = match self.kind {
-            ActionKind::Default => return Ok(None),
+            ActionKind::Default if label.is_empty() => return Ok(None),
+            ActionKind::Default => Action::Default,
             ActionKind::Disabled => Action::Disabled,
             ActionKind::Key => Action::Key {
                 key: self.key.ok_or(DraftError::MissingKey)?,
@@ -243,10 +245,7 @@ impl Draft {
                 Err(_) => return Err(DraftError::BadCommand),
             },
         };
-        Ok(Some(Binding {
-            label: self.label.trim().to_owned(),
-            action,
-        }))
+        Ok(Some(Binding { label, action }))
     }
 }
 
@@ -409,8 +408,19 @@ mod tests {
     fn default_means_no_binding() {
         assert_eq!(Draft::from_binding(None).to_binding(), Ok(None));
         let mut d = Draft::from_binding(None);
-        d.label = "ignoré".into();
+        d.label = "  ".into();
         assert_eq!(d.to_binding(), Ok(None));
+    }
+
+    #[test]
+    fn default_keeps_its_label() {
+        let binding = Binding {
+            label: "Push-to-talk".into(),
+            action: Action::Default,
+        };
+        let d = Draft::from_binding(Some(&binding));
+        assert_eq!(d.kind, ActionKind::Default);
+        assert_eq!(d.to_binding(), Ok(Some(binding)));
     }
 
     #[test]
